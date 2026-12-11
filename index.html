@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Peacemaker</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body>
+  <div id="backdrop" aria-hidden="true"><canvas id="city"></canvas><div id="glow"></div></div>
+  <div id="stage"></div>
+  <div id="vignette" aria-hidden="true"></div>
+
+  <header id="top">
+    <div id="brand">
+      <div class="logo">PEACE<span class="mark"></span>MAKER</div>
+      <div class="sub">EASTERN FRONT</div>
+    </div>
+    <div id="squad" aria-label="Squad">
+      <button class="slot me" title="You"><canvas id="meFace" width="64" height="64"></canvas><span class="rankpip">17</span></button>
+      <button class="slot add" title="Invite to squad">+</button>
+      <button class="slot add" title="Invite to squad">+</button>
+      <button class="slot add" title="Invite to squad">+</button>
+      <button class="slot add" title="Invite to squad">+</button>
+    </div>
+    <div id="profile">
+      <div class="xp"><b>160</b>/2101 EXP <span>(LVL. 17)</span></div>
+      <div class="xpbar"><i style="width:7.6%"></i></div>
+      <div class="callsign">deadlydog3000</div>
+    </div>
+    <nav id="tabs">
+      <button class="tab on" data-tab="map">WAR MAP</button>
+      <button class="tab" data-tab="loadout">LOADOUT</button>
+      <button class="tab" data-tab="options">OPTIONS</button>
+    </nav>
+  </header>
+
+  <!-- WAR MAP: the eastern front, a glass card on the left; opened, it fills the screen -->
+  <section id="pMap" class="panel on">
+    <div class="card mapcard" id="mapCard">
+      <div class="cardhead"><span>THEATRE</span><b>EASTERN FRONT</b><em class="live">● LIVE</em></div>
+      <div class="mapwrap" id="miniMap"></div>
+      <div class="cardfoot"><span id="miniSector">Hover a sector</span><button class="go" id="openMap">OPEN WAR MAP ›</button></div>
+    </div>
+    <div class="card stats">
+      <div><b id="stFront">1,184 km</b><span>FRONT LINE</span></div>
+      <div><b id="stSectors">9</b><span>SECTORS CONTESTED</span></div>
+      <div><b id="stOnline">—</b><span>IN THEATRE</span></div>
+    </div>
+  </section>
+
+  <section id="pLoadout" class="panel">
+    <div class="card list">
+      <div class="cardhead"><span>LOADOUT</span><b>KIT</b></div>
+      <div class="group">CAMOUFLAGE</div>
+      <div class="opts" id="camoOpts"></div>
+      <div class="group">HELMET</div>
+      <div class="opts" id="helmOpts"></div>
+      <div class="group">PRIMARY</div>
+      <div class="row"><b>AR-15 CARBINE</b><span>5.56 × 45 · 30 RDS · 4× OPTIC</span></div>
+      <div class="group">SECONDARY</div>
+      <div class="row"><b>SIDEARM, 9 MM</b><span>17 RDS</span></div>
+    </div>
+  </section>
+
+  <section id="pOptions" class="panel">
+    <div class="card list">
+      <div class="cardhead"><span>OPTIONS</span><b>SETTINGS</b></div>
+      <label class="setting">MASTER VOLUME <input type="range" min="0" max="100" value="70" id="optVol"></label>
+      <label class="setting">MUSIC <input type="range" min="0" max="100" value="50" id="optMus"></label>
+      <label class="setting">FIELD OF VIEW <input type="range" min="60" max="100" value="75" id="optFov"></label>
+      <label class="setting">SHADOWS <select id="optShadows"><option value="2">HIGH</option><option value="1">LOW</option><option value="0">OFF</option></select></label>
+      <label class="setting">TURN SOLDIER <span class="hint">drag him</span></label>
+    </div>
+  </section>
+
+  <!-- the whole war map -->
+  <section id="warMap" aria-hidden="true">
+    <div id="bigMap"></div>
+    <div class="wm-head">
+      <button class="back" id="closeMap">‹ BACK</button>
+      <div><span>THEATRE OF OPERATIONS</span><b>EASTERN FRONT</b></div>
+    </div>
+    <aside class="card wm-side" id="sectorCard">
+      <div class="cardhead"><span>SECTOR</span><b id="scName">—</b></div>
+      <p id="scText">Choose a sector on the map.</p>
+      <div class="scbar"><i id="scHold"></i></div>
+      <div class="sclegend"><span class="blu">ALLIED</span><span id="scPct">—</span><span class="red">HOSTILE</span></div>
+      <button class="go wide" id="deploy" disabled>DEPLOY</button>
+    </aside>
+    <div class="wm-legend card"><span><i class="k front"></i>FRONT LINE</span><span><i class="k allied"></i>ALLIED</span><span><i class="k hostile"></i>HOSTILE</span><span><i class="k nato"></i>ALLIANCE</span></div>
+  </section>
+
+  <div id="toast"></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
