@@ -1,4 +1,4 @@
-# Peacemaker
+# Peacekeeper
 
 A modern war game on the eastern front, by DeadlyDog Productions. Plain HTML + three.js, no build step.
 

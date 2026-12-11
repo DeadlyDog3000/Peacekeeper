@@ -1,0 +1,568 @@
+// PEACEKEEPER — the soldier's kit, built in code to fit the Reckoning rig: a high-cut helmet with an electronic headset
+// on its rails, a plate carrier (shaped plates, a cummerbund wrapped round the ribs, MOLLE webbing, open-top magazine
+// pouches with the magazines in them, an admin pouch, a tourniquet, a radio with a short antenna and a push-to-talk on
+// the strap), an assault pack, a belt, knee pads; and the guns, loaded from CC0 models (models/CREDITS.md).
+// Shared by the menu's soldier and the battlefield's, so they wear the same.
+import * as THREE from "three";
+
+// ---------------------------------------------------------------------------------------------------- materials
+export const M = {};
+let nylonN = null;
+// the weave of nylon (Cordura) as a normal map: fine over-under threads and a little slub, tiled by the metre
+function nylonNormal() {
+  if (nylonN) return nylonN;
+  const S = 128, h = new Float32Array(S * S), cv = document.createElement("canvas"); cv.width = cv.height = S;
+  let s = 99; const R = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const over = ((x >> 1) + (y >> 1)) % 2 === 0;
+    h[y * S + x] = (over ? Math.sin((x % 2 + 0.5) / 2 * Math.PI) : Math.sin((y % 2 + 0.5) / 2 * Math.PI)) * 0.8 + R() * 0.35;
+  }
+  const c = cv.getContext("2d"), img = c.createImageData(S, S), d = img.data, H = (x, y) => h[((y + S) % S) * S + ((x + S) % S)];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const dx = (H(x + 1, y) - H(x - 1, y)) * 1.4, dy = (H(x, y + 1) - H(x, y - 1)) * 1.4, l = Math.hypot(dx, dy, 1), i = (y * S + x) * 4;
+    d[i] = (-dx / l * 0.5 + 0.5) * 255; d[i + 1] = (dy / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(70, 70); t.anisotropy = 8;
+  return (nylonN = t);
+}
+export function initMats() {
+  if (M.poly) return M;
+  M.poly = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.6, metalness: 0.05 });
+  M.metal = new THREE.MeshStandardMaterial({ color: 0x232427, roughness: 0.38, metalness: 0.75 });
+  M.glass = new THREE.MeshStandardMaterial({ color: 0x0a1418, roughness: 0.05, metalness: 0.9, envMapIntensity: 1.6 });
+  M.nylon = new THREE.MeshStandardMaterial({ color: 0x4d5040, roughness: 0.92, normalMap: nylonNormal(), normalScale: new THREE.Vector2(0.5, 0.5) });
+  M.strap = new THREE.MeshStandardMaterial({ color: 0x2f3127, roughness: 0.9, normalMap: nylonNormal(), normalScale: new THREE.Vector2(0.6, 0.6) });
+  M.rubber = new THREE.MeshStandardMaterial({ color: 0x121315, roughness: 0.78 });
+  M.coyote = new THREE.MeshStandardMaterial({ color: 0x7a6a4e, roughness: 0.92, normalMap: nylonNormal(), normalScale: new THREE.Vector2(0.5, 0.5) });
+  M.foam = new THREE.MeshStandardMaterial({ color: 0x0e0f10, roughness: 0.95 });
+  M.buckle = new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.45, metalness: 0.05 });
+  M.liner = new THREE.MeshStandardMaterial({ color: 0x15140f, roughness: 0.95, side: THREE.BackSide });
+  M.tq = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85, normalMap: nylonNormal(), normalScale: new THREE.Vector2(0.6, 0.6) });
+  M.red = new THREE.MeshStandardMaterial({ color: 0x8a1a14, roughness: 0.7 });
+  return M;
+}
+// the camouflage cloth of the kit: the pattern's map and the nylon's weave
+export function camoGear(map) {
+  initMats();
+  return new THREE.MeshStandardMaterial({ color: 0xbdbdbd, roughness: 0.9, map, normalMap: nylonNormal(), normalScale: new THREE.Vector2(0.55, 0.55) });
+}
+
+// ---------------------------------------------------------------------------------------------------- shapes
+export const mesh = (geo, mat, x = 0, y = 0, z = 0, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; if (parent) parent.add(m); return m; };
+export const cyl = (r, l, seg = 16, r2 = r) => { const g = new THREE.CylinderGeometry(r2, r, l, seg); g.rotateX(Math.PI / 2); return g; };   // along z
+
+// a rounded box made from a subdivided box, so it can be bent and bulged; UVs in metres off its faces (the cloth's
+// pattern and weave the same size on every pouch)
+export function sbox(w, h, d, r = 0.01, seg = 6) {
+  r = Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4);
+  const nx = Math.max(2, Math.round(w / 0.02)) + seg, ny = Math.max(2, Math.round(h / 0.02)) + seg, nz = Math.max(2, Math.round(d / 0.02)) + seg;
+  const g = new THREE.BoxGeometry(w, h, d, nx, ny, nz), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+  const hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r, v = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); c.set(Math.max(-hx, Math.min(hx, v.x)), Math.max(-hy, Math.min(hy, v.y)), Math.max(-hz, Math.min(hz, v.z)));
+    const dv = v.clone().sub(c); if (dv.lengthSq() > 1e-12) { dv.normalize(); v.copy(c).addScaledVector(dv, r); n.setXYZ(i, dv.x, dv.y, dv.z); }
+    p.setXYZ(i, v.x, v.y, v.z);
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    if (ax >= ay && ax >= az) uv.setXY(i, v.z, v.y); else if (ay >= az) uv.setXY(i, v.x, v.z); else uv.setXY(i, v.x, v.y);
+  }
+  g.computeVertexNormals(); return g;
+}
+// bend a geometry round the body: its sides drawn back (k > 0) as a plate curves round the chest
+export function bend(g, k, ky = 0) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) - k * p.getX(i) ** 2 - ky * p.getY(i) ** 2);
+  g.computeVertexNormals(); return g;
+}
+// swell one face out (a full pack's back, a stuffed pouch)
+function bulge(g, amt, w, h, side = -1) {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (Math.sign(z) !== side) continue;
+    const f = Math.max(0, 1 - (2 * p.getX(i) / w) ** 2) * Math.max(0, 1 - (2 * p.getY(i) / h) ** 2); p.setZ(i, z + side * amt * f * Math.min(1, Math.abs(z) / 0.02)); }
+  g.computeVertexNormals(); return g;
+}
+// a flat strap swept along a curve: `face(p)` says which way its flat side looks; UVs in metres along and across
+export function band(points, width, thick, face, segs = 40) {
+  const curve = new THREE.CatmullRomCurve3(points), pos = [], nor = [], uvs = [], idx = [];
+  const T = new THREE.Vector3(), F = new THREE.Vector3(), W = new THREE.Vector3(), P = new THREE.Vector3();
+  let along = 0, prev = null;
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs; curve.getPointAt(t, P); curve.getTangentAt(t, T);
+    F.copy(face(P)).normalize(); W.crossVectors(T, F).normalize(); F.crossVectors(W, T).normalize();
+    if (prev) along += P.distanceTo(prev); prev = P.clone();
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = corners[k]; const q = P.clone().addScaledVector(W, a * width / 2).addScaledVector(F, b * thick / 2);
+      for (const nrm of [k % 2 === 0 ? F.clone().multiplyScalar(b) : W.clone().multiplyScalar(a), k % 2 === 0 ? W.clone().multiplyScalar(a) : F.clone().multiplyScalar(b)]) {
+        pos.push(q.x, q.y, q.z); nor.push(nrm.x, nrm.y, nrm.z); uvs.push(along, a * width / 2);
+      }
+    }
+  }
+  // each corner carries two normals (one per face it borders), so the strap's edges stay crisp
+  const V = 8;
+  for (let i = 0; i < segs; i++) for (let k = 0; k < 4; k++) {
+    const k2 = (k + 1) % 4, a = i * V + k * 2 + 1, b = i * V + k2 * 2, c = (i + 1) * V + k2 * 2, d = (i + 1) * V + k * 2 + 1;
+    idx.push(a, b, c, a, c, d);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+const shadow = g => { g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); return g; };
+
+// MOLLE: rows of webbing an inch wide, an inch and a half apart, tacked down every inch and a half (the tacks the
+// small gaps where a strap can go under)
+function molle(parent, mat, x0, x1, ys, z, k = 0, nz = 1) {
+  for (const y of ys) {
+    const n = Math.max(1, Math.round((x1 - x0) / 0.038));
+    for (let i = 0; i < n; i++) {
+      const xa = x0 + (i + 0.08) * (x1 - x0) / n, xb = x0 + (i + 0.92) * (x1 - x0) / n, xm = (xa + xb) / 2;
+      const s = mesh(sbox(xb - xa, 0.024, 0.004, 0.0015, 1), mat, xm, y, z - k * xm * xm + nz * 0.002, parent);
+      s.rotation.y = Math.atan(2 * k * xm) * nz;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------- helmet & headset
+// a high-cut shell in a cloth cover, its rim edged, rails at its sides, the shroud for night eyes at the brow, and an
+// electronic headset (domed cups on arms from the rails, foam cushions, a boom mic). `cover` is the cover's material.
+export function helmet(cover) {
+  initMats();
+  const g = new THREE.Group(), R0 = 0.128, SC = [1.0, 0.95, 1.16];
+  const lift = (x, z) => { const side = Math.abs(x) / R0, front = z > 0 ? z / R0 : 0, back = z < 0 ? -z / R0 : 0; return 0.05 * Math.pow(side, 3) * (1 - back * 0.6) + 0.012 * front; };
+  const shell = new THREE.SphereGeometry(R0, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.5), p = shell.attributes.position;
+  // (the edge brought up to the cut line and drawn in onto the dome there — only raised, it left a flat brim over the ears)
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = lift(x, z); if (y >= l) continue;
+    const r = Math.hypot(x, z), rr = Math.sqrt(Math.max(0, R0 * R0 - l * l)); if (r > 1e-6) { p.setX(i, x / r * rr); p.setZ(i, z / r * rr); } p.setY(i, l); }
+  shell.computeVertexNormals();
+  const sh = mesh(shell, cover, 0, 0, 0, g); sh.scale.set(...SC);
+  const liner = mesh(shell, M.liner, 0, 0, 0, g); liner.scale.set(SC[0] * 0.97, SC[1] * 0.97, SC[2] * 0.97);
+  // (no separate edge trim: a tube laid round the cut stood off it as a ring round his head; the liner shows dark under the edge)
+  // ARC rails, following the shell's side
+  for (const s of [-1, 1]) { const r = mesh(sbox(0.011, 0.022, 0.12, 0.004, 2), M.poly, s * 0.122, 0.045, -0.005, g); r.rotation.z = -s * 0.32;
+    for (let i = 0; i < 6; i++) mesh(new THREE.BoxGeometry(0.004, 0.024, 0.008), M.poly, s * 0.1265, 0.046, -0.05 + i * 0.018, g).rotation.z = -s * 0.32; }
+  // the NVG shroud and its bungees to the back
+  const shroud = mesh(sbox(0.055, 0.038, 0.016, 0.006, 2), M.poly, 0, 0.07, 0.143, g); shroud.rotation.x = -0.4;
+  mesh(sbox(0.022, 0.012, 0.006, 0.003, 1), M.metal, 0, 0.068, 0.152, g).rotation.x = -0.4;
+  // loop velcro on the crown and back, and a strobe
+  const vel = mesh(sbox(0.075, 0.004, 0.06, 0.0018, 1), M.coyote, 0, 0.12, -0.01, g); vel.rotation.x = 0.08;
+  mesh(sbox(0.03, 0.022, 0.018, 0.006, 1), M.poly, 0, 0.075, -0.142, g).rotation.x = 0.45;
+  mesh(new THREE.SphereGeometry(0.006, 8, 6), M.glass, 0, 0.083, -0.152, g);
+  // ---- the headset (its own group, set down to the ears of the new face)
+  const hs = new THREE.Group(); hs.position.y = 0.05; g.add(hs);
+  // a cup: a dome turned on a lathe, oval, with a ribbed outer shell, a foam cushion at its rim, two buttons on top.
+  // Around the ear, not on it: centred on the ear (measured on the head: 7.7 cm tall, its middle 2.5 cm above and 2 cm
+  // behind where the cups first sat), its cushion against the side of the head and its opening bigger than the ear
+  const EAR = { x: 0.094, y: -0.077, z: -0.022 }, SY = 1.6, SZ = 1.2;
+  const dome = new THREE.LatheGeometry([[0.039, -0.004], [0.042, 0.002], [0.041, 0.018], [0.035, 0.032], [0.022, 0.04], [0.0001, 0.041]].map(([r, y]) => new THREE.Vector2(r, y)), 32);
+  const cushion = new THREE.TorusGeometry(0.036, 0.0065, 10, 32);
+  for (const s of [-1, 1]) {
+    const cup = new THREE.Group(); cup.position.set(s * EAR.x, EAR.y, EAR.z); cup.rotation.z = -s * Math.PI / 2; cup.scale.set(SY, 1, SZ); hs.add(cup);
+    // (the lathe's axis is its y: turned to point out from the ear)
+    mesh(dome, M.poly, 0, 0.004, 0, cup);
+    mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.006, 28), M.rubber, 0, 0.043, 0, cup);
+    const cu = mesh(cushion, M.foam, 0, 0.0, 0, cup); cu.rotation.x = Math.PI / 2;
+    // (and the cavity dark, so the ear inside it is never seen)
+    const cav = mesh(new THREE.CircleGeometry(0.031, 24), M.foam, 0, 0.002, 0, cup); cav.rotation.x = -Math.PI / 2;
+    for (const k of [-1, 1]) mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.006, 10), M.rubber, k * 0.012, 0.03, 0.03, cup).rotation.x = 0.6;
+    // the arm up to the rail: a flat band with a pivot at each end
+    const top = new THREE.Vector3(s * (EAR.x + 0.02), EAR.y + 0.06, EAR.z), rail = new THREE.Vector3(s * 0.126, 0.0, -0.01);
+    mesh(band([top, top.clone().lerp(rail, 0.5).add(new THREE.Vector3(s * 0.008, 0, 0)), rail], 0.014, 0.004, () => new THREE.Vector3(s, 0, 0), 8), M.poly, 0, 0, 0, hs);
+    mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 12), M.metal, rail.x + s * 0.003, rail.y, rail.z, hs).rotation.z = Math.PI / 2;
+  }
+  // the boom mic from his right cup round to the corner of his mouth, its windscreen on the end
+  const boom = [new THREE.Vector3(-0.15, -0.085, 0.02), new THREE.Vector3(-0.132, -0.14, 0.08), new THREE.Vector3(-0.08, -0.175, 0.122), new THREE.Vector3(-0.042, -0.176, 0.134)];
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(boom), 20, 0.0032, 6), M.poly, 0, 0, 0, hs);
+  const ws = mesh(new THREE.CapsuleGeometry(0.0085, 0.016, 4, 10), M.foam, -0.04, -0.176, 0.135, hs); ws.rotation.z = Math.PI / 2 - 0.3;
+  // a down cable from the left cup, to the radio's lead at the collar
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.13, -0.13, -0.03), new THREE.Vector3(0.115, -0.19, -0.045), new THREE.Vector3(0.09, -0.24, -0.055)]), 10, 0.003, 5), M.rubber, 0, 0, 0, hs);
+  // chin strap: flat webbing from the shell's sides to a buckle under the jaw
+  for (const s of [-1, 1]) mesh(band([new THREE.Vector3(s * 0.112, -0.05, 0.04), new THREE.Vector3(s * 0.095, -0.17, 0.06), new THREE.Vector3(s * 0.05, -0.232, 0.075), new THREE.Vector3(s * 0.004, -0.243, 0.08)], 0.014, 0.003, P => new THREE.Vector3(P.x, -0.02, P.z - 0.0), 14), M.strap, 0, 0, 0, hs);
+  mesh(sbox(0.02, 0.008, 0.014, 0.003, 1), M.buckle, 0, -0.244, 0.08, hs);
+  return shadow(g);
+}
+
+// ---------------------------------------------------------------------------------------------------- plate carrier
+// In the carrier's own frame, as worn: its front plate at z 0, its back plate at z -0.27, the chest's middle between.
+// `cam` is the camouflage gear material; `mag` an optional magazine mesh (from the M4's model) to fill the pouches.
+const ZC = -0.135;
+function sapi(w, h, cx = 0.055, cy = 0.065) {
+  const s = new THREE.Shape(), r = 0.012;
+  s.moveTo(-w / 2 + r, -h / 2); s.lineTo(w / 2 - r, -h / 2); s.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
+  s.lineTo(w / 2, h / 2 - cy); s.quadraticCurveTo(w / 2, h / 2 - cy + 0.01, w / 2 - 0.008, h / 2 - cy + 0.016);
+  s.lineTo(w / 2 - cx + 0.004, h / 2 - 0.006); s.quadraticCurveTo(w / 2 - cx, h / 2, w / 2 - cx - 0.012, h / 2);
+  s.lineTo(-w / 2 + cx + 0.012, h / 2); s.quadraticCurveTo(-w / 2 + cx, h / 2, -w / 2 + cx - 0.004, h / 2 - 0.006);
+  s.lineTo(-w / 2 + 0.008, h / 2 - cy + 0.016); s.quadraticCurveTo(-w / 2, h / 2 - cy + 0.01, -w / 2, h / 2 - cy);
+  s.lineTo(-w / 2, -h / 2 + r); s.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
+  return s;
+}
+function plateBag(w, h, d) {
+  const bev = 0.012, g = new THREE.ExtrudeGeometry(sapi(w, h), { depth: d - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: 0.01, bevelSegments: 4, curveSegments: 8, steps: 1 });
+  g.translate(0, 0, -(d - 2 * bev) / 2);
+  // (the faces subdivided so they bend: a plate isn't flat, it curves round the chest)
+  const t = g.toNonIndexed ? g : g; return t;
+}
+function curved(g, k) { // ExtrudeGeometry's faces are big: tessellate by re-sampling into a subdivided copy, then bend
+  const tess = subdivide(g, 0.02); return bend(tess, k);
+}
+// split long triangles until no edge is longer than `max` (so a bend follows through flat faces)
+function subdivide(geo, max) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone(), P = g.attributes.position, U = g.attributes.uv;
+  let tris = [];
+  for (let i = 0; i < P.count; i += 3) tris.push([0, 1, 2].map(k => ({ p: new THREE.Vector3().fromBufferAttribute(P, i + k), u: U ? new THREE.Vector2().fromBufferAttribute(U, i + k) : new THREE.Vector2() })));
+  const mid = (a, b) => ({ p: a.p.clone().lerp(b.p, 0.5), u: a.u.clone().lerp(b.u, 0.5) });
+  for (let pass = 0; pass < 8; pass++) {
+    const out = []; let split = false;
+    for (const t of tris) {
+      const e = [t[0].p.distanceTo(t[1].p), t[1].p.distanceTo(t[2].p), t[2].p.distanceTo(t[0].p)], m = Math.max(...e);
+      if (m <= max) { out.push(t); continue; }
+      split = true; const k = e.indexOf(m), a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3], ab = mid(a, b);
+      out.push([a, ab, c], [ab, b, c]);
+    }
+    tris = out; if (!split) break;
+  }
+  const pos = [], uv = []; for (const t of tris) for (const v of t) { pos.push(v.p.x, v.p.y, v.p.z); uv.push(v.u.x, v.u.y); }
+  const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  o.computeVertexNormals(); return o;
+}
+
+export function carrier(cam, mag) {
+  initMats();
+  const g = new THREE.Group(), K = 1.3;
+  // front and back plate bags, shaped as the plates are (shoulders cut away), curved round the chest
+  mesh(curved(plateBag(0.29, 0.33, 0.048), K), cam, 0, 0, 0, g);
+  const back = mesh(curved(plateBag(0.3, 0.355, 0.044), -K), cam, 0, 0.005, -0.27, g); back.rotation.y = Math.PI;
+  // (the bag's sewn edge: a darker binding round its border)
+  // the cummerbund: wrapped round the ribs from the front plate's sides to the back's, in camouflage, with webbing
+  for (const s of [-1, 1]) {
+    const pts = []; for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + (i / 8) * Math.PI; pts.push(new THREE.Vector3(s * Math.cos(a) * 0.168, -0.075, ZC - Math.sin(a) * 0.142)); }
+    const cb = mesh(band(pts.reverse(), 0.16, 0.014, P => new THREE.Vector3(P.x, 0, (P.z - ZC) * 1.1), 32), cam, 0, 0, 0, g);
+    void cb;
+    // webbing rows on it
+    for (const y of [-0.035, -0.073, -0.111]) {
+      const w = []; for (let i = 1; i <= 7; i++) { const a = -Math.PI / 2 + (i / 8) * Math.PI; w.push(new THREE.Vector3(s * Math.cos(a) * 0.1765, y, ZC - Math.sin(a) * 0.1505)); }
+      mesh(band(w, 0.024, 0.004, P => new THREE.Vector3(P.x, 0, (P.z - ZC) * 1.1), 24), cam, 0, 0, 0, g);
+    }
+  }
+  // shoulder straps: flat, padded, over the top from plate to plate, their quick-release buckles at the front
+  for (const s of [-1, 1]) {
+    const pts = [new THREE.Vector3(s * 0.098, 0.15, 0.012), new THREE.Vector3(s * 0.1, 0.205, -0.03), new THREE.Vector3(s * 0.102, 0.232, -0.12), new THREE.Vector3(s * 0.1, 0.212, -0.22), new THREE.Vector3(s * 0.098, 0.16, -0.278)];
+    mesh(band(pts, 0.058, 0.014, P => new THREE.Vector3(0, P.y - 0.05, P.z - ZC), 30), cam, 0, 0, 0, g);
+    mesh(sbox(0.034, 0.026, 0.01, 0.004, 1), M.buckle, s * 0.098, 0.168, 0.012, g).rotation.x = -0.6;
+  }
+  // a drag handle at the top of the back
+  mesh(band([new THREE.Vector3(-0.04, 0.17, -0.292), new THREE.Vector3(-0.03, 0.2, -0.302), new THREE.Vector3(0.03, 0.2, -0.302), new THREE.Vector3(0.04, 0.17, -0.292)], 0.03, 0.008, () => new THREE.Vector3(0, 0, -1), 12), M.strap, 0, 0, 0, g);
+  // MOLLE on the front below the pouches (where it shows at the sides) and on the back
+  molle(g, cam, -0.13, 0.13, [-0.145], 0.026, K);
+  molle(g, cam, -0.13, 0.13, [-0.12, -0.08, -0.04, 0.0, 0.04], -0.294, -K, -1);
+  // three open-top rifle magazine pouches, the magazines standing in them with their pull tabs
+  for (let i = -1; i <= 1; i++) {
+    const x = i * 0.083, z = 0.048 - K * x * x, pg = new THREE.Group(); pg.position.set(x, -0.08, z); pg.rotation.y = Math.atan(-2 * K * x) * -1; g.add(pg);
+    mesh(bulge(sbox(0.078, 0.112, 0.044, 0.011, 2), 0.004, 0.078, 0.112, 1), cam, 0, 0, 0, pg);
+    // the bungee across the top, and its tab
+    mesh(sbox(0.08, 0.006, 0.046, 0.003, 1), M.rubber, 0, 0.05, 0, pg);
+    mesh(sbox(0.014, 0.022, 0.004, 0.002, 1), M.strap, 0, 0.058, 0.024, pg);
+    // the magazine's top above the pouch, its base plate with a loop
+    if (mag) { const m = mag.clone(); m.position.set(0, 0.03, 0); pg.add(m); }
+    else { mesh(sbox(0.026, 0.05, 0.064, 0.004, 1), M.poly, 0, 0.062, 0, pg).rotation.y = Math.PI / 2;   // (base plate up, as carried)
+      mesh(band([new THREE.Vector3(-0.018, 0.085, 0), new THREE.Vector3(-0.012, 0.1, 0), new THREE.Vector3(0.012, 0.1, 0), new THREE.Vector3(0.018, 0.085, 0)], 0.012, 0.003, () => new THREE.Vector3(0, 1, 0), 8), M.poly, 0, 0, 0, pg); }
+  }
+  // the admin pouch above them, with a name tape and a patch
+  mesh(bend(sbox(0.22, 0.072, 0.026, 0.01, 2), K * 1.1), cam, 0, 0.055, 0.035, g);
+  mesh(bend(sbox(0.19, 0.0035, 0.004, 0.0015, 1), K * 1.1), M.rubber, 0, 0.078, 0.049, g);   // (its zip)
+  mesh(sbox(0.075, 0.042, 0.004, 0.002, 1), M.coyote, 0.05, 0.05, 0.05, g);
+  mesh(sbox(0.06, 0.018, 0.004, 0.002, 1), M.strap, -0.065, 0.06, 0.049, g);
+  // a tourniquet on the right shoulder strap, its red tab, and the radio's push-to-talk on the left
+  const tq = new THREE.Group(); tq.position.set(-0.1, 0.19, -0.012); tq.rotation.x = -0.55; g.add(tq);
+  mesh(sbox(0.04, 0.085, 0.032, 0.012, 2), M.tq, 0, 0, 0, tq); mesh(sbox(0.042, 0.012, 0.034, 0.004, 1), M.red, 0, 0.03, 0, tq);
+  const ptt = new THREE.Group(); ptt.position.set(0.1, 0.19, -0.012); ptt.rotation.x = -0.55; g.add(ptt);
+  mesh(sbox(0.034, 0.05, 0.022, 0.008, 2), M.poly, 0, 0, 0, ptt); mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.006, 14), M.rubber, 0, 0, 0.013, ptt).rotation.x = Math.PI / 2;
+  // ---- the radio: in its pouch on the left of the back, upright, a short stubby antenna (not a whip)
+  const rad = radio(cam); rad.position.set(0.168, -0.035, -0.232); rad.rotation.y = 0.55; g.add(rad);
+  // its lead from the radio up over the shoulder to the push-to-talk
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.18, 0.06, -0.235), new THREE.Vector3(0.15, 0.17, -0.25), new THREE.Vector3(0.13, 0.24, -0.16), new THREE.Vector3(0.115, 0.235, -0.06), new THREE.Vector3(0.1, 0.205, -0.012)]), 30, 0.0035, 6), M.rubber, 0, 0, 0, g);
+  return shadow(g);
+}
+
+// a handheld tactical radio: a black body with its keypad face, two knobs and a short antenna on top, in a pouch
+export function radio(cam) {
+  initMats();
+  const g = new THREE.Group();
+  // (in the pouch: x is out from the body, z across)
+  mesh(sbox(0.042, 0.12, 0.07, 0.01, 2), cam, 0, 0, 0, g);
+  mesh(sbox(0.044, 0.008, 0.072, 0.003, 1), M.rubber, 0, 0.058, 0, g);
+  const body = mesh(sbox(0.036, 0.07, 0.06, 0.006, 2), M.poly, 0, 0.085, 0, g); void body;
+  // its face: a small dark screen and the keys, toward the outside
+  mesh(new THREE.BoxGeometry(0.002, 0.018, 0.03), M.glass, 0.019, 0.105, 0, g);
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) mesh(new THREE.BoxGeometry(0.003, 0.006, 0.01), M.rubber, 0.0195, 0.083 - r * 0.01, -0.013 + c * 0.013, g);
+  // two knobs and the antenna's base on the top
+  mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.014, 14), M.rubber, 0.0, 0.127, 0.018, g);
+  mesh(new THREE.CylinderGeometry(0.0065, 0.0065, 0.012, 12), M.rubber, 0.0, 0.126, -0.002, g);
+  mesh(new THREE.CylinderGeometry(0.0075, 0.009, 0.016, 12), M.metal, 0.0, 0.128, -0.02, g);
+  // (a stubby antenna: 12 cm, tapering, a little bent back)
+  const ant = new THREE.Group(); ant.position.set(0, 0.136, -0.02); ant.rotation.x = -0.12; g.add(ant);
+  mesh(new THREE.CylinderGeometry(0.0032, 0.0055, 0.12, 10), M.rubber, 0, 0.06, 0, ant);
+  mesh(new THREE.SphereGeometry(0.0036, 8, 6), M.rubber, 0, 0.12, 0, ant);
+  return shadow(g);
+}
+
+// ---------------------------------------------------------------------------------------------------- assault pack
+// on the back plate: a rounded pack, its back swelling where it's full, two compression straps, a zipped lid, a side
+// pocket, a grab handle, webbing; and its shoulder straps over the carrier's, down to the cummerbund
+export function backpack(cam) {
+  initMats();
+  const g = new THREE.Group(), W = 0.27, H = 0.4, D = 0.14, z0 = -0.3 - D / 2;
+  const body = bulge(sbox(W, H, D, 0.035, 4), 0.025, W, H, -1);
+  mesh(body, cam, 0, 0.005, z0, g);
+  // the lid's zip, round the top third
+  const zy = 0.005 + H / 2 - 0.1, zr = [];
+  for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, cx = Math.cos(a), cz = Math.sin(a);
+    const sx = Math.sign(cx) * Math.pow(Math.abs(cx), 0.35), sz = Math.sign(cz) * Math.pow(Math.abs(cz), 0.35); zr.push(new THREE.Vector3(sx * (W / 2 + 0.001), zy, z0 + sz * (D / 2 + 0.001) - (sz < 0 ? 0.012 : 0))); }
+  zr.pop(); mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(zr, true), 80, 0.0028, 4, true), M.rubber, 0, 0, 0, g);
+  mesh(sbox(0.012, 0.024, 0.004, 0.002, 1), M.buckle, 0.07, zy - 0.01, z0 - D / 2 - 0.02, g);
+  // compression straps down the back, over the swell, with their buckles
+  for (const s of [-1, 1]) {
+    const pts = []; for (let i = 0; i <= 10; i++) { const y = -H / 2 + 0.03 + i / 10 * (H - 0.06), f = Math.max(0, 1 - (2 * (s * 0.075) / W) ** 2) * Math.max(0, 1 - (2 * y / H) ** 2); pts.push(new THREE.Vector3(s * 0.075, 0.005 + y, z0 - D / 2 - 0.025 * f - 0.003)); }
+    mesh(band(pts, 0.025, 0.003, () => new THREE.Vector3(0, 0, -1), 20), M.strap, 0, 0, 0, g);
+    mesh(sbox(0.03, 0.022, 0.008, 0.003, 1), M.buckle, s * 0.075, 0.005 - 0.02, z0 - D / 2 - 0.028, g);
+  }
+  // webbing rows on the lower back of it
+  molle(g, cam, -0.11, 0.11, [-0.13, -0.092], z0 - D / 2 - 0.006, 0, -1);
+  // a side pocket on each side
+  for (const s of [-1, 1]) { mesh(bulge(sbox(0.035, 0.15, 0.1, 0.012, 2), 0, 0.035, 0.15, -1), cam, s * (W / 2 + 0.016), -0.09, z0, g);
+    mesh(sbox(0.037, 0.006, 0.102, 0.002, 1), M.rubber, s * (W / 2 + 0.016), -0.016, z0, g); }
+  // the grab handle on top
+  mesh(band([new THREE.Vector3(0, H / 2 - 0.005, z0 + 0.04), new THREE.Vector3(0, H / 2 + 0.03, z0 + 0.015), new THREE.Vector3(0, H / 2 + 0.03, z0 - 0.025), new THREE.Vector3(0, H / 2 - 0.005, z0 - 0.045)], 0.03, 0.008, () => new THREE.Vector3(0, 1, 0), 12), M.strap, 0, 0, 0, g);
+  // its shoulder straps: padded, from the top of the pack over the shoulders, down the front over the carrier's
+  // straps, to the cummerbund under the arms; a sternum strap across
+  for (const s of [-1, 1]) {
+    const pts = [new THREE.Vector3(s * 0.07, 0.17, -0.31), new THREE.Vector3(s * 0.08, 0.245, -0.24), new THREE.Vector3(s * 0.088, 0.257, -0.13), new THREE.Vector3(s * 0.095, 0.23, -0.03), new THREE.Vector3(s * 0.112, 0.16, 0.024), new THREE.Vector3(s * 0.15, 0.06, 0.028), new THREE.Vector3(s * 0.178, -0.02, 0.0)];
+    mesh(band(pts, 0.05, 0.016, P => new THREE.Vector3(P.x * 0.4, P.y - 0.04, P.z - ZC), 40), M.strap, 0, 0, 0, g);
+  }
+  mesh(band([new THREE.Vector3(-0.112, 0.152, 0.034), new THREE.Vector3(0, 0.152, 0.05), new THREE.Vector3(0.112, 0.152, 0.034)], 0.018, 0.003, () => new THREE.Vector3(0, 0, 1), 12), M.strap, 0, 0, 0, g);
+  mesh(sbox(0.03, 0.022, 0.01, 0.004, 1), M.buckle, 0, 0.152, 0.053, g);
+  return shadow(g);
+}
+
+// ---------------------------------------------------------------------------------------------------- belt & pads
+export function belt(cam) {
+  initMats();
+  const g = new THREE.Group();
+  // a padded battle belt, wrapped round the hips
+  const pts = []; for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI * 2; pts.push(new THREE.Vector3(Math.sin(a) * 0.155, 0, Math.cos(a) * 0.105 + 0.0)); }
+  pts.pop(); { const c = new THREE.CatmullRomCurve3(pts, true); const pp = c.getSpacedPoints(60); pp.push(pp[0].clone());
+    mesh(band(pp, 0.05, 0.014, P => new THREE.Vector3(P.x, 0, P.z), 60), M.nylon, 0, 0, 0, g); }
+  mesh(sbox(0.06, 0.042, 0.014, 0.005, 1), M.buckle, 0, 0, 0.112, g);
+  // the holster on the right thigh, hung from the belt, and pouches round the back
+  const h = mesh(sbox(0.05, 0.19, 0.11, 0.016, 2), M.poly, -0.19, -0.11, 0.0, g); h.rotation.z = 0.08;
+  mesh(band([new THREE.Vector3(-0.17, -0.02, 0.06), new THREE.Vector3(-0.185, -0.05, 0.06), new THREE.Vector3(-0.19, -0.1, 0.06)], 0.03, 0.004, () => new THREE.Vector3(-1, 0, 0), 6), M.strap, 0, 0, 0, g);
+  mesh(sbox(0.06, 0.08, 0.05, 0.013, 2), cam, 0.17, -0.025, -0.04, g);
+  mesh(sbox(0.07, 0.09, 0.05, 0.013, 2), cam, 0.08, -0.035, -0.125, g);
+  mesh(sbox(0.11, 0.07, 0.05, 0.013, 2), cam, -0.06, -0.03, -0.125, g);
+  return shadow(g);
+}
+export function kneepad() {
+  initMats();
+  const g = new THREE.Group();
+  mesh(bend(sbox(0.09, 0.11, 0.03, 0.014, 2), 4), M.poly, 0, 0, 0, g);
+  mesh(bend(sbox(0.1, 0.024, 0.012, 0.004, 1), 4), M.strap, 0, 0.035, -0.02, g);
+  mesh(bend(sbox(0.1, 0.024, 0.012, 0.004, 1), 4), M.strap, 0, -0.035, -0.02, g);
+  return shadow(g);
+}
+
+// ---------------------------------------------------------------------------------------------------- guns
+// The models (tools/blender/guns.py) are as Blender has them: along -Z once loaded, top +Y. Here each is turned muzzle
+// to +Z and set in a group whose origin is where the right hand closes on the pistol grip. GRIP is that point in the
+// model's own frame (measured off its parts).
+const GUNS = {
+  m4: { file: "models/m4a1.glb", grip: [0, -0.055, 0.075], len: 0.86 },
+  akm: { file: "models/akm.glb", grip: null, len: 0.88 },
+};
+export async function loadGuns(loader) {
+  initMats();
+  const out = {};
+  for (const [k, G] of Object.entries(GUNS)) {
+    try {
+      const gl = await loader.loadAsync(G.file), src = gl.scene;
+      src.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.map) o.material.map.anisotropy = 8; o.material.envMapIntensity = 0.8; } });
+      src.rotation.y = Math.PI; src.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(src);
+      // (the grip: given, or found — a third of the way from the stock to the muzzle, just under the receiver)
+      const grip = G.grip ? new THREE.Vector3(...G.grip).applyEuler(src.rotation)
+        : new THREE.Vector3(0, box.max.y - (box.max.y - box.min.y) * 0.42, box.min.z + (box.max.z - box.min.z) * 0.3);
+      const pivot = new THREE.Group(); src.position.sub(grip); pivot.add(src);
+      out[k] = { pivot, scene: src, mag: src.getObjectByName(k + "_mag"), box };
+    } catch (e) { console.warn("gun", k, e); }
+  }
+  return out;
+}
+// a gun to hold: a copy of the loaded one
+export function gunCopy(guns, k) { const g = guns[k]; return g ? g.pivot.clone(true) : null; }
+
+// ---------------------------------------------------------------------------------------------------- boots
+// Modern combat boots, made to sit over the rig's foot: a lasted foot (cross-sections along its length, flat underneath,
+// round over the toes), a shaft up the ankle that leans with the shin, a lugged rubber sole, leather toe cap and heel
+// counter over coyote nylon, laces crossing between eyelets and speed hooks. The frame is the ground under the foot:
+// x across (s = +1 for the left foot, its outside toward +x), y up, z forward. Trousers are bloused over the top.
+const BOOT = {
+  heel: -0.07, toe: 0.152, sole: 0.03,
+  // half-width and height of the lasted foot along its length (z, w, h)
+  w: [[-0.07, 0.037], [-0.02, 0.041], [0.04, 0.046], [0.09, 0.05], [0.152, 0.044]],
+  h: [[-0.07, 0.105], [0.0, 0.1], [0.04, 0.085], [0.09, 0.058], [0.152, 0.048]],
+  // the shaft's rings: y, centre z, half-width, half-depth
+  shaft: [[0.06, -0.018, 0.043, 0.05], [0.12, -0.016, 0.047, 0.047], [0.18, -0.012, 0.051, 0.05], [0.25, -0.007, 0.056, 0.053]],
+};
+const lerpTab = (t, z) => {
+  if (z <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (z <= t[i][0]) { const k = (z - t[i - 1][0]) / (t[i][0] - t[i - 1][0]), s = k * k * (3 - 2 * k); return t[i - 1][1] + (t[i][1] - t[i - 1][1]) * s; }
+  return t[t.length - 1][1];
+};
+const spow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
+// the lasted foot as a grid (nl along it, na round it), with `keep(x, y, z)` choosing which faces to make — so the toe
+// cap and heel counter are the same surface grown a little and cut out of it
+function lastGeo(grow = 0, keep = null, nl = 64, na = 56) {
+  const pos = [], uv = [], idx = [], zMid = (BOOT.heel + BOOT.toe) / 2, Lh = (BOOT.toe - BOOT.heel) / 2;
+  for (let i = 0; i <= nl; i++) {
+    const ph = i / nl * Math.PI, e = Math.pow(Math.sin(ph), 0.62), z = zMid - Lh * spow(Math.cos(ph), 0.62) * 1.0;
+    const w = lerpTab(BOOT.w, z) * e + grow, hh = (lerpTab(BOOT.h, z) * Math.pow(e, 0.45)) / 2 + grow * 0.6;
+    const cy = BOOT.sole - 0.004 + hh;
+    for (let j = 0; j < na; j++) {
+      const a = j / na * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      // (round on top, near flat underneath)
+      const x = w * spow(ca, sa < 0 ? 0.35 : 0.72), y = cy + hh * spow(sa, sa < 0 ? 0.3 : 0.85);
+      pos.push(x, y, z); uv.push(a * 0.05 / 0.1, z / 0.1);
+    }
+  }
+  for (let i = 0; i < nl; i++) for (let j = 0; j < na; j++) {
+    const a = i * na + j, b = i * na + (j + 1) % na, c = a + na, d = b + na;
+    if (keep) { const k = (a) * 3; const mx = (pos[a * 3] + pos[d * 3]) / 2, my = (pos[a * 3 + 1] + pos[d * 3 + 1]) / 2, mz = (pos[a * 3 + 2] + pos[d * 3 + 2]) / 2; if (!keep(mx, my, mz)) continue; }
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+function shaftRing(y) {
+  const t = BOOT.shaft; let i = 1; while (i < t.length - 1 && y > t[i][0]) i++;
+  const k = Math.min(1, Math.max(0, (y - t[i - 1][0]) / (t[i][0] - t[i - 1][0])));
+  return [1, 2, 3].map(c => t[i - 1][c] + (t[i][c] - t[i - 1][c]) * k);
+}
+// a point on the shaft: a round it (0 at the front), grown outward by `out`
+function shaftPt(a, y, out = 0) {
+  const [cz, rx, rz] = shaftRing(y);
+  return new THREE.Vector3((rx + out) * Math.sin(a), y, cz + (rz + out) * Math.cos(a));
+}
+function shaftGeo(y0, y1, out = 0, a0 = 0, a1 = Math.PI * 2, ny = 14, na = 32) {
+  const pos = [], uv = [], idx = [], full = a1 - a0 >= Math.PI * 2 - 1e-6, cols = full ? na : na + 1;
+  for (let i = 0; i <= ny; i++) {
+    const y = y0 + (y1 - y0) * i / ny;
+    for (let j = 0; j < cols; j++) { const a = a0 + (a1 - a0) * j / na, p = shaftPt(a, y, out); pos.push(p.x, p.y, p.z); uv.push(a * 0.05 / 0.1, y / 0.1); }
+  }
+  for (let i = 0; i < ny; i++) for (let j = 0; j < (full ? na : na); j++) {
+    const a = i * cols + j, b = i * cols + (j + 1) % cols, c = a + cols, d = b + cols;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+// the sole's outline, a hair proud of the foot
+function soleShape(grow) {
+  const sh = new THREE.Shape(), n = 48, zMid = (BOOT.heel + BOOT.toe) / 2, Lh = (BOOT.toe - BOOT.heel) / 2 + grow;
+  for (let i = 0; i <= n; i++) {
+    const ph = i / n * Math.PI * 2, c = Math.cos(ph), s = Math.sin(ph);
+    const z = zMid - Lh * spow(c, 0.62), w = (lerpTab(BOOT.w, z) + grow) * Math.pow(Math.abs(s), 0.5) * Math.sign(s);
+    // (shape y is -z: laid flat it turns to +z)
+    if (i === 0) sh.moveTo(w, -z); else sh.lineTo(w, -z);
+  }
+  return sh;
+}
+function soleGeo(grow, y0, depth, bevel = 0.003) {
+  const g = new THREE.ExtrudeGeometry(soleShape(grow), { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 4 });
+  g.rotateX(-Math.PI / 2); g.translate(0, y0 + bevel, 0); g.computeVertexNormals(); return g;
+}
+function tube(a, b, r, mat, parent, seg = 6) {
+  const d = new THREE.Vector3().subVectors(b, a), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), seg, 1), mat);
+  m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  m.castShadow = true; parent.add(m); return m;
+}
+export function boot(s = 1) {
+  initMats();
+  if (!M.bootNylon) {
+    M.bootNylon = new THREE.MeshStandardMaterial({ color: 0x5c4e3b, roughness: 0.94, normalMap: nylonNormal(), normalScale: new THREE.Vector2(0.8, 0.8) });
+    M.bootLeather = new THREE.MeshStandardMaterial({ color: 0x47392a, roughness: 0.66 });
+    M.sole = new THREE.MeshStandardMaterial({ color: 0x191817, roughness: 0.88 });
+    M.midsole = new THREE.MeshStandardMaterial({ color: 0x2b2722, roughness: 0.8 });
+    M.lace = new THREE.MeshStandardMaterial({ color: 0x3a3226, roughness: 0.9 });
+  }
+  const g = new THREE.Group();
+  // the foot and the shaft, in nylon
+  mesh(lastGeo(), M.bootNylon, 0, 0, 0, g);
+  mesh(shaftGeo(0.06, 0.25), M.bootNylon, 0, 0, 0, g);
+  // the leather: a toe cap over the front of the foot, and a heel counter cupping the heel up to the ankle
+  mesh(lastGeo(0.0025, (x, y, z) => z > 0.075 - Math.abs(x) * 0.4 && y < 0.075), M.bootLeather, 0, 0, 0, g);
+  mesh(lastGeo(0.0025, (x, y, z) => z < -0.025 + (y - 0.03) * -0.25 && y < 0.115), M.bootLeather, 0, 0, 0, g);
+  // (a leather band round the foot above the sole: the rand)
+  mesh(lastGeo(0.0035, (x, y, z) => y < 0.047), M.bootLeather, 0, 0, 0, g);
+  // the sole: a midsole, then the black outsole with a deeper heel, its lugs and its toe kick
+  mesh(soleGeo(0.006, 0.014, 0.012, 0.002), M.midsole, 0, 0, 0, g);
+  mesh(soleGeo(0.007, 0.0, 0.01, 0.003), M.sole, 0, 0, 0, g);
+  const lugs = new THREE.Group(); g.add(lugs);
+  for (let z = BOOT.heel + 0.012; z < BOOT.toe - 0.012; z += 0.019) {
+    const w = lerpTab(BOOT.w, z) * 0.82, heelGap = z > -0.005 && z < 0.02;
+    if (heelGap) continue;
+    for (const sx of [-1, 1]) { const l = mesh(new THREE.BoxGeometry(w * 0.9, 0.006, 0.009), M.sole, sx * w * 0.5, -0.001, z, lugs); l.rotation.y = sx * 0.5; }
+  }
+  // the tongue, up the front under the laces, standing a little proud at the top
+  const tongue = new THREE.Group(); g.add(tongue);
+  mesh(shaftGeo(0.075, 0.262, 0.002, -0.36, 0.36, 10, 10), M.bootNylon, 0, 0, 0, tongue);
+  // the laces: eyelets up the instep and the shaft, speed hooks at the top, the lace crossing between them
+  const rows = [], gap = 0.017;
+  for (const z of [0.07, 0.05, 0.03]) { const y = BOOT.sole - 0.004 + lerpTab(BOOT.h, z) + 0.002; rows.push([new THREE.Vector3(-gap, y - 0.004, z), new THREE.Vector3(gap, y - 0.004, z)]); }
+  for (let y = 0.105; y <= 0.25; y += 0.024) {
+    const [cz, rx] = shaftRing(y), a = Math.asin(Math.min(0.9, gap / rx));
+    rows.push([shaftPt(-a, y, 0.003), shaftPt(a, y, 0.003)]);
+  }
+  rows.forEach((r, i) => r.forEach((p, k) => {
+    const hook = i >= rows.length - 3;
+    const e = new THREE.Mesh(hook ? new THREE.BoxGeometry(0.006, 0.004, 0.006) : new THREE.TorusGeometry(0.0032, 0.0011, 5, 10), M.metal);
+    e.position.copy(p).add(new THREE.Vector3((k ? 1 : -1) * 0.004, 0, 0));
+    e.lookAt(p.x * 2, p.y, p.z + 1); e.castShadow = true; g.add(e);
+  }));
+  for (let i = 0; i < rows.length - 1; i++) {
+    const lift = new THREE.Vector3(0, 0, 0.002);
+    tube(rows[i][0].clone().add(lift), rows[i + 1][1].clone().add(lift), 0.0014, M.lace, g);
+    tube(rows[i][1].clone().add(lift), rows[i + 1][0].clone().add(lift).add(new THREE.Vector3(0, 0, 0.0012)), 0.0014, M.lace, g);
+  }
+  // (the bow, tucked: two loops and the ends)
+  const top = rows[rows.length - 1], kc = top[0].clone().lerp(top[1], 0.5).add(new THREE.Vector3(0, 0.002, 0.004));
+  for (const sx of [-1, 1]) {
+    const loop = mesh(new THREE.TorusGeometry(0.009, 0.0015, 5, 14, Math.PI * 1.5), M.lace, kc.x + sx * 0.008, kc.y - 0.004, kc.z, g);
+    loop.rotation.set(0.2, 0, sx > 0 ? -0.6 : Math.PI + 0.6);
+  }
+  // a pull loop at the back of the collar and a padded collar
+  const pull = mesh(new THREE.TorusGeometry(0.011, 0.003, 4, 10, Math.PI), M.strap, 0, 0.247, shaftRing(0.25)[0] - shaftRing(0.25)[2] - 0.002, g);
+  pull.rotation.set(0, 0, 0); pull.scale.set(0.8, 1, 0.5);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(1, 0.006, 6, 32), M.bootLeather);
+  const [ccz, crx, crz] = shaftRing(0.25); collar.position.set(0, 0.25, ccz); collar.rotation.x = Math.PI / 2; collar.scale.set(crx, crz, (crx + crz) / 2);
+  // (the torus's tube scales with it: kept round by its own radius over the ring's)
+  collar.geometry = new THREE.TorusGeometry(1, 0.006 / ((crx + crz) / 2), 6, 32); g.add(collar);
+  // (the outside of the foot is +x for the left boot: the inside, under the arch, a little narrower)
+  g.scale.x = 1; if (s < 0) g.scale.x = -1;
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+  return g;
+}
+// the trouser leg bloused over the top of the boot: a short roll of cloth, puffed out over the collar
+export function blouse(mat) {
+  const pts = [];
+  for (let i = 0; i <= 10; i++) { const t = i / 10, y = 0.225 + t * 0.075, r = 1 + 0.16 * Math.sin(t * Math.PI) * (1 - t * 0.35); pts.push(new THREE.Vector2(r, y)); }
+  const geo = new THREE.LatheGeometry(pts, 32), p = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), [cz, rx, rz] = shaftRing(0.25), k = 1.06, wob = 1 + 0.03 * Math.sin(Math.atan2(x, z) * 5 + y * 60);
+    p.setXYZ(i, x * (rx + 0.004) * k * wob, y, cz + z * (rz + 0.004) * k * wob);
+    uv.setXY(i, uv.getX(i) * 0.33 / 0.42, y / 0.42);
+  }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; return m;
+}

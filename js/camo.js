@@ -1,4 +1,4 @@
-// PEACEMAKER — camouflage cloth, painted once on a canvas: digital woodland, multi-terrain, ranger green, winter.
+// PEACEKEEPER — camouflage cloth, painted once on a canvas: digital woodland, multi-terrain, ranger green, winter.
 import * as THREE from "three";
 
 export const CAMOS = {

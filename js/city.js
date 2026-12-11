@@ -1,4 +1,4 @@
-// PEACEMAKER — the city behind the roof at night, painted on a canvas and blurred by CSS into bokeh: towers with lit
+// PEACEKEEPER — the city behind the roof at night, painted on a canvas and blurred by CSS into bokeh: towers with lit
 // windows, a river's reflections, far fires on the horizon to the east, a searchlight or two. Drawn once per size.
 export function paintCity(cv) {
   const draw = () => {

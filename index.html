@@ -3,26 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Peacemaker</title>
+  <title>Peacekeeper</title>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
 </head>
 <body>
+  <!-- the loading screen: up before any script runs, gone once the soldier is dressed and fitted and the map is in -->
+  <div id="loading" role="status" aria-live="polite">
+    <div class="ldin">
+      <div class="logo">PEACE<span class="mark"></span>KEEPER</div>
+      <div class="sub">EASTERN FRONT</div>
+      <div class="ldbar"><i id="ldFill"></i></div>
+      <div class="ldrow"><span id="ldStep">ESTABLISHING UPLINK</span><b id="ldPct">0%</b></div>
+      <p class="ldtip" id="ldTip"></p>
+    </div>
+  </div>
   <div id="backdrop" aria-hidden="true"><canvas id="city"></canvas><div id="glow"></div></div>
   <div id="stage"></div>
   <div id="vignette" aria-hidden="true"></div>
 
   <header id="top">
     <div id="brand">
-      <div class="logo">PEACE<span class="mark"></span>MAKER</div>
+      <div class="logo">PEACE<span class="mark"></span>KEEPER</div>
       <div class="sub">EASTERN FRONT</div>
-    </div>
-    <div id="squad" aria-label="Squad">
-      <button class="slot me" title="You"><canvas id="meFace" width="64" height="64"></canvas><span class="rankpip">17</span></button>
-      <button class="slot add" title="Invite to squad">+</button>
-      <button class="slot add" title="Invite to squad">+</button>
-      <button class="slot add" title="Invite to squad">+</button>
-      <button class="slot add" title="Invite to squad">+</button>
     </div>
     <div id="profile">
       <div class="xp"><b>160</b>/2101 EXP <span>(LVL. 17)</span></div>

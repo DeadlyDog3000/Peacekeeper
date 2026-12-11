@@ -1,18 +1,27 @@
-// PEACEMAKER — the soldier on the main menu: a Reckoning MakeHuman rig re-dressed in modern kit (camouflage, a high-cut
+// PEACEKEEPER — the soldier on the main menu: a Reckoning MakeHuman rig re-dressed in modern kit (camouflage, a high-cut
 // helmet with headset, a plate carrier with its pouches, a carbine held at the low ready), on a rooftop at night.
 import * as THREE from "three";
 import { GLTFLoader } from "../lib/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "../lib/libs/meshopt_decoder.module.js";
 import { camoTexture } from "./camo.js";
+import { fitHead } from "./face.js";
+import { makeGlove, wearGlove, wrap, meshDist, seatPalm } from "./hands.js";
+import { M, initMats, mesh, helmet, carrier, backpack, belt, kneepad, camoGear, loadGuns, boot, blouse } from "./kit.js";
 
 const Q = new URLSearchParams(location.search);
 export const S = { kit: { camo: "marpat", helmet: "camo" } };
 
+const P = {};
+let guns = {};
 let renderer, scene, camera, model, mixer, bones = {}, gear = {}, clothMats = [], helmetCover, yaw = 0, yawGoal = 0, clock = new THREE.Clock();
 const host = () => document.getElementById("stage");
 
 // ---------------------------------------------------------------------------------------------------- the scene
+// how far the loading has got, for the loading screen (main.js listens)
+const progress = (p, step) => dispatchEvent(new CustomEvent("pk-load", { detail: { p, step } }));
+let readyFrames = -1, onReady = null;
 export async function startSoldier() {
+  progress(0.08, "STARTING RENDERER");
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -28,7 +37,11 @@ export async function startSoldier() {
   addEventListener("resize", resize); resize();
   drag();
   await loadSoldier();
+  progress(0.9, "FITTING GRIP");
+  // (ready once the first frames are drawn: the hands are fitted to the gun on the first)
+  const ready = new Promise(r => { onReady = r; }); readyFrames = 3;
   renderer.setAnimationLoop(frame);
+  await ready;
 }
 
 function resize() {
@@ -38,6 +51,17 @@ function resize() {
   const narrow = w / h < 1.2;
   camera.fov = narrow ? 30 : 19; camera.position.set(0, 1.36, narrow ? 4.6 : 4.15);
   camera.lookAt(0, narrow ? 1.12 : 1.22, 0); camera.updateProjectionMatrix();
+  // (?cam=face, ?cam=side: close looks to judge the head and the kit by)
+  const cam = Q.get("cam");
+  if (cam === "face") { camera.fov = 7; camera.position.set(0.9, 1.68, 3.0); camera.lookAt(0, 1.63, 0); camera.updateProjectionMatrix(); }
+  if (cam === "chest") { camera.fov = 11; camera.position.set(0.5, 1.45, 3.0); camera.lookAt(0, 1.3, 0); camera.updateProjectionMatrix(); }
+  if (cam === "back") { camera.fov = 13; camera.position.set(-1.4, 1.55, -2.6); camera.lookAt(0, 1.3, 0); camera.updateProjectionMatrix(); }
+  if (cam === "hands") { camera.fov = 16; camera.position.set(0.25, 1.25, 1.6); camera.lookAt(0.02, 1.1, 0.25); camera.updateProjectionMatrix(); }
+  if (cam === "handsL") { camera.fov = 16; camera.position.set(1.3, 1.0, 1.0); camera.lookAt(0.05, 1.08, 0.28); camera.updateProjectionMatrix(); }
+  if (cam === "handsR") { camera.fov = 16; camera.position.set(-1.3, 1.15, 1.0); camera.lookAt(-0.08, 1.08, 0.25); camera.updateProjectionMatrix(); }
+  if (cam === "boots") { camera.fov = 14; camera.position.set(0.8, 0.45, 1.5); camera.lookAt(0, 0.2, 0); camera.updateProjectionMatrix(); }
+  if (cam === "bootsS") { camera.fov = 14; camera.position.set(1.8, 0.3, 0.2); camera.lookAt(0, 0.15, 0); camera.updateProjectionMatrix(); }
+  if (cam === "side") { camera.fov = 9; camera.position.set(3.2, 1.6, 0.4); camera.lookAt(0, 1.5, 0); camera.updateProjectionMatrix(); }
 }
 
 // a night sky to reflect: city glow low, cold blue above, a warm street lamp off to one side
@@ -88,9 +112,10 @@ function roof() {
 }
 
 // ---------------------------------------------------------------------------------------------------- the man
-const HIDE = /_(hat|cuff|belt|coat|leather|metal|wood|linen|vest|stockings|legs|handrest[LR]_skin)$/;
+const HIDE = /_(hat|cuff|belt|coat|leather|metal|wood|linen|vest|stockings|legs|hand(rest|grip)[LR]_skin)$/;
 async function loadSoldier() {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  progress(0.15, "LOADING OPERATOR");
   const gltf = await loader.loadAsync("models/soldier_base.glb");
   model = gltf.scene; scene.add(model);
   model.traverse(o => {
@@ -111,7 +136,28 @@ async function loadSoldier() {
   if (clip) mixer.clipAction(clip).play();
   window.__pm = { THREE, scene, model, bones, camera, gltf, gear, S };
   model.updateMatrixWorld(true);
+  // the face: Reckoning's new MakeHuman head (models/soldier_head.glb, from tools/blender/mpfb_head.py soldier)
+  progress(0.35, "LOADING FACE");
+  try { const head = await loader.loadAsync("models/soldier_head.glb"); P.modelScene = model; fitHead(P, "soldier", head); }
+  catch (e) { console.warn("head", e); }
+  earsUnderCups();
+  model.updateMatrixWorld(true);
+  progress(0.62, "CHECKING WEAPONS");
+  guns = await loadGuns(loader);
+  progress(0.8, "ISSUING KIT");
   buildGear();
+}
+
+// the ears pressed in under the headset's cups, as cups press them: nothing of them stands out past the cushions
+function earsUnderCups() {
+  model.traverse(o => { if (!/soldier_head_(skin)$/.test(o.name)) return;
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      if (Math.abs(x) < 0.07 || y < 1.57 || y > 1.67 || z < -0.04 || z > 0.02) continue;
+      // (drawn in toward the skull by how far out it stands, smoothly at the edges of the patch)
+      const ey = Math.max(0, 1 - Math.abs(y - 1.62) / 0.05), ez = Math.max(0, 1 - Math.abs(z + 0.009) / 0.031), f = Math.min(1, ey * 1.6) * Math.min(1, ez * 1.6);
+      const lim = 0.077; if (Math.abs(x) > lim) p.setX(i, Math.sign(x) * (Math.abs(x) - (Math.abs(x) - lim) * 0.75 * f)); }
+    o.geometry.computeBoundingSphere(); });
 }
 
 // the clothes have no UVs (Reckoning paints them in their vertices): wrap the cloth round him like a cylinder, in
@@ -136,13 +182,15 @@ function glove(m) {
 
 // each of the model's materials, as worn now
 function dress(m) {
-  const n = m.name.replace(/^musketeer_/, "");
-  if (n === "coat" || n === "legs") {
+  const n = m.name.replace(/^musketeer_/, ""); let n2 = n;
+  if (n === "stockings") n2 = "legs";
+  if (n === "coat" || n === "legs" || n === "stockings") {
     // (the body's shirt and trousers: camouflage, matte, with the weave)
-    const c = new THREE.MeshStandardMaterial({ name: "cloth_" + n, map: camoTexture(S.kit.camo, 1), roughness: 0.93, metalness: 0, color: 0xb8b8b8 });
+    const c = new THREE.MeshStandardMaterial({ userData: { part: n2 }, name: "cloth_" + n2, map: camoTexture(S.kit.camo, 1), roughness: 0.93, metalness: 0, color: 0xb8b8b8 });
     clothMats.push(c); return c;
   }
-  if (n === "stockings" || n === "leather") return new THREE.MeshStandardMaterial({ name: "boot", color: 0x2a2722, roughness: 0.7, metalness: 0 });
+  // (the rig's buckled shoes: under the combat boots, left off)
+  if (n === "leather") return new THREE.MeshStandardMaterial({ name: "shoe", visible: false });
   if (m.isMeshStandardMaterial) { m.envMapIntensity = 0.6; }
   return m;
 }
@@ -151,7 +199,7 @@ export function setCamo(key) {
   S.kit.camo = key;
   for (const m of clothMats) { m.map = camoTexture(key, 1); m.needsUpdate = true; }
   if (helmetCover && S.kit.helmet === "camo") { helmetCover.map = camoTexture(key, 1.2); helmetCover.needsUpdate = true; }
-  for (const m of gear.camoMats || []) { m.map = camoTexture(key, 1.5); m.needsUpdate = true; }
+  for (const m of gear.camoMats || []) { m.map = camoTexture(key, 2.4); m.needsUpdate = true; }
 }
 export function setHelmet(kind) {
   S.kit.helmet = kind;
@@ -162,170 +210,34 @@ export function setHelmet(kind) {
   if (gear.helmet) gear.helmet.visible = kind !== "none";
 }
 
-// ---------------------------------------------------------------------------------------------------- the kit
-const M = {};
-function mats() {
-  M.poly = new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.62, metalness: 0.1 });
-  M.metal = new THREE.MeshStandardMaterial({ color: 0x222326, roughness: 0.38, metalness: 0.75 });
-  M.glass = new THREE.MeshStandardMaterial({ color: 0x0a1418, roughness: 0.05, metalness: 0.9, envMapIntensity: 1.6 });
-  M.nylon = new THREE.MeshStandardMaterial({ color: 0x4f5240, roughness: 0.9, metalness: 0 });
-  M.strap = new THREE.MeshStandardMaterial({ color: 0x2b2d25, roughness: 0.85 });
-  M.rubber = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.75 });
-  M.coyote = new THREE.MeshStandardMaterial({ color: 0x7a6a4e, roughness: 0.88 });
-}
-const mesh = (geo, mat, x = 0, y = 0, z = 0, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; if (parent) parent.add(m); return m; };
 
-// a box with its edges rounded: an extruded rounded rectangle
-function rbox(w, h, d, r = 0.01, seg = 3) {
-  r = Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4);
-  const s = new THREE.Shape(), x = -w / 2 + r, y = -h / 2 + r, W = w - 2 * r, H = h - 2 * r;
-  s.moveTo(x, y - r); s.lineTo(x + W, y - r); s.quadraticCurveTo(x + W + r, y - r, x + W + r, y); s.lineTo(x + W + r, y + H);
-  s.quadraticCurveTo(x + W + r, y + H + r, x + W, y + H + r); s.lineTo(x, y + H + r); s.quadraticCurveTo(x - r, y + H + r, x - r, y + H);
-  s.lineTo(x - r, y); s.quadraticCurveTo(x - r, y - r, x, y - r);
-  const bev = Math.min(r, d / 2 - 1e-4);
-  const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev * 0.6, bevelSegments: seg, curveSegments: seg * 2 });
-  g.translate(0, 0, -(d - 2 * bev) / 2); g.computeVertexNormals(); return g;
+// the shirt's sleeves down to the gloves: the body's own end at the elbow (a musketeer's coat had cuffs over the rest),
+// and the bare forearm showed pale between. A tapered tube on the forearm bone, in the shirt's camouflage, its UVs in
+// metres like the shirt's; a glove's cuff where it meets the hand
+function sleeve(side) {
+  const b = bones["forearm" + side], h = bones["hand" + side]; if (!b || !h) return null;
+  const p0 = b.getWorldPosition(new THREE.Vector3()), p1 = h.getWorldPosition(new THREE.Vector3()), len = p0.distanceTo(p1);
+  const geo = new THREE.CylinderGeometry(0.033, 0.047, len, 20, 4, true); geo.translate(0, len / 2 - 0.01, 0);
+  const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.26 / TILE, uv.getY(i) * len / TILE);
+  const mat = new THREE.MeshStandardMaterial({ name: "cloth_sleeve", map: camoTexture(S.kit.camo, 1), roughness: 0.93, color: 0xb8b8b8 });
+  clothMats.push(mat);
+  const g = new THREE.Group(); b.updateWorldMatrix(true, false);
+  const q = new THREE.Quaternion(); b.matrixWorld.decompose(new THREE.Vector3(), q, new THREE.Vector3());
+  g.position.copy(p0); g.quaternion.copy(q);
+  mesh(geo, mat, 0, 0, 0, g);
+  // (a fold or two where it's pushed up, and the glove's cuff over the wrist)
+  for (const [y, r] of [[0.35, 0.043], [0.62, 0.039]]) mesh(new THREE.TorusGeometry(r, 0.0045, 6, 24), mat, 0, len * y, 0, g).rotation.x = Math.PI / 2;
+  // the glove's cuff over the sleeve's end, on the forearm (in line with the arm), closed down to the wrist
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1a, roughness: 0.85, side: THREE.DoubleSide });
+  const cg = new THREE.CylinderGeometry(0.0335, 0.037, 0.06, 20, 1, true); cg.translate(0, len - 0.035, 0);
+  mesh(cg, cuffMat, 0, 0, 0, g);
+  const lip = new THREE.TorusGeometry(0.0365, 0.0025, 6, 24); lip.rotateX(Math.PI / 2); lip.translate(0, len - 0.064, 0);
+  mesh(lip, cuffMat, 0, 0, 0, g);
+  // (its end closed: the wrist goes on from it, so it never shows hollow when the hand turns)
+  const cap = new THREE.SphereGeometry(0.0335, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 0.35, 1); cap.translate(0, len - 0.005, 0);
+  mesh(cap, cuffMat, 0, 0, 0, g);
+  scene.add(g); g.updateMatrixWorld(true); b.attach(g); return g;
 }
-// a side profile (x along the gun, y up) pushed out sideways to a width, centred: the carbine's pieces
-function profile(pts, width, bevel = 0.003) {
-  const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-  const g = new THREE.ExtrudeGeometry(s, { depth: width - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 8 });
-  g.translate(0, 0, -(width - 2 * bevel) / 2); g.rotateY(-Math.PI / 2); g.computeVertexNormals(); return g;   // (x along → z forward)
-}
-const cyl = (r, l, seg = 16, r2 = r) => { const g = new THREE.CylinderGeometry(r2, r, l, seg); g.rotateX(Math.PI / 2); return g; };   // along z
-
-// the carbine: origin at the pistol grip where the right hand closes, the muzzle toward +z, its top toward +y
-function carbine() {
-  const g = new THREE.Group();
-  // lower receiver and pistol grip
-  mesh(profile([[-0.06, 0.0], [0.11, 0.0], [0.115, 0.03], [0.1, 0.045], [-0.06, 0.045]], 0.03), M.metal, 0, 0.0, 0, g);
-  mesh(profile([[-0.04, 0.005], [0.0, 0.005], [-0.035, -0.105], [-0.075, -0.1], [-0.055, -0.01]], 0.028, 0.006), M.poly, 0, 0, 0, g);
-  // trigger guard
-  const tg = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.003, 6, 16, Math.PI), M.metal); tg.rotation.set(0, Math.PI / 2, Math.PI); tg.position.set(0, 0.0, 0.03); g.add(tg);
-  // magazine: curved, a little forward of the grip
-  mesh(profile([[0.04, 0.005], [0.105, 0.005], [0.125, -0.08], [0.14, -0.17], [0.08, -0.18], [0.065, -0.09], [0.045, 0.005]], 0.024, 0.004), M.poly, 0, 0, 0, g);
-  // upper receiver, with its rail
-  mesh(rbox(0.032, 0.05, 0.2, 0.006), M.metal, 0, 0.07, 0.04, g);
-  const rail = mesh(new THREE.BoxGeometry(0.022, 0.012, 0.2), M.metal, 0, 0.1, 0.04, g);
-  for (let i = 0; i < 12; i++) mesh(new THREE.BoxGeometry(0.024, 0.006, 0.006), M.metal, 0, 0.107, -0.05 + i * 0.016, g);
-  void rail;
-  // charging handle, ejection port cover, forward assist
-  mesh(new THREE.BoxGeometry(0.04, 0.008, 0.02), M.metal, 0, 0.09, -0.07, g);
-  mesh(cyl(0.007, 0.03), M.metal, -0.022, 0.075, 0.02, g).rotation.y = 0.5;
-  // handguard: long, eight-sided, with slots
-  const hg = mesh(cyl(0.024, 0.33, 8), M.poly, 0, 0.068, 0.305, g); hg.rotation.z = Math.PI / 8; hg.scale.set(1, 1.08, 1);
-  for (let i = 0; i < 7; i++) for (const sx of [-1, 1]) mesh(new THREE.BoxGeometry(0.004, 0.008, 0.03), M.rubber, sx * 0.023, 0.068, 0.18 + i * 0.042, g);
-  mesh(new THREE.BoxGeometry(0.02, 0.008, 0.33), M.poly, 0, 0.095, 0.305, g);
-  // barrel and muzzle device
-  mesh(cyl(0.0085, 0.2), M.metal, 0, 0.068, 0.55, g);
-  mesh(cyl(0.012, 0.055, 12), M.metal, 0, 0.068, 0.67, g);
-  // buffer tube and stock
-  mesh(cyl(0.015, 0.2), M.metal, 0, 0.055, -0.15, g);
-  mesh(profile([[-0.31, -0.035], [-0.31, 0.09], [-0.17, 0.085], [-0.17, 0.035], [-0.24, 0.02], [-0.25, -0.03]], 0.04, 0.006), M.poly, 0, 0, 0, g);
-  mesh(rbox(0.042, 0.13, 0.016, 0.006), M.rubber, 0, 0.028, -0.315, g);
-  // optic: a compact 4x scope on a mount
-  const op = new THREE.Group(); op.position.set(0, 0.145, 0.03); g.add(op);
-  mesh(new THREE.BoxGeometry(0.03, 0.025, 0.06), M.metal, 0, -0.022, 0, op);
-  mesh(cyl(0.02, 0.13, 20), M.metal, 0, 0.004, 0, op);
-  mesh(cyl(0.024, 0.03, 20), M.metal, 0, 0.004, 0.065, op);
-  mesh(cyl(0.023, 0.025, 20), M.metal, 0, 0.004, -0.06, op);
-  mesh(new THREE.CircleGeometry(0.021, 20), M.glass, 0, 0.004, 0.0805, op);
-  mesh(rbox(0.022, 0.012, 0.03, 0.004), M.metal, 0, 0.03, 0.01, op);
-  // a sling, hanging slack from the stock forward
-  const sl = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.02, 0.0, -0.28), new THREE.Vector3(-0.03, -0.12, -0.12), new THREE.Vector3(-0.03, -0.1, 0.18), new THREE.Vector3(-0.025, 0.04, 0.42)]);
-  mesh(new THREE.TubeGeometry(sl, 30, 0.006, 5), M.strap, 0, 0, 0, g).scale.x = 1;
-  g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-  // (built a touch long: to an M4's 84 cm)
-  const outer = new THREE.Group(); g.scale.setScalar(0.85); outer.add(g); return outer;
-}
-
-// the helmet: a high-cut shell in a cloth cover, rails at its sides, the shroud for night eyes at the brow
-function helmet() {
-  const g = new THREE.Group();
-  helmetCover = new THREE.MeshStandardMaterial({ color: 0xcfcfcf, roughness: 0.85, map: camoTexture(S.kit.camo, 1.2) });
-  const shell = new THREE.SphereGeometry(0.128, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  // (cut high over the ears: the shell's edge lifted at the sides)
-  const p = shell.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), side = Math.abs(x) / 0.128;
-    const front = z > 0 ? z / 0.128 : 0, back = z < 0 ? -z / 0.128 : 0;
-    const lift = 0.05 * Math.pow(side, 3) * (1 - back * 0.6) + 0.012 * front;
-    if (y < lift) p.setY(i, Math.max(y, lift - 0.002));
-  }
-  shell.computeVertexNormals();
-  const sh = mesh(shell, helmetCover, 0, 0, 0, g); sh.scale.set(1.0, 0.95, 1.12);
-  // its rim, a rubber edge
-  mesh(new THREE.TorusGeometry(0.128, 0.006, 6, 48), M.rubber, 0, 0.004, 0, g).rotation.x = Math.PI / 2;
-  g.children[g.children.length - 1].scale.set(1, 1.12, 1);
-  // side rails
-  for (const s of [-1, 1]) { const r = mesh(rbox(0.012, 0.025, 0.11, 0.004), M.poly, s * 0.124, 0.04, 0.0, g); r.rotation.z = -s * 0.25; }
-  // NVG shroud
-  mesh(rbox(0.05, 0.035, 0.018, 0.006), M.poly, 0, 0.075, 0.135, g).rotation.x = -0.35;
-  // velcro patches top and back
-  mesh(rbox(0.07, 0.004, 0.05, 0.002), M.coyote, 0, 0.122, -0.02, g).rotation.x = 0.1;
-  // a strobe on the back
-  mesh(rbox(0.025, 0.02, 0.02, 0.005), M.poly, 0, 0.08, -0.135, g);
-  // headset: cups over the ears, a boom mic to the mouth
-  for (const s of [-1, 1]) {
-    const cup = mesh(cyl(0.042, 0.035, 24), M.poly, 0, 0, 0, g); cup.rotation.y = Math.PI / 2; cup.position.set(s * 0.112, -0.105, 0.0); cup.scale.set(1, 1.25, 1);
-    mesh(cyl(0.034, 0.01, 20), M.rubber, 0, 0, 0, cup).position.z = s * 0;
-  }
-  const boom = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.125, -0.12, 0.025), new THREE.Vector3(-0.11, -0.16, 0.08), new THREE.Vector3(-0.065, -0.18, 0.12), new THREE.Vector3(-0.035, -0.178, 0.132)]);
-  mesh(new THREE.TubeGeometry(boom, 16, 0.004, 6), M.poly, 0, 0, 0, g);
-  mesh(new THREE.SphereGeometry(0.011, 10, 8), M.rubber, -0.033, -0.178, 0.134, g);
-  // chin strap
-  for (const s of [-1, 1]) { const st = new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.112, -0.06, 0.035), new THREE.Vector3(s * 0.098, -0.17, 0.06), new THREE.Vector3(s * 0.05, -0.235, 0.08), new THREE.Vector3(0, -0.245, 0.085)]); mesh(new THREE.TubeGeometry(st, 12, 0.006, 4), M.strap, 0, 0, 0, g).scale.set(1, 1, 1); }
-  g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-  return g;
-}
-
-// the plate carrier: front and back plates in cloth, a cummerbund round the sides, three rifle magazines in pouches,
-// a radio, shoulder straps, a tourniquet
-function carrier() {
-  const g = new THREE.Group(), cam = new THREE.MeshStandardMaterial({ color: 0xbdbdbd, roughness: 0.9, map: camoTexture(S.kit.camo, 1.5) });
-  gear.camoMats = [cam];
-  const front = mesh(rbox(0.3, 0.33, 0.045, 0.02), cam, 0, 0, 0.0, g);
-  const back = mesh(rbox(0.31, 0.36, 0.04, 0.02), cam, 0, 0.0, -0.27, g); void front; void back;
-  // cummerbund
-  for (const s of [-1, 1]) { const c = mesh(rbox(0.03, 0.17, 0.25, 0.013), cam, s * 0.165, -0.07, -0.135, g); c.rotation.y = s * 0.06; }
-  // shoulder straps over the top
-  for (const s of [-1, 1]) {
-    const c = new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.1, 0.15, 0.0), new THREE.Vector3(s * 0.105, 0.2, -0.07), new THREE.Vector3(s * 0.105, 0.205, -0.17), new THREE.Vector3(s * 0.1, 0.16, -0.255)]);
-    const st = mesh(new THREE.TubeGeometry(c, 14, 0.02, 8), cam, 0, 0, 0, g); st.scale.set(1, 0.55, 1); st.position.y = 0.075;
-  }
-  // magazine pouches across the front, with their flaps
-  for (let i = -1; i <= 1; i++) {
-    mesh(rbox(0.082, 0.12, 0.04, 0.012), cam, i * 0.088, -0.09, 0.04, g);
-    mesh(rbox(0.084, 0.03, 0.045, 0.01), cam, i * 0.088, -0.03, 0.045, g);
-    mesh(new THREE.BoxGeometry(0.02, 0.012, 0.004), M.rubber, i * 0.088, -0.035, 0.068, g);
-  }
-  // admin pouch above, with a patch
-  mesh(rbox(0.2, 0.08, 0.025, 0.01), cam, 0, 0.065, 0.032, g);
-  mesh(rbox(0.07, 0.035, 0.004, 0.003), M.coyote, 0.045, 0.07, 0.046, g);
-  // radio on his left, the antenna up behind
-  mesh(rbox(0.06, 0.11, 0.045, 0.01), M.nylon, 0.185, 0.03, -0.24, g);
-  mesh(cyl(0.004, 0.32, 6), M.rubber, 0.19, 0.24, -0.25, g).rotation.x = Math.PI / 2 - 0.15;
-  // tourniquet on the right shoulder strap
-  mesh(rbox(0.035, 0.08, 0.03, 0.008), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 }), -0.1, 0.12, 0.03, g);
-  g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-  return g;
-}
-
-// a belt with a holster and pouches
-function belt() {
-  const g = new THREE.Group(), cam = gear.camoMats[0];
-  const b = mesh(new THREE.TorusGeometry(0.155, 0.02, 6, 40), M.nylon, 0, 0, 0, g); b.rotation.x = Math.PI / 2; b.scale.set(1, 0.62, 1.8);
-  mesh(rbox(0.06, 0.035, 0.012, 0.004), M.metal, 0, 0, 0.13, g);
-  // holster on the right thigh
-  const h = mesh(rbox(0.05, 0.19, 0.11, 0.015), M.poly, -0.19, -0.1, 0.0, g); h.rotation.z = 0.08;
-  mesh(rbox(0.06, 0.08, 0.05, 0.012), cam, 0.18, -0.02, -0.04, g);
-  mesh(rbox(0.07, 0.09, 0.05, 0.012), cam, 0.08, -0.03, -0.14, g);
-  g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-  return g;
-}
-
-function kneepad() { const g = new THREE.Group(); mesh(rbox(0.09, 0.11, 0.04, 0.02), M.poly, 0, 0, 0, g); g.children[0].castShadow = true; return g; }
-function gloveCuff() { const g = new THREE.Group(); mesh(cyl(0.036, 0.05, 12), M.poly, 0, 0, 0, g); return g; }
 
 // fit a piece to the body in its rest pose, then hang it on its bone so it moves with him
 const _v = new THREE.Vector3();
@@ -337,17 +249,30 @@ function wear(obj, bone, at, rot = [0, 0, 0], scale = 1) {
 }
 
 function buildGear() {
-  mats();
+  initMats();
   // (fitted in the rest pose: the clip not yet stepped)
-  const head = bones.head, chest = bones.chest;
-  head.updateWorldMatrix(true, false);
-  gear.helmet = wear(helmet(), "head", [0, 0.152, 0.008], [-0.06, 0, 0], 0.8);
-  gear.carrier = wear(carrier(), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
-  gear.belt = wear(belt(), "hips", [0, 0.02, 0.0]);
+  bones.head.updateWorldMatrix(true, false);
+  helmetCover = new THREE.MeshStandardMaterial({ color: 0xcfcfcf, roughness: 0.85, map: camoTexture(S.kit.camo, 1.2) });
+  const cam = camoGear(camoTexture(S.kit.camo, 2.4)); gear.camoMats = [cam];
+  gear.helmet = wear(helmet(helmetCover), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
+  gear.carrier = wear(carrier(cam), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
+  gear.pack = wear(backpack(cam), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
+  gear.belt = wear(belt(cam), "hips", [0, 0.02, 0.0]);
   gear.knees = [wear(kneepad(), "shinL", [0, 0, 0.07]), wear(kneepad(), "shinR", [0, 0, 0.07])];
-  gear.rifle = carbine(); scene.add(gear.rifle);
-  for (const s of ["L", "R"]) for (const o of model.getObjectsByProperty("name", `musketeer_handgrip${s}_skin`)) o.visible = true;
-  void chest;
+  // the boots on the feet (their frame is the ground under the foot), the trousers bloused over their tops
+  const trouser = new THREE.MeshStandardMaterial({ name: "cloth_blouse", map: camoTexture(S.kit.camo, 1), roughness: 0.93, color: 0xb8b8b8 });
+  clothMats.push(trouser);
+  gear.boots = ["L", "R"].map(sd => {
+    const f = bones["foot" + sd]; if (!f) return null;
+    f.updateWorldMatrix(true, false); const fy = f.getWorldPosition(new THREE.Vector3()).y, fz = f.getWorldPosition(new THREE.Vector3()).z;
+    const b = wear(boot(sd === "L" ? 1 : -1), "foot" + sd, [0, -fy, -fz]);
+    wear(blouse(trouser), "shin" + sd, [0, -bones["shin" + sd].getWorldPosition(new THREE.Vector3()).y, -bones["shin" + sd].getWorldPosition(new THREE.Vector3()).z]);
+    return b;
+  });
+  if (guns.m4) { gear.rifle = guns.m4.pivot; scene.add(gear.rifle); }
+  // (the rig's fist-shaped hands left off: gloves with fingers instead)
+  gear.gloves = { R: makeGlove("R"), L: makeGlove("L") }; scene.add(gear.gloves.R.root, gear.gloves.L.root);
+  gear.sleeves = ["L", "R"].map(sleeve);
   setHelmet(S.kit.helmet);
 }
 
@@ -379,7 +304,7 @@ function aim(bone, dir) {
   bone.quaternion.copy(parentQ.invert().multiply(world));
   bone.updateWorldMatrix(false, false);
 }
-function ik(side, target, pole, handFwd, handUp) {
+function ik(side, target, pole, handFwd, handUp, turn = null) {
   const up = bones[`upper_arm${side}`], fo = bones[`forearm${side}`], ha = bones[`hand${side}`];
   if (!up || !fo || !ha) return;
   up.updateWorldMatrix(true, true);
@@ -402,28 +327,75 @@ function ik(side, target, pole, handFwd, handUp) {
     const yA = handFwd.clone().normalize(), xA = new THREE.Vector3().crossVectors(yA, handUp).normalize(), zA = new THREE.Vector3().crossVectors(xA, yA);
     const want = new THREE.Quaternion().setFromRotationMatrix(_m.makeBasis(xA, yA, zA));
     const pq = ha.parent.getWorldQuaternion(new THREE.Quaternion());
-    ha.quaternion.copy(pq.invert().multiply(want.multiply(HAND_FIX[side])));
+    want.multiply(HAND_FIX[side]); if (turn) want.multiply(turn);
+    ha.quaternion.copy(pq.invert().multiply(want));
     ha.updateWorldMatrix(false, true);
   }
 }
 const HAND_FIX = { L: new THREE.Quaternion(), R: new THREE.Quaternion() };
 window.__handFix = HAND_FIX;
 
+// The M4's pistol grip, in the gun's frame (muzzle +z, top +y, his right -x): its middle, the line it runs down (raked
+// back 35 deg) and its half-width. The hand: X down the grip (the thumb, on -X, at the top), the back of the hand to the
+// right, the fingers forward round the front; the grip's middle 7 cm up the palm from the wrist, 1.2 cm above its own
+// middle so the forefinger's knuckle is up under the trigger guard, the palm flat on its right side.
+const R_GRIP = (() => {
+  const c = new THREE.Vector3(0, -0.046, -0.014), a = new THREE.Vector3(0, -0.82, -0.57).normalize(), hx = 0.0115;
+  const Z = new THREE.Vector3(-1, 0, 0), X = a.clone(), Y = new THREE.Vector3().crossVectors(Z, X).normalize();
+  const P = c.clone().addScaledVector(a, -0.012);
+  const O = P.clone().addScaledVector(Y, -0.07).addScaledVector(Z, 0.015 + hx);
+  return { O, Y, Z };
+})();
+// the hands' seats on the gun (seatPalm): a turn of each hand in its own frame and a move in the gun's frame, found once
+// (the search takes seconds, so its answer is kept here: ?seat runs it again and logs the new one, after a change to
+//  the hold or the gun)
+const SEAT = { R: null, L: { q: new THREE.Quaternion().setFromEuler(new THREE.Euler(35 * Math.PI / 180, -30 * Math.PI / 180, 10 * Math.PI / 180)), local: new THREE.Vector3(-0.0047, 0.0378, 0.0082) } };
+if (Q.has("seat")) SEAT.L = null;
 function posArms() {
   const r = gear.rifle; if (!r) return;
-  const toW = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(r.matrixWorld);
+  const toW = (x, y, z, side) => { const v = new THREE.Vector3(x, y, z); if (SEAT[side]) v.add(SEAT[side].local); return v.applyMatrix4(r.matrixWorld); };
   const dirW = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(r.matrixWorld);
   const rY = model.rotation.y, rot = v => v.applyAxisAngle(new THREE.Vector3(0, 1, 0), rY);
-  // right hand: round the pistol grip, elbow back and out
-  ik("R", toW(-0.012, -0.04, -0.03), rot(new THREE.Vector3(-0.6, -0.2, -0.6)), dirW(-1, -0.3, 0.3), dirW(0, 0.2, -1));
+  // right hand: round the pistol grip, elbow back and out — the grip across the palm, the back of the hand out to his
+  // right, the fingers round its front strap and the thumb over its left side (the frame from the M4's own grip, below)
+  const RG = R_GRIP, tR = RG.O.clone().addScaledVector(RG.Y, 0.075);
+  ik("R", toW(tR.x, tR.y, tR.z, "R"), rot(new THREE.Vector3(-0.6, -0.2, -0.6)), dirW(RG.Y.x, RG.Y.y, RG.Y.z), dirW(RG.Z.x, RG.Z.y, RG.Z.z), SEAT.R && SEAT.R.q);
   // left hand: under the handguard, elbow down
-  ik("L", toW(0.0, 0.035, 0.24), rot(new THREE.Vector3(0.5, -1, 0.2)), dirW(-1, 0.4, 0.15), dirW(0, -0.5, 0.2));
+  ik("L", toW(0.0, 0.035, 0.24, "L"), rot(new THREE.Vector3(0.5, -1, 0.2)), dirW(-1, 0.4, 0.15), dirW(0, -0.5, 0.2), SEAT.L && SEAT.L.q);
+  for (const side of ["R", "L"]) {
+    const G = gear.gloves && gear.gloves[side]; if (!G) continue;
+    wearGlove(G, bones["hand" + side]);
+    if (!G.fitted) { if (side === "L" && seatHand(G, side)) return posArms(); fitGlove(G); }
+  }
 }
-
+// the palm laid on the gun, then the fingers closed on it: each joint bent in until it lies on the M4's own surface
+// (its triangles, not a box standing in for them), so nothing floats off the grip or the handguard or sinks into it
+let gunDist = null;
+const HEAD_SCALE = 0.93;
+function seatHand(G, side) {
+  if (SEAT[side]) return false;
+  const r = gear.rifle; r.updateMatrixWorld(true);
+  if (!gunDist) gunDist = meshDist(r);
+  const b = seatPalm(G, gunDist);
+  // (the move, into the gun's frame — and the wrist moves with the palm, so the IK target moves the same)
+  if (b) console.log("seat", side, b.ang, b.move.clone().transformDirection(new THREE.Matrix4().copy(r.matrixWorld).invert()).multiplyScalar(b.move.length()).toArray().map(v => +v.toFixed(4)));
+  SEAT[side] = b ? { q: b.q, local: b.move.clone().transformDirection(new THREE.Matrix4().copy(r.matrixWorld).invert()).multiplyScalar(b.move.length()), info: b } : { q: null, local: new THREE.Vector3(), info: null };
+  window.__seat = SEAT;
+  return !!b;
+}
+function fitGlove(G) {
+  const r = gear.rifle; r.updateMatrixWorld(true);
+  if (!gunDist) gunDist = meshDist(r);
+  wrap(G, gunDist, { most: 100, step: 1.5 });
+}
 // ---------------------------------------------------------------------------------------------------- each frame
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   if (mixer) mixer.update(dt);
+  // (the head a little smaller than the rig's: the MakeHuman head sat large on the kit — the helmet and headset, worn
+  //  on the head bone, come down with it)
+  if (bones.head) bones.head.scale.setScalar(HEAD_SCALE);
+  if (P.liveFace) P.liveFace(dt);
   if (model) {
     yaw += (yawGoal - yaw) * Math.min(1, dt * 6); model.rotation.y = yaw;
     model.updateMatrixWorld(true);
@@ -432,6 +404,7 @@ function frame() {
     if (bones.head) { bones.head.rotation.y += Math.sin(t * 0.35) * 0.12 * 0.02; }
   }
   renderer.render(scene, camera);
+  if (readyFrames > 0 && --readyFrames === 0 && onReady) onReady();
 }
 
 // drag to turn him

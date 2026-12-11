@@ -1,4 +1,4 @@
-// PEACEMAKER — the War Map: Europe's east as a tactical display. Ukraine and its allies in blue, Russia and Belarus in
+// PEACEKEEPER — the War Map: Europe's east as a tactical display. Ukraine and its allies in blue, Russia and Belarus in
 // red, the alliance's eastern flank in slate; the front line burning down from Kharkiv to the Dnipro's mouth, the
 // ground behind it hatched; the contested sectors along it to choose from.
 import { COUNTRIES, TOWNS, GRATICULE, MAP_W, MAP_H } from "../data/europe.js";
@@ -98,7 +98,7 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
     if (s.hold < 50) el("circle", { class: "ping", r: 14 }, g);
     const h = el("polygon", { class: "sector", points: hex(big ? 20 : 34) }, g);
     el("polygon", { points: hex(7), fill: s.hold >= 50 ? "#4f8fd8" : "#d0452f", stroke: "#05070a", "stroke-width": 1.5 }, g);
-    if (big) { const left = SECTORS.indexOf(s) % 2 === 1; const t = el("text", { x: left ? -14 : 14, y: 4, "text-anchor": left ? "end" : "start", fill: "#e3b04b", "font-size": 9, "letter-spacing": ".14em", "paint-order": "stroke", stroke: "#05070a", "stroke-width": 3 }, g); t.textContent = s.name; }
+    if (big) { const left = SECTORS.indexOf(s) % 2 === 1; const t = el("text", { x: left ? -14 : 14, y: 4, "text-anchor": left ? "end" : "start", fill: "#f4f5f7", "font-size": 9, "letter-spacing": ".14em", "paint-order": "stroke", stroke: "#05070a", "stroke-width": 3 }, g); t.textContent = s.name; }
     h.addEventListener("pointerenter", () => onHover && onHover(s));
     h.addEventListener("pointerleave", () => onHover && onHover(null));
     h.addEventListener("click", e => { e.stopPropagation(); for (const k in nodes) nodes[k].classList.toggle("on", k === s.id); onPick && onPick(s); });
