@@ -290,3 +290,16 @@ body.ended > *:not(#end):not(#view):not(script) { opacity: 0 !important; transit
 #wheel .wh-mid p { margin: 0; opacity: .8; } #wheel .wh-mid em { display: block; font-style: normal; color: #d6c8a0; font-size: 9.5px; letter-spacing: .1em; margin-top: 4px; }
 #wheel .wh-keys { position: absolute; left: 50%; top: calc(100% + 14px); transform: translateX(-50%); white-space: nowrap; display: flex; gap: 16px; font: 600 10px 'Oswald', sans-serif; letter-spacing: .12em; color: #cfcabd; }
 #wheel .wh-keys i { font-style: normal; border: 1px solid rgba(255,255,255,.35); padding: 1px 5px; margin-right: 4px; font-size: 9px; }
+
+/* co-op chat and voice */
+#chat { position: fixed; left: 28px; bottom: 210px; width: min(420px, 40vw); display: flex; flex-direction: column; gap: 6px; pointer-events: none; z-index: 30; }
+#chatLog { display: flex; flex-direction: column; gap: 3px; }
+#chatLog .cl { font-size: 13px; line-height: 1.35; text-shadow: 0 1px 2px rgba(0,0,0,.9); transition: opacity 1.2s; }
+#chatLog .cl b { font-weight: 700; letter-spacing: .08em; margin-right: 8px; color: #9fd0ff; }
+#chatLog .cl.me b { color: #f0f2f6; }
+#chatLog .cl.old { opacity: 0; }
+#chat.typing #chatLog .cl.old { opacity: .75; }
+#chatIn { display: none; pointer-events: auto; background: rgba(8,10,12,.78); border: 1px solid rgba(240,242,246,.35); color: #f0f2f6; font: inherit; font-size: 13px; letter-spacing: .04em; padding: 7px 10px; outline: none; }
+#chat.typing #chatIn { display: block; }
+#talk { position: fixed; left: 28px; bottom: 182px; font-size: 11px; letter-spacing: .24em; color: #ff6a55; opacity: 0; transition: opacity .15s; pointer-events: none; text-shadow: 0 1px 2px #000; }
+#talk.on { opacity: 1; }

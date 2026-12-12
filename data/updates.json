@@ -1,0 +1,174 @@
+[
+ {
+  "v": "0.3.17",
+  "date": "2026-12-12",
+  "title": "Russians hold the houses; the compound; chat and voice in co-op",
+  "notes": [
+   "Most of the enemy now starts inside the houses, at the front and back windows, and stays inside when the fighting starts, moving only from window to window",
+   "Some towns are a fortified compound: a walled yard round a large building, two machine guns in sandbagged nests that fire on anyone outside, and the garrison guarding it from inside",
+   "In co-op, Enter opens a chat line to the whole squad, shown with each player's callsign",
+   "In co-op, hold T to talk: voice goes straight between the players (push to talk; the microphone is asked for the first time you press T)",
+   "The enemy tank is quieter close up, and still heard coming from far off",
+   "Your hits no longer beep: a round landing is a short dull smack, and a burst or a shell into a group no longer stacks into a loud beeping; the helicopter's turbine whine is no longer a pure tone",
+   "An UPDATES tab in the menu: this list"
+  ]
+ },
+ {
+  "v": "0.3.16",
+  "date": "2026-12-12",
+  "title": "Towns fall faster",
+  "notes": [
+   "A town under assault falls four minutes after its garrison calls for help (was eight in the solo war, twelve in the global war)"
+  ]
+ },
+ {
+  "v": "0.3.15",
+  "date": "2026-12-12",
+  "title": "Ragdolls, blood and owned vehicles",
+  "notes": [
+   "The dead fall as ragdolls, pushed by the round or blast that killed them",
+   "Hits throw blood that spatters the ground; a pool spreads under the dead",
+   "Vehicles are yours for good: a destroyed one is a wreck at the motor pool, repaired for 30% of its price",
+   "Your pack is made up again after each battle as it went in: magazines full, bandages back, drones and rockets bought again if you can afford them",
+   "Enemy drones, tanks and helicopters only come once the enemy knows you're there; after you kill a tank or helicopter the next is minutes away",
+   "Tanks drive through the town, steer round wrecks, can be heard coming and shake the ground; their machine gun no longer fires at nothing",
+   "Recon drones can't be launched under a roof (you keep the drone), and landing one puts it back in your pack",
+   "Squad orders and first aid only from the TAB wheel, which is looser; hold TAB, point and let go",
+   "First person: a steady view, the rifle up from the hip, the sights at a natural distance",
+   "Squadmates turn and walk smoothly instead of jittering; the laser dot is where your rounds go; shoulder flags sit flush",
+   "First-aid sounds; the solo war pauses while you're in the global war"
+  ]
+ },
+ {
+  "v": "0.3.14",
+  "date": "2026-12-12",
+  "title": "Four kinds of battlefield",
+  "notes": [
+   "Village, farm, open fields with tree lines and trenches, and hamlet; each town of the war is always the same one",
+   "The base is a real camp: towers, tents, an aid station and a marked vehicle lot",
+   "The war map restyled with rivers and coasts; the Cinematic sky graded",
+   "Packs no longer grey, faces no longer pale",
+   "Your kills counted on the roll; higher contract pay and town prizes; RPGs kill tanks from the side",
+   "Co-op callsigns over players' heads; the co-op dead are paid; first aid off the number keys"
+  ]
+ },
+ {
+  "v": "0.3.9 – 0.3.13",
+  "date": "2026-12-12",
+  "title": "The app updates itself; the action wheel",
+  "notes": [
+   "The Mac app replaces itself when a new one is out",
+   "TAB: an action wheel for squad orders and first aid",
+   "Enemy RPGs hurt your tank, Humvee and helicopters",
+   "A battle won pays back every drone flown in it",
+   "$25 a kill; a small crosshair while aiming; X to crawl; vaulting fixed on low ground; your FPV's blast kills infantry",
+   "Repairs at base; a tap of F closes the armoury and the vehicle tablet"
+  ]
+ },
+ {
+  "v": "0.3.8",
+  "date": "2026-12-12",
+  "title": "Engines, vaulting and Cinematic lighting",
+  "notes": [
+   "Recorded engine, door, hatch, starter and skid sounds for the Humvee and tank",
+   "The squad climbs into a stopped Humvee on FOLLOW ME, the first up on the gun",
+   "Mortars need eyes on you; troops landed by enemy helicopters push on the squad",
+   "SPACE vaults fences and low walls",
+   "A Cinematic lighting setting in OPTIONS"
+  ]
+ },
+ {
+  "v": "0.3.7",
+  "date": "2026-12-12",
+  "title": "War map borders",
+  "notes": [
+   "Borders follow the towns more closely; the global map says OFFLINE when the server isn't answering; a battle's result that didn't arrive is sent again"
+  ]
+ },
+ {
+  "v": "0.3.6",
+  "date": "2026-12-12",
+  "title": "Your squad in the lobby",
+  "notes": [
+   "Your men stand with you on the roof; a SQUAD tab to hire, train, armour and arm them"
+  ]
+ },
+ {
+  "v": "0.3.5",
+  "date": "2026-12-12",
+  "title": "Active battles",
+  "notes": [
+   "ACTIVE BATTLES on the war map: our attacks and theirs, who's in each, time left",
+   "How many are fighting at each town"
+  ]
+ },
+ {
+  "v": "0.3.4",
+  "date": "2026-12-12",
+  "title": "The war town by town",
+  "notes": [
+   "64 towns of the front, a solo war and a global co-op war",
+   "Enemy assaults: the garrison holds two minutes, then calls for reinforcements; contested towns go grey; borders move"
+  ]
+ },
+ {
+  "v": "0.3.3",
+  "date": "2026-12-12",
+  "title": "Black Hawk, Humvee and the vehicle tablet",
+  "notes": [
+   "Hold F at a post for the vehicle request tablet: order or call in vehicles",
+   "The UH-60 Black Hawk, the M1151 Humvee and the armoured Humvee with a roof .50",
+   "Rifles bought for each squad man; a new after-action report",
+   "Assisted helicopter flight, better AI pathfinding, healing and reload animations; each gun its own sound"
+  ]
+ },
+ {
+  "v": "0.3.2",
+  "date": "2026-12-12",
+  "title": "The whole front",
+  "notes": [
+   "The war map runs from Sumy to Kherson, with the enemy's ground beyond the line",
+   "Enemy offensives against your sectors; harder fighting the further the war is pushed",
+   "When one side takes the whole front, the war is recorded and starts again"
+  ]
+ },
+ {
+  "v": "0.3.1",
+  "date": "2026-12-12",
+  "title": "Ukraine against Russia",
+  "notes": [
+   "Each side wears its flag on both shoulders; tanks and helicopters fly theirs",
+   "A tactical crouch; several tanks and helicopters in harder contracts"
+  ]
+ },
+ {
+  "v": "0.3.0",
+  "date": "2026-12-12",
+  "title": "Co-op and vehicles",
+  "notes": [
+   "A shared war map moved by every battle's result",
+   "Co-op: host with a code, friends join your battle",
+   "Helicopters to fly and a tank to drive; every house can be entered",
+   "Crawling, shoulder switching, FPV drones, enemy drones, tanks and helicopters"
+  ]
+ },
+ {
+  "v": "0.2.0 – 0.2.2",
+  "date": "2026-12-11",
+  "title": "The armoury and the campaign",
+  "notes": [
+   "A gunsmith with attachments, loadouts and equipment",
+   "Pay, squad orders by radio, raid, HVT and defend missions",
+   "Menu clicks; no pay for a battle you die in"
+  ]
+ },
+ {
+  "v": "0.1",
+  "date": "2026-12-11",
+  "title": "First battle",
+  "notes": [
+   "The main menu and war map; the soldier in modern kit",
+   "A squad of four takes a village from the enemy, with a second wave"
+  ]
+ }
+]

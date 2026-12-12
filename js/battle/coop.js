@@ -7,12 +7,13 @@
 import * as THREE from "three";
 import { room } from "../net.js";
 import { defaultAtt } from "../arms.js";
+import * as V from "./voice.js";
 
 let X = null, R = null, role = null, sendT = 0, nid = 0;
 const remotes = [null, null, null];    // host: the guests' men, by their seat in the room
 const byId = new Map();                // guest: the host's men by their id; host: every unit by id
 const shots = [];                      // shots fired since the last snapshot: [id, end x, y, z]
-let selfId = -1;                       // guest: his own man's id in the host's battle (not drawn twice)
+let selfId = -1, mySeat = null;                       // guest: his own man's id in the host's battle (not drawn twice)
 const f2 = v => Math.round(v * 100) / 100;
 
 export const coop = () => role;
@@ -24,21 +25,24 @@ let namesT = 0; const tags = new Map();
 // ctx: { role, code, units, player(), Unit, guestT, redT(i), hurt, end, leave, toast, FX, S, animate, sector, name, gunKey() }
 export function initCoop(ctx) {
   X = ctx; role = ctx.role;
-  R = room(ctx.code, role);
+  R = room(ctx.code, role); V.start(R, role, ctx.toast);
   if (role === "host") {
     R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} · OPEN`))
      .on("join", j => { const i = j.from; drop(i); const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
         const u = new X.Unit(X.guestT, "blue", "GUEST " + (i + 1), at, p.yaw); u.remote = true; u.seat = i; u.net = { p: at.clone(), yaw: p.yaw, pitch: 0 }; remotes[i] = u; id(u);
-        R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed }); namesT = 0; })
+        R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed }); namesT = 0; V.peer(i); })
      .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return; const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (first) X.toast(`${n} HAS JOINED`); })
-     .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.tagName || u.name} HAS LEFT`); drop(j.from); })
+     .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.tagName || u.name} HAS LEFT`); drop(j.from); V.gone(j.from); })
+     // (a guest's line of chat: shown here, and passed on to everyone with his name)
+     .on("chat", j => { const u = remotes[j.from], m = cleanChat(j.m); if (!m) return; const n = (u && (u.tagName || u.name)) || "GUEST"; X.chat(n, m); R.send({ t: "chat", n, m, s: j.from }); })
      .on("me", j => { const u = remotes[j.from]; if (!u) return; take(u, j);
         if (!j.a && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); X.toast(`${u.tagName || u.name} IS DOWN`); } })
      .on("shot", j => { const u = remotes[j.from]; if (u && u.alive) { fx(u, j.e); shots.push([u.nid, ...j.e]); } })
      .on("hit", j => { const u = remotes[j.from], v = byId.get(j.id); if (u && v && v.alive) X.hurt(v, Math.min(120, +j.dmg || 0), u, !!j.head); })
      .on("error", j => X.toast(j.why));
   } else {
-    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed))) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed); selfId = j.self; R.send({ t: "name", n: myName() }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
+    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed))) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName() }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
+     .on("chat", j => { if (j.s === mySeat) return; const m = cleanChat(j.m); if (m) X.chat(clean(j.n) || "PLAYER", m); })
      .on("names", j => { for (const [n, nm] of j.m || []) { if (n === selfId) continue; const c = clean(nm); tagNames.set(n, c); const u = byId.get(n); if (u) u.tagName = u.name = c; } })
      .on("snap", snap)
      .on("hurt", j => { const p = X.player(); X.hurt(p, +j.dmg || 0, { pos: new THREE.Vector3(j.from[0], 0, j.from[1]), team: "red", name: "HOSTILE", isPlayer: false, ai: {} }, !!j.head); })
@@ -123,3 +127,14 @@ function drawTags() {
     el.style.opacity = X.S.over ? 0 : Math.max(0.45, 1 - d / 260); el.style.display = ""; }
   for (const [u, el] of tags) if (!live.has(u)) { el.style.display = "none"; if (!X.units.includes(u)) { el.remove(); tags.delete(u); } }
 }
+
+// ---- chat: a line typed (Enter) goes to everyone in the battle, shown with the sender's callsign; T held talks
+const cleanChat = v => String(v || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 120);
+export function sendChat(text) {
+  const m = cleanChat(text); if (!m || !role) return false;
+  if (role === "host") R.send({ t: "chat", n: myName(), m, s: -1 }); else R.send({ t: "chat", m });
+  X.chat(myName(), m, true); return true;
+}
+export const talk = on => { if (role) V.ptt(on); };
+export const talking = () => V.isTalking();
+export const leaveVoice = () => V.stop();

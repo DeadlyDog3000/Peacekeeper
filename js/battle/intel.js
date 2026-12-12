@@ -52,6 +52,7 @@ export function radioStart(u) {
   u.ai.radio = { t: 0 }; FX.radioSound && FX.radioSound();
 }
 export const onRadio = u => !!(u.ai.radio && !B.S.alarm);
+export function raiseAlarm(by) { alarm(by); }
 function alarm(by) {
   if (B.S.alarm) return; B.S.alarm = true;
   const at = (by.ai.lastSeen || B.player().pos).clone();

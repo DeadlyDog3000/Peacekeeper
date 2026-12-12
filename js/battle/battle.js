@@ -17,7 +17,7 @@ import { post, renderFrame } from "../rk/post.js";
 import { TH } from "./theatre.js";
 import { route, navFrame } from "./nav.js";
 import { wheel, ICON } from "./radial.js";
-import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt } from "./world.js";
+import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound } from "./world.js";
 import { loadOperatorAssets, operatorTemplate, Operator } from "../operator.js";
 import * as C from "../campaign.js";
 import { loadVehicles } from "./vehicles.js";
@@ -26,10 +26,10 @@ import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, d
 import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
 import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera } from "./threats.js";
-import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen } from "./intel.js";
+import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, raiseAlarm } from "./intel.js";
 import { initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
-import { initCoop, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd } from "./coop.js";
+import { initCoop, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking } from "./coop.js";
 import { postResult } from "../net.js";
 import * as W from "../war.js";
 import { bakeLight, lightScene, GI } from "./light.js";
@@ -116,13 +116,14 @@ async function start() {
     fpvs: () => PRO.pack.filter(i => i.kind === "fpv").length, useFpv: () => MED.use("fpv"),
     recons: () => PRO.pack.filter(i => i.kind === "recon").length, useRecon: () => MED.use("recon"), spot,
     // (a recon drone landed: into the pack again, its place found anew; not paid back twice)
+    alarm: u => raiseAlarm(u),
     returnRecon: () => { if (!C.place(PRO.pack, { kind: "recon" })) return false; S.drones = Math.max(0, (S.drones || 0) - (C.PRICE.recon || 0)); C.save(); return true; },
     spawnRed: (at, yaw, o = {}) => new Unit(o.sniper && S.sniperT ? S.sniperT : S.reds[Math.floor(Math.random() * S.reds.length)], "red", o.sniper ? "SNIPER" : "HOSTILE", at, yaw) });
   initIntel({ S, units, player: () => player, camera, toast, visible, drone: dronePos });
   initDrive({ scene, units, player: () => player, hurt, kill, toast, cast, S, VIEW, IN, damageFlash, updateMoney, clearVillage, animate, VILLAGE: (Q.get("name") || "").toUpperCase() });
   if (COOP) initCoop({ role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate,
     sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
-    layout: TH.layout, seed: TH.seed,
+    layout: TH.layout, seed: TH.seed, chat: chatLine,
     goto: (sector, name, lay, seed) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); if (lay) { q.set("lay", lay); q.set("seed", seed); } location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
     credit: head => { S.kills++; player.kills = (player.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); } });
   await rackGuns();
@@ -190,13 +191,22 @@ function spawn(blue, mates, reds) {
   const red = reds[0]; S.reds = reds;
   // the hostiles, at the corners of the houses and behind the sandbags, facing south
   const nRed = ORDER.hostiles || 9 + ORDER.diff * 2;
-  // (four in ten at the windows inside the houses, the rest outside at the corners and the bags)
+  // (seven in ten at the windows inside the houses, front and back, the rest outside at the corners and the bags)
   const sh = a => a.sort(() => Math.random() - 0.5), inner = sh(COVER.filter(c => c.in && c.p.z > -75 && c.p.z < 60)), outer = sh(COVER.filter(c => !c.in && c.p.z > -75 && c.p.z < 45));
-  const posts = inner.slice(0, Math.round(nRed * 0.4)).concat(outer, inner.slice(Math.round(nRed * 0.4))), taken = [];
-  for (const c of posts) { if (taken.length >= nRed) break; if (taken.some(t => t.distanceTo(c.p) < (c.in ? 4 : 9))) continue; taken.push(c.p); }
+  const posts = inner.slice(0, Math.round(nRed * 0.7)).concat(outer, inner.slice(Math.round(nRed * 0.7))), taken = [];
+  for (const c of posts) { if (taken.length >= nRed) break; if (taken.some(t => t.distanceTo(c.p) < (c.in ? 2.2 : 9))) continue; taken.push(c.p); }
   taken.length = Math.min(taken.length, nRed);
-  taken.forEach((p, i) => { const cv = COVER.find(c => c.p === p), u = new Unit(reds[i % reds.length], "red", "HOSTILE", p, cv && cv.in ? cv.in.ry + (Math.random() - 0.5) * 0.5 : Math.PI + (Math.random() - 0.5) * 0.8); u.ai.post = p.clone(); u.crouch = !!COVER.find(c => c.p === p && c.low);
+  taken.forEach((p, i) => { const cv = COVER.find(c => c.p === p), u = new Unit(reds[i % reds.length], "red", "HOSTILE", p, cv && cv.in ? (cv.face ?? cv.in.ry) + (Math.random() - 0.5) * 0.5 : Math.PI + (Math.random() - 0.5) * 0.8); u.ai.post = p.clone(); u.ai.house = !!(cv && cv.in); u.crouch = !!COVER.find(c => c.p === p && c.low);
     u.ai.flank = i % 3 === 1; });
+  // the compound's garrison, if the town has one: a man on each machine gun, and the rest at the building's windows
+  // and the yard's sandbags. They guard it: none of them goes outside its walls
+  if (COMPOUND.on) {
+    for (const g of COMPOUND.mgs) { const u = new Unit(reds[0], "red", "MG GUNNER", g.man.clone(), g.yaw); u.ai.gunner = g; u.ai.compound = true; u.ai.post = g.man.clone(); g.gunner = u; }
+    const inside = sh(COVER.filter(c => c.in && inCompound(c.p.x, c.p.z))).map(c => [c.p, (c.face ?? c.in.ry)]).concat(sh(COMPOUND.posts.slice()).map(p => [p, Math.PI]));
+    const n = Math.min(inside.length, 6 + ORDER.diff * 2);
+    for (let i = 0; i < n; i++) { const [p, yaw] = inside[i], u = new Unit(reds[(i + 1) % reds.length], "red", "HOSTILE", p.clone(), yaw + (Math.random() - 0.5) * 0.4);
+      u.ai.post = p.clone(); u.ai.house = true; u.ai.compound = true; }
+  }
   // the order's own business: a commander among them, or a cache of weapons beside one of the houses
   const reds0 = units.filter(u => u.team === "red");
   if (ORDER.kind === "hvt" && reds0.length) { const u = reds0.sort((a, b) => b.pos.z - a.pos.z)[0]; u.name = "COMMANDER"; u.hp = 160; u.ai.flank = false; S.hvt = u; }
@@ -480,9 +490,9 @@ function think(u, dt) {
     // (and he doesn't bob up and down at the edge of it either: a change of posture holds for a while)
     A.postT = (A.postT || 0) - dt; if (wantCrouch !== u.crouch && A.postT <= 0) { u.crouch = wantCrouch; A.postT = 0.8; }
     u.prone = false;
-  } else if (A.sniper) {
-    // (a sniper stays where he lies)
-    u.crouch = true;
+  } else if (A.sniper || A.gunner) {
+    // (a sniper stays where he lies; a machine gunner stands to his gun)
+    u.crouch = !!A.sniper;
   } else if (T || A.alert > 0) {
     // (a hostile engaged moves now and then to another corner or bag-wall near him, away from the side he's taking fire)
     A.goalT -= dt;
@@ -499,6 +509,9 @@ function think(u, dt) {
         const side = opts.map(c => { const v = c.p.clone().sub(from).setY(0), dd = v.length(); v.normalize(); return { c, a: Math.acos(Math.max(-1, Math.min(1, v.dot(base)))), dd }; })
           .filter(o => o.a > 0.35 && o.a < 1.3 && o.dd < 60).sort((a, b) => b.a - a.a);
         if (side.length) opts = side.slice(0, 3).map(o => o.c); }
+      // (a man posted in a house fights from the houses: to another window, his own or a neighbour's, or he stays put)
+      if (A.house && !A.push) { opts = opts.filter(c => c.in || (A.compound && inCompound(c.p.x, c.p.z))); A.goalT += 6; }
+      if (A.compound) opts = opts.filter(c => inCompound(c.p.x, c.p.z, -0.5));
       A.goal = opts.length ? opts[Math.floor(Math.random() * opts.length)].p.clone() : null; if (A.goal) A.post = A.goal.clone();
       // (the second wave comes straight on toward the fight)
       if (!A.goal && S.wave2 && u.pos.z > 60) A.goal = (A.heard || player.pos).clone().lerp(u.pos, 0.6);
@@ -513,6 +526,8 @@ function think(u, dt) {
   // moving
   let f = 0, s = 0;
   // (by the door or the gate if it's that way, and round whatever stands between: nav.js)
+  // (the compound's men never leave it)
+  if (goal && A.compound && !inCompound(goal.x, goal.z, -0.5)) { goal = null; A.goal = null; }
   if (goal) { goal = via(u, goal); goal = route(u, goal, dt); }
   if (goal) {
     const to = goal.clone().sub(u.pos).setY(0), d = to.length(); to.normalize();
@@ -665,6 +680,10 @@ function controls() {
   // (shut when the game stops, he's down, or he's in a vehicle)
   setInterval(() => { if (WH.on && (S.paused || S.over || S.armoury || !player.alive || driving())) WH.close(); }, 150);
   addEventListener("keydown", e => {
+    // (typing a line of chat: the game's keys are the box's until Enter sends it or Escape drops it)
+    if (CH.on) { if (e.code === "Enter") { e.preventDefault(); chatClose(true); } else if (e.code === "Escape") { e.preventDefault(); chatClose(false); } return; }
+    if (COOP && e.code === "Enter" && !S.paused && !S.over && !S.armoury) { e.preventDefault(); chatOpen(); return; }
+    if (COOP && e.code === "KeyT" && !e.repeat && !S.paused) { talk(true); $("talk").classList.add("on"); return; }
     if (e.code === "Tab") { e.preventDefault(); if (!e.repeat && !S.paused && !S.over && !S.armoury && player.alive && !driving()) { if (WH.on) WH.close(); else { WH.open(wheelNodes()); WH.t0 = performance.now(); IN.fire = false; IN.aim = false; } } return; }
     // (in the armoury or at the vehicle tablet: F, tapped, closes it — as Escape does)
     if (S.armoury) { if (e.code === "KeyF" && !e.repeat) { const b = $("armoury").querySelector("[data-close]"); if (b && $("armoury").classList.contains("on")) b.click(); else { const pt = document.querySelector("#portal.on .pt-x"); if (pt) pt.click(); } return; } if (e.code === "Escape") { const b = $("armoury").querySelector("[data-close]"); if (b) b.click(); } return; }
@@ -688,15 +707,15 @@ function controls() {
     if (e.code === "KeyN" && !driving() && !e.repeat) callRecon();
     // (squad orders and first aid: the TAB wheel only)
   });
-  addEventListener("keyup", e => { IN.keys[e.code] = false;
+  addEventListener("keyup", e => { if (e.code === "KeyT" && COOP) { talk(false); $("talk").classList.remove("on"); } IN.keys[e.code] = false;
     // (Tab held, then let go: the wheel takes the slice leaned into; tapped, it stays open for a click)
     if (e.code === "Tab" && WH.on && WH.t0 && performance.now() - WH.t0 > 280) { WH.t0 = 0; WH.release(); return; } if (e.code === "KeyC" && IN.proneT) { clearTimeout(IN.proneT); IN.proneT = null; IN.cTap && IN.cTap(); } });
-  cv.addEventListener("mousedown", e => { if (S.paused || S.over || S.armoury) return; if (document.pointerLockElement !== cv) { cv.requestPointerLock(); return; }
+  cv.addEventListener("mousedown", e => { if (S.paused || S.over || S.armoury || CH.on) return; if (document.pointerLockElement !== cv) { cv.requestPointerLock(); return; }
     if (WH.on) { if (e.button === 0) WH.click(); if (e.button === 2) WH.back(); return; }
     if (e.button === 0) { IN.fire = true; IN.pull = true; } if (e.button === 2) IN.aim = true; FX.startAudio(); });
   addEventListener("mouseup", e => { if (e.button === 0) IN.fire = false; if (e.button === 2) IN.aim = false; });
   cv.addEventListener("contextmenu", e => e.preventDefault());
-  addEventListener("mousemove", e => { if (document.pointerLockElement !== cv) return; if (WH.on) { WH.move(e.movementX, e.movementY); return; } IN.dx += e.movementX; IN.dy += e.movementY; });
+  addEventListener("mousemove", e => { if (document.pointerLockElement !== cv || CH.on) return; if (WH.on) { WH.move(e.movementX, e.movementY); return; } IN.dx += e.movementX; IN.dy += e.movementY; });
   // the wheel: up into his eyes, down back over his shoulder
   addEventListener("wheel", e => { if (S.paused || S.armoury || WH.on || mapOpen() || Math.abs(e.deltaY) < 4) return; VIEW.fp = e.deltaY < 0; }, { passive: true });   // (not while the map is zoomed with it, or the orders wheel is open)
   document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement !== cv && !S.over && !S.paused && !S.armoury) pause(true); });
@@ -704,6 +723,22 @@ function controls() {
   $("leave").addEventListener("click", () => leave());
   $("again").addEventListener("click", () => location.reload());
   $("back").addEventListener("click", () => leave());
+}
+// ---- chat (co-op): Enter opens the line, Enter sends it; the last lines stay a while, then fade
+const CH = { on: false };
+function chatOpen() {
+  CH.on = true; IN.keys = {}; IN.fire = IN.aim = false; const box = $("chatIn"); box.value = ""; $("chat").classList.add("typing"); box.focus();
+}
+function chatClose(send) {
+  const box = $("chatIn"), t = box.value; CH.on = false; $("chat").classList.remove("typing"); box.blur();
+  if (send && t.trim()) sendChat(t);
+  if (!S.paused && !S.over) renderer.domElement.requestPointerLock();
+}
+function chatLine(name, text, mine = false) {
+  const row = document.createElement("div"); row.className = "cl" + (mine ? " me" : "");
+  const b = document.createElement("b"); b.textContent = name; const sp = document.createElement("span"); sp.textContent = text; row.append(b, sp);
+  const log = $("chatLog"); log.append(row); while (log.children.length > 8) log.firstChild.remove();
+  setTimeout(() => row.classList.add("old"), 12000);
 }
 function leave() { location.href = "index.html" + (Q.has("mute") ? "?mute" : ""); }
 function pause(on, first = false, quiet = false) {

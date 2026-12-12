@@ -16,7 +16,7 @@
 //
 // B, from battle.js: { scene, units, player(), hurt, toast, cast, S, VIEW, ORDER, earn, spawnRed(at, yaw, opts), COVER }
 import * as THREE from "three";
-import { height, roadX, WATER } from "./world.js";
+import { height, roadX, WATER, COMPOUND, inCompound } from "./world.js";
 import * as FX from "./fx.js";
 import * as C from "../campaign.js";
 import * as V from "./vehicles.js";
@@ -66,6 +66,7 @@ export function threatUpdate(dt) {
   if (ST.heli) heliUpdate(ST.heli, dt);
   for (const d of ST.drones) droneUpdate(d, dt);
   projUpdate(dt); pilotUpdate(dt);
+  if (COMPOUND.on) for (const g of COMPOUND.mgs) nestUpdate(g, dt);
   for (const w of ST.wrecks) { w.t -= dt; if (w.t <= 0 && w.burn > 0) { w.t = 0.35; w.burn -= 0.35; FX.column(w.p.clone().add(new THREE.Vector3((R() - 0.5) * 2, 0, (R() - 0.5) * 2)), w.k, 9); } }
 }
 
@@ -345,8 +346,8 @@ function tankUpdate(T, dt) {
   if (block && T.speed > 0) T.speed = Math.min(T.speed, 0.6);
   if (T.speed > 0.05) { T.z -= T.speed * dt; const x = roadX(T.z) + T.dx, x2 = roadX(T.z - 2) + T.dx; T.pos.set(x, height(x, T.z), T.z); T.g.rotation.y = Math.atan2(x2 - x, -2);
     const nose = height(roadX(T.z - 3), T.z - 3), tail = height(roadX(T.z + 3), T.z + 3); T.g.rotation.x = Math.atan2(nose - tail, 6) * -1; }
-  // (heard coming: its engine and tracks carry a long way, louder than our own vehicles; close by and moving, the ground shakes)
-  T.snd.at(T.pos, T.speed, T.speed > 0.5 ? 0.8 : 0.35, 1.8);
+  // (heard coming: its engine and tracks carry a long way (far 2.2), but close by it's no louder than it was; moving near you, the ground shakes)
+  T.snd.at(T.pos, T.speed, T.speed > 0.5 ? 0.6 : 0.2, 0.75, 2.2);
   { const d = B.camera.position.distanceTo(T.pos); if (d < 35 && T.speed > 0.8) B.VIEW.shake = Math.max(B.VIEW.shake, 0.35 * (1 - d / 35)); }
   // the turret on the nearest man it can see; the main gun when it's on him, the coax in bursts between
   T.reload -= dt; T.look = (T.look || 0) - dt;
@@ -376,6 +377,49 @@ function mainGun(T) {
   const h = B.cast(m.clone().addScaledVector(d, 1), d, 600, null, true), p = h.point || m.clone().addScaledVector(d, 600);
   FX.tracer(m, p);
   setTimeout(() => explode(p, 8, 170, T, 1.3), (h.t / 1500) * 1000);
+}
+// the compound's machine guns: each on anyone outside the walls it can see in its arc (the near ones first), turned to
+// him at a man's pace, in bursts of six to ten; silent once its gunner is down. It gives the compound away: the alarm
+const MG_ST = { snd: "m1917", vol: 1.25, suppressed: false };
+function nestUpdate(g, dt) {
+  const man = g.gunner; if (!man || !man.alive) return;
+  g.look = (g.look || 0) - dt; g.cool = (g.cool || 0) - dt;
+  const from = g.gun.muzzle.getWorldPosition(new THREE.Vector3());
+  if (g.look <= 0) { g.look = 0.5; g.aim = null; let bd = 230;
+    for (const u0 of B.units) { if (!u0.alive || u0.team !== "blue") continue;
+      const u = u0.aboard && u0.isPlayer ? u0.aboard : u0; if (u !== u0 && (!u.alive || u.air)) continue; if (u === u0 && u0.aboard) continue;
+      if (inCompound(u.pos.x, u.pos.z)) continue;
+      const d = u.pos.distanceTo(from); if (d > bd) continue;
+      let off = Math.atan2(u.pos.x - from.x, u.pos.z - from.z) - g.yaw; while (off > Math.PI) off -= Math.PI * 2; while (off < -Math.PI) off += Math.PI * 2; if (Math.abs(off) > 1.25) continue;
+      // (far off, he needs to have been seen; close in, the gunner sees him for himself)
+      if (!B.S.alarm && d > 110) continue;
+      const c = u.chest, dir = c.clone().sub(from), L = dir.length(); dir.normalize(); const h = B.cast(from.clone().addScaledVector(dir, 0.3), dir, L, man, false);
+      if (h.point && h.t < L - 1 && h.unit !== u && h.target !== u) continue;
+      bd = d; g.aim = u; }
+    if (g.aim && !g.seen) { g.seen = true; B.toast("MACHINE GUN · THE COMPOUND'S CORNER · GET INTO COVER"); }
+    if (g.aim) { man.ai.alert = Math.max(man.ai.alert, 20); man.ai.heard = g.aim.pos.clone(); } }
+  const piv = g.gun.pivot;
+  if (!g.aim || !g.aim.alive) { g.burst = 0; return; }
+  // (the gun traversed and laid on him; the gunner turned with it)
+  const to = g.aim.chest.sub(from), want = Math.atan2(to.x, to.z) - g.yaw; let dd = want - piv.rotation.y; while (dd > Math.PI) dd -= Math.PI * 2; while (dd < -Math.PI) dd += Math.PI * 2;
+  piv.rotation.y += Math.sign(dd) * Math.min(Math.abs(dd), dt * 1.6); piv.rotation.x = -Math.atan2(to.y, Math.hypot(to.x, to.z));
+  man.yaw = g.yaw + piv.rotation.y;
+  if (Math.abs(dd) > 0.08 || g.cool > 0) return;
+  if (!g.burst) g.burst = 6 + Math.floor(R() * 5);
+  g.burst--; g.cool = g.burst > 0 ? 0.085 : 1.3 + R() * 1.2;
+  const d = g.aim.pos.distanceTo(from), spread = 0.012 + d * 0.00018 + (g.aim.crouch ? 0.004 : 0);
+  FX.flash(from, to.clone().normalize(), 1.1, 1);
+  mgRound(from, g.aim.chest, spread, man, 16);
+  if (!B.S.alarm && B.alarm) B.alarm(man);
+}
+function mgRound(from, at, spread, by, dmg) {
+  const d = at.clone().sub(from).normalize().add(new THREE.Vector3((R() - 0.5) * spread, (R() - 0.5) * spread, (R() - 0.5) * spread)).normalize();
+  const h = B.cast(from.clone().addScaledVector(d, 0.3), d, 600, by, true), end = h.point || from.clone().addScaledVector(d, 600);
+  FX.shotSound(from, MG_ST, false);
+  if (R() < 0.4) FX.tracer(from, end);
+  if (h.point) FX.impact(h.point, h.normal, h.kind || "dirt");
+  if (h.unit) { FX.blood(h.point, d, 1); h.unit.lastHit = { dir: d.clone(), at: h.point.clone(), k: 1.2, t: performance.now() }; B.hurt(h.unit, dmg, by); }
+  if (h.target && h.target.team && h.target.team !== by.team && h.target.onHit) h.target.onHit(dmg, by, h.point);
 }
 // a machine gun's round: a tracer, the strike, the hurt
 function mg(from, at, spread, by, dmg) {

@@ -157,7 +157,10 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   scene.add(new THREE.HemisphereLight(0xb9c4cc, 0x4a4434, 0.55));
   terrain(scene); water(scene);
   step(0.25, { farm: "BUILDING THE FARM", fields: "DIGGING THE TRENCHES", hamlet: "BUILDING THE HAMLET" }[TH.layout] || "BUILDING VILLAGE");
-  const stat = new THREE.Group(); ({ farm, fields, hamlet }[TH.layout] || village)(stat); fieldworks(stat, scene);
+  const stat = new THREE.Group(); ({ farm, fields, hamlet }[TH.layout] || village)(stat);
+  // (some towns have a compound behind them: the town's own, so always the same towns)
+  COMPOUND.on = false; if (!(WATER && Math.abs(WATER.z - 100) < WATER.w + 30) && (Q_.has("compound") || (!Q_.has("nocompound") && rng() < 0.35))) compound(stat);
+  fieldworks(stat, scene);
   step(0.4, "PLACING COVER");
   await props(scene, stat);
   mergeStatic(stat, scene);
@@ -254,8 +257,9 @@ function house(parent, x, z, ry, o = {}) {
   // (to the game: its room, its door, the floor to stand on)
   const F = { x, z, y: y + 0.06, ry, c: Math.cos(ry), s: Math.sin(ry), hw: w / 2 - T, hd: d / 2 - T, r2: (w * w + d * d) / 4 + 1 };
   { const [ix, iz] = W2(0.9, d / 2 - 0.9), [ox, oz] = W2(0.9, d / 2 + 1.1); F.din = new THREE.Vector3(ix, F.y, iz); F.dout = new THREE.Vector3(ox, height(ox, oz), oz); }
-  // (two places to fight from inside, at the front windows)
-  for (const wx of wins(1).slice(0, 2)) { const [cx, cz] = W2(wx, d / 2 - 0.75); COVER.push({ p: new THREE.Vector3(cx, 0, cz), in: F }); }
+  // (places to fight from inside: the front windows, and the back ones looking the other way)
+  for (const wx of wins(1).slice(0, o.posts || 2)) { const [cx, cz] = W2(wx, d / 2 - 0.75); COVER.push({ p: new THREE.Vector3(cx, 0, cz), in: F }); }
+  for (const wx of wins(-1).slice(0, o.posts || 2)) { const [cx, cz] = W2(wx, -d / 2 + 0.75); COVER.push({ p: new THREE.Vector3(cx, 0, cz), in: F, face: ry + Math.PI }); }
   // the gable roof along its length: two slopes with eaves, the gable ends filled
   const rise = d * 0.42, half = d / 2 + 0.45, slope = Math.hypot(half, rise), ang = Math.atan2(rise, half);
   if (!o.ruined) {
@@ -472,6 +476,55 @@ function dugout(stat, x, z, ry) {
 
 // ---- the layouts: a battle is fought for a village on its road, a farm, open fields with tree lines and trenches,
 // or a hamlet of a few houses scattered off the road (TH.layout, the town's own)
+// ---- a fortified compound north of the town: a concrete wall round a yard and a large building, a gate toward the
+// attackers, and at the front corners two machine-gun nests, sandbagged low so their guns fire over at anyone outside.
+// Its garrison holds the building's windows and the yard (battle.js); the guns are threats.js's
+export const COMPOUND = { on: false, x0: 0, x1: 0, z0: 0, z1: 0, mgs: [], posts: [] };
+const Q_ = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
+export const inCompound = (x, z, m = 0) => COMPOUND.on && x > COMPOUND.x0 - m && x < COMPOUND.x1 + m && z > COMPOUND.z0 - m && z < COMPOUND.z1 + m;
+function compound(stat) {
+  const side = rng() < 0.5 ? -1 : 1, cz = 100, cx = roadX(cz) + side * 46, hw = 22, hd = 17;
+  Object.assign(COMPOUND, { on: true, x0: cx - hw, x1: cx + hw, z0: cz - hd, z1: cz + hd, mgs: [], posts: [] });
+  const conc = pbr("white_rough_plaster", { color: 0x8a8780 }), H = 2.5, T = 0.3;
+  const seg = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az); if (L < 0.2) return; const mx = (ax + bx) / 2, mz = (az + bz) / 2, ry = Math.atan2(bx - ax, bz - az), y = Math.min(height(ax, az), height(bx, bz), height(mx, mz)) - 0.4;
+    add(stat, boxGeo(T, H + 0.4, L, 2), conc, mx, y + (H + 0.4) / 2, mz, ry);
+    // (a coping along the top, and the wall's panels marked every three metres)
+    add(stat, boxGeo(T + 0.12, 0.12, L, 2), conc, mx, y + H + 0.46, mz, ry);
+    for (const L2 of [COLLIDE, BLOCK]) aabb(L2, mx, mz, T / 2, L / 2, y, y + H + 0.5, ry, "wall"); };
+  const x0 = cx - hw, x1 = cx + hw, z0 = cz - hd, z1 = cz + hd, n = 5;   // (n: the nests' corners cut back this far)
+  // the south wall (toward the attackers): from each nest to the gate, the gate 6 m wide on the track in
+  const gx = cx - side * 6;
+  seg(x0 + n, z0, gx - 3, z0); seg(gx + 3, z0, x1 - n, z0);
+  seg(x1, z0 + n, x1, z1); seg(x1, z1, x0, z1); seg(x0, z1, x0, z0 + n);
+  // (the gate: two steel leaves stood open, a striped pole across)
+  for (const s2 of [-1, 1]) add(stat, boxGeo(0.08, 2.2, 3, 1), pbr("rusty_corrugated_iron", { metal: true }), gx + s2 * 3 + s2 * 0.1, height(gx + s2 * 3, z0) + 1.1, z0 - 1.4, s2 * 0.15);
+  // the nests: at each front corner the wall gives way to a low L of sandbags, the gun on its tripod behind them
+  for (const [ex, sx] of [[x0, 1], [x1, -1]]) {
+    sandbags(stat, ex + sx * n / 2, z0, 0, n + 0.6, 4); sandbags(stat, ex, z0 + n / 2, Math.PI / 2, n + 0.6, 4);
+    const gp = new THREE.Vector3(ex + sx * 1.6, 0, z0 + 1.6); gp.y = height(gp.x, gp.z);
+    const yaw = Math.atan2(-sx * 0.7, -1);   // (out over the corner, toward the attackers and the flank)
+    COMPOUND.mgs.push({ p: gp, yaw, gun: mgModel(stat, gp, yaw), man: new THREE.Vector3(ex + sx * 2.3, 0, z0 + 2.4) });
+  }
+  // the building: long, two rooms and a hall, windows all round
+  const bz = cz + 4, b = house(stat, cx, bz, Math.PI, { w: 24, d: 11, h: 3.6, posts: 6, wall: "white_rough_plaster" });
+  HOUSES.push(new THREE.Vector3(cx, 0, bz));
+  // the yard: sandbag positions, crates, a parked truck's worth of cover
+  for (const [dx, dz, ry] of [[-12, -9, 0], [12, -9, 0], [0, -11, 0.1], [-16, 10, Math.PI / 2], [16, 10, Math.PI / 2]]) { sandbags(stat, cx + dx, cz + dz, ry, 3.2, 4); COMPOUND.posts.push(new THREE.Vector3(cx + dx, 0, cz + dz + (Math.abs(ry) < 1 ? 1.2 : 0))); }
+  for (const [dx, dz] of [[-8, -4], [9, -5], [-18, -2]]) { const x = cx + dx, z = cz + dz, y = height(x, z); add(stat, boxGeo(1.4, 1, 1, 1), pbr("weathered_planks"), x, y + 0.5, z, rng()); for (const L of [COLLIDE, BLOCK]) aabb(L, x, z, 0.75, 0.55, y, y + 1, 0, "wood"); COVER.push({ p: new THREE.Vector3(x, 0, z + 1.1), low: true }); }
+}
+// a PKM on its tripod: the receiver and its long barrel, the box of belted rounds hung on its side, the legs spread
+function mgModel(stat, p, yaw) {
+  const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); g.rotation.y = yaw; stat.add(g);
+  const steel = new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.55, metalness: 0.7 }), wood = new THREE.MeshStandardMaterial({ color: 0x4a2f1c, roughness: 0.8 });
+  const pivot = new THREE.Group(); pivot.position.y = 1.05; g.add(pivot);
+  add(pivot, boxGeo(0.09, 0.12, 0.42), steel, 0, 0, 0.05);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.62, 10), steel); bar.rotation.x = Math.PI / 2; bar.position.set(0, 0.02, 0.55); pivot.add(bar);
+  const hider = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.08, 10), steel); hider.rotation.x = Math.PI / 2; hider.position.set(0, 0.02, 0.88); pivot.add(hider);
+  add(pivot, boxGeo(0.05, 0.1, 0.28), wood, 0, -0.03, -0.3); add(pivot, boxGeo(0.12, 0.13, 0.16), steel, 0.11, -0.04, 0.02);
+  for (const a of [0, 2.2, -2.2]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.15, 6), steel); leg.position.set(Math.sin(a) * 0.32, 0.5, Math.cos(a) * 0.32 - 0.05); leg.rotation.set(Math.cos(a) * -0.3, 0, Math.sin(a) * 0.3); g.add(leg); }
+  for (const L of [COLLIDE, BLOCK]) aabb(L, p.x, p.z, 0.25, 0.25, p.y, p.y + 1.15, 0, "metal");
+  return { g, pivot, muzzle: hider };
+}
 export const PLANT = [];                       // trees the layout plants itself: [x, z, kind, height]
 export const BELTS = [];                       // tree lines across the fields: z, and the gaps in them (x)
 function farm(stat) {
@@ -524,9 +577,9 @@ function hamlet(stat) {
 let CONC = null;
 function fieldworks(stat, scene) {
   if (TH.trench) { const z0 = TH.trench;
-    for (let x = -96; x < 96; x += 4.2) { const z = z0 + Math.sin(x * 0.21) * 2.6; if (Math.abs(x - roadX(z)) < 6) continue; sandbags(stat, x, z, Math.atan2(Math.cos(x * 0.21) * 2.6 * 0.21, 1) * -1 + 0, 4.2, 4); } }
+    for (let x = -96; x < 96; x += 4.2) { const z = z0 + Math.sin(x * 0.21) * 2.6; if (Math.abs(x - roadX(z)) < 6 || inCompound(x, z, 3)) continue; sandbags(stat, x, z, Math.atan2(Math.cos(x * 0.21) * 2.6 * 0.21, 1) * -1 + 0, 4.2, 4); } }
   if (TH.teeth) { CONC ||= pbr("white_rough_plaster", { color: 0x8f8c84 }); const g = new THREE.ConeGeometry(0.85, 1.25, 4, 1); g.translate(0, 0.55, 0); g.rotateY(Math.PI / 4); const list = [];
-    for (let row = 0; row < 3; row++) for (let x = -110; x < 110; x += 3.2) { const xx = x + (row % 2) * 1.6, z = TH.teeth + row * 2.6; if (Math.abs(xx - roadX(z)) < 5) continue;
+    for (let row = 0; row < 3; row++) for (let x = -110; x < 110; x += 3.2) { const xx = x + (row % 2) * 1.6, z = TH.teeth + row * 2.6; if (Math.abs(xx - roadX(z)) < 5 || inCompound(xx, z, 3)) continue;
       const y = height(xx, z); list.push(new THREE.Matrix4().compose(new THREE.Vector3(xx, y - 0.1, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(-0.2, 0.2)), new THREE.Vector3().setScalar(R(0.9, 1.1))));
       COLLIDE.push({ min: new THREE.Vector3(xx - 0.6, y - 0.2, z - 0.6), max: new THREE.Vector3(xx + 0.6, y + 1.1, z + 0.6), kind: "wall" }); BLOCK.push({ min: new THREE.Vector3(xx - 0.5, y - 0.2, z - 0.5), max: new THREE.Vector3(xx + 0.5, y + 0.9, z + 0.5), kind: "wall" });
       if (row === 0 && Math.abs(xx) < 60 && rng() < 0.25) COVER.push({ p: new THREE.Vector3(xx, 0, z - 1.2), low: true }); }
@@ -944,7 +997,7 @@ async function trees(scene) {
   for (let x = -92; x < 92; x += R(3, 4.5)) if (Math.abs(x - roadX(-150)) > 6) { let k = belt(); tree(x, -151 + R(-1.5, 1.5), k, bh(k)); if (rng() < 0.6 * Math.min(1, TK)) { k = belt(); tree(x + R(-1.2, 1.2), -146.5 + R(-1.2, 1.2), k, bh(k) * 0.85); } }
   // woods: stands of trees out in the fields where the land runs to them, never in the village or on the road
   if (TH.trees.woods) for (let i = 0; i < 9000 && L.length < 1100; i++) { const x = R(-180, 180), z = R(-140, 170);
-    if (fbm(x * 0.018 + 40, z * 0.018) < 1 - TH.trees.woods * 0.75 || Math.hypot(x * 0.85, z * 0.6) < 68 || Math.abs(x - roadX(z)) < 9 || wet(z) || Math.hypot(x - BASE.x, z - BASE.z) < 32 || inCamp(x, z, 14)) continue;
+    if (fbm(x * 0.018 + 40, z * 0.018) < 1 - TH.trees.woods * 0.75 || Math.hypot(x * 0.85, z * 0.6) < 68 || Math.abs(x - roadX(z)) < 9 || wet(z) || Math.hypot(x - BASE.x, z - BASE.z) < 32 || inCamp(x, z, 14) || inCompound(x, z, 14)) continue;
     const k = belt(); tree(x, z, k, bh(k)); }
   for (const m of forestInstances(L)) { m.frustumCulled = false; scene.add(m); }
   // bushes along the belts, the fences and the gardens

@@ -214,13 +214,18 @@ const SHOTS = { ar: { near: 2, mid: 1 }, ak: { near: 4, mid: 1 }, g3: { near: 2,
   mosin: { near: 3 }, shotgun: { near: 5 }, smg: { near: 4 }, rpg: { near: 2 },
   // (each gun its own: the L85 from the library's AR-15, the AK-12 from its AK-47 (a touch higher, the 5.45's crack),
   //  the Saiga from its Winchester Model 12)
-  l85: { near: 2, mid: 2 }, ak12: { near: 4, mid: 2 }, saiga: { near: 2 } };
+  l85: { near: 2, mid: 2 }, ak12: { near: 4, mid: 2 }, saiga: { near: 2 },
+  // (the library's M1917 Browning: the compound's machine guns)
+  m1917: { near: 2 } };
 const BUF = {};
 function makeCtx() {
   if (ctx || Q.has("mute")) return ctx;
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   // (everything through a gentle limiter: a burst's tails pile up)
-  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 8; lim.attack.value = 0.002; lim.release.value = 0.2; lim.connect(ctx.destination);
+  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 8; lim.attack.value = 0.002; lim.release.value = 0.2;
+  // (?tap, for tests: everything built and played as usual, but into an analyser and a silent output — nothing heard)
+  if (Q.has("tap")) { const an = ctx.createAnalyser(); an.fftSize = 8192; const z = ctx.createGain(); z.gain.value = 0; lim.connect(an); an.connect(z); z.connect(ctx.destination); window.__tap = { an, ctx }; }
+  else lim.connect(ctx.destination);
   master = ctx.createGain(); master.gain.value = 0.85; master.connect(lim);
   const n = ctx.sampleRate * 2; noise = ctx.createBuffer(1, n, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
   // (the fields' echo: a long, dark tail that distant shots are mostly made of)
@@ -262,9 +267,9 @@ function recordedEngine(pre) {
     L = ["idle", "drive"].map((k, i) => { const s = ctx.createBufferSource(); s.buffer = DRIVE[pre + "_" + k]; s.loop = true; const g = ctx.createGain(); g.gain.value = 0;
       s.connect(g); g.connect(out); s.start(0, Math.random() * 6); return { s, g }; }); return L; };
   return {
-    at(pos, speed = 0, load = 0, k = 1) {
+    at(pos, speed = 0, load = 0, k = 1, far = 1) {
       if (!make()) return;
-      const d = cam.position.distanceTo(pos), t = ctx.currentTime, R = 40 * Math.max(1, k), v = Math.min(0.75, R / (d + R * 0.4)) * k;   // (k > 1: louder, and heard further off)
+      const d = cam.position.distanceTo(pos), t = ctx.currentTime, R = 40 * far, v = Math.min(0.75, R / (d + R * 0.4)) * k;   // (k: how loud close by; far: how far off it carries)
       out.gain.setTargetAtTime(v, t, 0.1); p.pan.setTargetAtTime(pan3(pos), t, 0.1);
       const run = Math.min(1, speed / 9 + load * 0.5);
       L[0].g.gain.setTargetAtTime(Math.cos(run * Math.PI / 2), t, 0.25); L[1].g.gain.setTargetAtTime(Math.sin(run * Math.PI / 2), t, 0.25);
@@ -345,9 +350,13 @@ export function clickSound(kind = "reload") {
   for (const dt of steps) { const s = ctx.createBufferSource(); s.buffer = noise; const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2400 + Math.random() * 1200; f.Q.value = 4; const g = ctx.createGain();
     g.gain.setValueAtTime(0.25, t + dt); g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.035); s.connect(f); f.connect(g); g.connect(master); s.start(t + dt, Math.random()); s.stop(t + dt + 0.05); }
 }
+// a hit of yours landing: the dull smack of a round going in, not a tone — and no more than one each 90 ms, so a burst
+// or a shell into a crowd doesn't pile them up into a din
+let hitT = 0;
 export function hitSound() {
-  if (!ctx) return; const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = "triangle"; o.frequency.value = 1800; g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.06);
+  if (!ctx) return; const t = ctx.currentTime; if (t - hitT < 0.09) return; hitT = t;
+  const s = ctx.createBufferSource(); s.buffer = noise; const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 520; const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07); s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + 0.09);
 }
 export function stepSound(at, run) {
   if (!ctx) return; const t = ctx.currentTime, d = cam.position.distanceTo(at); if (d > 25) return;
@@ -411,7 +420,7 @@ export function engineLoop(kind) {
     // the blade-slap: low noise beaten by the rotor (about 5 a second for two blades... a big rotor, four blades, ~17)
     const slap = nz("lowpass", 260, 0.7, 0.9), am = ctx.createGain(); am.gain.value = 0.5; slap.g.disconnect(); slap.g.connect(am); am.connect(out);
     const lfo = osc("sine", 17, 0.5, am.gain); void lfo;
-    nz("bandpass", 2400, 3, 0.05); pitch.push(osc("sine", 1900, 0.012));   // (the turbine's whine)
+    nz("bandpass", 2400, 3, 0.05); nz("bandpass", 1900, 6, 0.03);   // (the turbine's whine: a narrow hiss, not a tone)
   } else if (kind === "tank") {
     // the diesel's knock, low, and the tracks' clatter over it
     const die = nz("lowpass", 120, 1.2, 1.1), am = ctx.createGain(); am.gain.value = 0.6; die.g.disconnect(); die.g.connect(am); am.connect(out); const k = osc("square", 23, 0.35, am.gain); pitch.push(k);

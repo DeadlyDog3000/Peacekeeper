@@ -45,13 +45,14 @@ function openSquad() { openArmoury($("sqBox"), { only: "squad", guns: soldierGun
 const soldierReady = startSoldier().then(() => { setCamo(S.kit.camo); setHelmet(S.kit.helmet); dressUp(); loadoutUI(); }).catch(e => console.error(e));
 
 // ---- tabs
-const PANELS = { map: "pMap", loadout: "pLoadout", squad: "pSquad", options: "pOptions" };
+const PANELS = { map: "pMap", loadout: "pLoadout", squad: "pSquad", options: "pOptions", updates: "pUpdates" };
 for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", () => {
   for (const o of document.querySelectorAll(".tab")) o.classList.toggle("on", o === b);
   for (const k in PANELS) $(PANELS[k]).classList.toggle("on", k === b.dataset.tab);
   if (b.dataset.tab === "map" && b.dataset.was === "map") openMap();
   frameFull(b.dataset.tab === "loadout"); frameSquad(b.dataset.tab === "squad");
   if (b.dataset.tab === "squad") openSquad();
+  if (b.dataset.tab === "updates") openUpdates();
   b.dataset.was = b.dataset.tab;
 });
 document.querySelector(".tab.on").dataset.was = "map";
@@ -314,4 +315,15 @@ if (location.protocol === "app:") {
     if (st.error) box.querySelector("em").textContent = st.error;
   };
   setTimeout(poll, 9000); setInterval(poll, 5000);
+}
+
+// ---- the update log: every version, newest first (data/updates.json)
+let updLoaded = false;
+async function openUpdates() {
+  if (updLoaded) return; const box = $("updList");
+  try {
+    const L = await (await fetch("data/updates.json")).json(); updLoaded = true;
+    const esc = t => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+    box.innerHTML = L.map(u => `<article class="up"><header><b>${esc(u.v)}</b><span>${esc(u.date)}</span></header><h4>${esc(u.title)}</h4><ul>${u.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul></article>`).join("");
+  } catch { box.textContent = "THE UPDATE LOG COULDN'T BE READ"; }
 }
