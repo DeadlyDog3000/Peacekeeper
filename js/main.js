@@ -282,10 +282,13 @@ musicVol();
 const firstTouch = () => { startMusic(); removeEventListener("pointerdown", firstTouch); removeEventListener("keydown", firstTouch); };
 addEventListener("pointerdown", firstTouch); addEventListener("keydown", firstTouch);
 window.__music = { renderMusic };
-$("optShadows").addEventListener("change", e => setShadows(+e.target.value));
-// (the battle's lighting: CINEMATIC bakes how much sky and bounced sun every corner of the village gets, and adds the
-//  sun's shafts through the haze; STANDARD is the plain light, for slower machines. Read by battle.js as it loads)
-{ const g = $("optGfx"); try { g.value = localStorage.getItem("peacekeeper.gfx") === "standard" ? "standard" : "cinematic"; } catch {}
+// (the shadows: kept, and read by the battle too (js/gfx.js))
+{ const s = $("optShadows"); try { const v = localStorage.getItem("peacekeeper.shadows"); if (v !== null) { s.value = v; setShadows(+v); } } catch {}
+  s.addEventListener("change", e => { setShadows(+e.target.value); try { localStorage.setItem("peacekeeper.shadows", e.target.value); } catch {} }); }
+// (the battle's graphics: CINEMATIC bakes how much sky and bounced sun every corner of the village gets, and adds the
+//  sun's shafts through the haze; STANDARD is the plain light; PERFORMANCE is the plain light with less drawn, for
+//  slower machines (js/gfx.js). Read by the battle as it loads)
+{ const g = $("optGfx"); try { const v = localStorage.getItem("peacekeeper.gfx"); g.value = v === "standard" || v === "performance" ? v : "cinematic"; } catch {}
   g.addEventListener("change", () => { try { localStorage.setItem("peacekeeper.gfx", g.value); } catch {} }); }
 $("optFov").addEventListener("input", e => setFov(+e.target.value));
 

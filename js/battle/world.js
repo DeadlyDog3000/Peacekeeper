@@ -11,6 +11,7 @@ import { TH } from "./theatre.js";
 import { GLTFLoader } from "../../lib/loaders/GLTFLoader.js";
 import { mergeGeometries } from "../../lib/utils/BufferGeometryUtils.js";
 import { flagCanvas } from "../flags.js";
+import { GFX } from "../gfx.js";
 
 export const SIZE = 1200;
 // the ground the fight may cover: past LIMIT the radio calls you back, past EDGE nothing goes on (no man, tank or aircraft)
@@ -158,7 +159,7 @@ export async function buildWorld(scene, renderer, step = () => {}) {
     hz.name = "haze"; hz.frustumCulled = false; hz.renderOrder = -1; hz.onBeforeRender = (r, s, cam) => { hz.position.copy(cam.position); hz.updateMatrixWorld(); }; scene.add(hz); }
   // the light: a high, veiled sun from the south-west, the sky's grey from everywhere
   const sun = new THREE.DirectionalLight(TH.sun[0], TH.sun[1]); sun.position.set(-60, 90, -50);
-  sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); const sc = sun.shadow.camera; sc.left = sc.bottom = -55; sc.right = sc.top = 55; sc.near = 1; sc.far = 260;
+  sun.castShadow = GFX.shadows; sun.shadow.mapSize.set(GFX.shadowMap || 1, GFX.shadowMap || 1); const sc = sun.shadow.camera; sc.left = sc.bottom = -55; sc.right = sc.top = 55; sc.near = 1; sc.far = 260;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
   scene.add(new THREE.HemisphereLight(0xb9c4cc, 0x4a4434, 0.55));
@@ -911,7 +912,8 @@ function camoNet() {
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t;
 }
 
-// all the static village merged by material (a handful of draws for the whole village)
+// all the static village merged by material (a handful of draws for the whole village; cut into squares as well, so
+// the ones off the screen could be left out, it was slower: the village has dozens of materials, each square a draw)
 function mergeStatic(stat, scene) {
   stat.updateMatrixWorld(true);
   const by = new Map();
@@ -933,6 +935,16 @@ function mergeStatic(stat, scene) {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------- instances
+// a set of instances (grass, bushes, trees) put in the scene whole: cut into squares the renderer could leave out
+// off-screen, it was slower (each square a draw of its own, and the sun's shadow box takes most of them anyway); on the
+// Performance setting a share of the grass and bushes is left out instead (GFX.thin; never the trees, whose crowns
+// and trunks are sets of their own)
+function addTiled(scene, im, thin = false) {
+  const keep = GFX.thin; if (thin && keep < 1 && im.count > 200) im.count = Math.max(1, Math.round(im.count * keep));
+  im.frustumCulled = false; scene.add(im);
+}
+
 // ---------------------------------------------------------------------------------------------------- trees
 // the Poly Haven trees and shrubs, as instances; far off, a belt of plain low trees to close the horizon
 async function instanced(scene, id, mats, { shadow = true } = {}) {
@@ -941,7 +953,7 @@ async function instanced(scene, id, mats, { shadow = true } = {}) {
     const im = new THREE.InstancedMesh(o.geometry, o.material, mats.length);
     if (o.material.map) o.material.map.anisotropy = 4;
     mats.forEach((m, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(m, o.matrixWorld)));
-    im.castShadow = shadow; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); });
+    im.castShadow = shadow; im.receiveShadow = true; addTiled(scene, im); });
 }
 const blocked = (x, z, r) => !!houseAt({ x, z }) || COLLIDE.some(b => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) || Math.abs(x - roadX(z)) < 5;
 // a painted canvas as a texture whose clear pixels carry the paint's colour (mipmaps of straight canvas alpha go black
@@ -1001,7 +1013,7 @@ function plant(scene, kinds, list, shadow = true) {
         { vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); float k = max(0.0, position.y - 1.0) * 0.03; transformed.x += sin(uT * 1.1 + wp.x * 0.2) * k; transformed.z += cos(uT * 0.9 + wp.z * 0.2) * k * 0.7; }`); }; }
   kinds.forEach((G, ki) => { const mine = list.filter(m => m.k === ki); if (!mine.length) return;
     for (const [g, m] of [[G.wood, barkMat], [G.leaves, LEAF]]) { if (!g) continue; const im = new THREE.InstancedMesh(g, m, mine.length); mine.forEach((x, i) => im.setMatrixAt(i, x.m));
-      im.castShadow = shadow; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); } });
+      im.castShadow = shadow; im.receiveShadow = true; addTiled(scene, im, !shadow); } });
 }
 // the trees: Reckoning's own (trees.js) — oaks and birches in the gardens, birch, oak and Scots pine in the shelter belts,
 // and the far woods round the fight drawn with fewer boughs; bushes along the belts and fences
@@ -1029,7 +1041,7 @@ async function trees(scene) {
   if (TH.trees.woods) for (let i = 0; i < 9000 && L.length < 1100; i++) { const x = R(-180, 180), z = R(-140, 170);
     if (fbm(x * 0.018 + 40, z * 0.018) < 1 - TH.trees.woods * 0.75 || Math.hypot(x * 0.85, z * 0.6) < 68 || Math.abs(x - roadX(z)) < 9 || wet(z) || Math.hypot(x - BASE.x, z - BASE.z) < 32 || inCamp(x, z, 14) || inCompound(x, z, 14)) continue;
     const k = belt(); tree(x, z, k, bh(k)); }
-  for (const m of forestInstances(L)) { m.frustumCulled = false; scene.add(m); }
+  for (const m of forestInstances(L)) addTiled(scene, m);
   // bushes along the belts, the fences and the gardens
   for (let i = 0; i < 2400 && S.length < 420; i++) { const x = R(-110, 110), z = R(-170, 110); if (blocked(x, z, 0.8)) continue;
     const near = Math.abs(Math.abs(x) - 94) < 7 || Math.abs(z + 149) < 6 || HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 16); if (!near) continue;
@@ -1041,7 +1053,9 @@ async function trees(scene) {
   for (let i = 0; i < 4600; i++) { const a = R(0, Math.PI * 2), r = R(215, 880), x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9 - 20; if (Math.abs(x) > 1400 || Math.abs(z) > 1400) continue;
     if (fbm(x * 0.006 + 11, z * 0.006) < 0.42 || Math.hypot(x - BASE.x, z - BASE.z) < 60 || inCamp(x, z, 30)) continue; if (Math.abs(x - roadX(z)) < 6) continue;
     const kind = pick([["pine", 3], ["birch", 2], ["oak", 2], ["spruce", 1]]); far.push({ x, y: height(x, z), z, h: kind === "oak" ? R(11, 15) : R(14, 21), kind, rot: R(0, 6.28) }); }
-  for (const m of forestInstances(far, true)) { m.frustumCulled = false; m.castShadow = false; scene.add(m); }
+  // (on the Performance setting, half of them: they're only the skyline, nothing stands behind them or hides in them)
+  const farDrawn = GFX.low ? far.filter((_, i) => i % 2 === 0) : far;
+  for (const m of forestInstances(farDrawn, true)) { m.castShadow = false; addTiled(scene, m); }
   scene.userData.sway = SWAY;
 }
 
@@ -1072,6 +1086,6 @@ function grass(scene) {
     M.push(new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z) - 0.03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(0, 3.14)), new THREE.Vector3().setScalar(R(0.7, 1.5))));
   }
   const im = new THREE.InstancedMesh(cross, mat, M.length); M.forEach((m, i) => im.setMatrixAt(i, m));
-  im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+  im.receiveShadow = true; addTiled(scene, im, true);
   scene.userData.grassMat = mat; scene.userData.leafMat = LEAF;
 }

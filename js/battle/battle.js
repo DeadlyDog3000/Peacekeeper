@@ -19,6 +19,7 @@ import { route, navFrame } from "./nav.js";
 import { wheel, ICON } from "./radial.js";
 import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound, DEFENDING } from "./world.js";
 import { loadOperatorAssets, operatorTemplate, Operator } from "../operator.js";
+import { GFX } from "../gfx.js";
 import * as C from "../campaign.js";
 import { loadVehicles } from "./vehicles.js";
 import { openArmoury as armouryUI } from "../armouryui.js";
@@ -85,13 +86,13 @@ $("ldTip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 async function start() {
   ld(0.04, "STARTING RENDERER");
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, GFX.pixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = GFX.shadows; renderer.shadowMap.type = THREE.PCFShadowMap;
   $("view").appendChild(renderer.domElement);
   setRenderer(renderer); post.on = !Q.has("nopost"); post.keepAlpha = false; post.adapt = false;
   // (the Cinematic setting: the baked light, the sun's beams and glow in the air, the eye's adjustment; Standard without)
-  CINE = (Q.get("gfx") || (() => { try { return localStorage.getItem("peacekeeper.gfx"); } catch { return null; } })() || "cinematic") === "cinematic";
+  CINE = GFX.cine;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 900);
   addEventListener("resize", resize); resize();
@@ -1162,6 +1163,8 @@ function frame() {
   FX.updateFx(dt);
   for (const m of [scene.userData.grassMat, scene.userData.leafMat]) if (m && m.userData.sh) m.userData.sh.uniforms.uT.value += dt;
   if (scene.userData.sway) scene.userData.sway.t.value += dt;
+  // (each man drawn in as much detail as his distance from the camera needs: operator.js lod)
+  for (const u of units) if (u.op && u.op.lod) u.op.lod(u.pos.distanceTo(camera.position));
   renderFrame(scene, camera);
   const now = performance.now(); if (now - lastHud > 90) { lastHud = now; updateHud(); }
   markers();

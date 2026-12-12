@@ -16,3 +16,5 @@ Peacekeeper is made by DeadlyDog Productions. Everything not listed here is its 
   with ElevenLabs sound generation.
 - **Country outlines** — Natural Earth, public domain.
 - **three.js** — MIT licence (`lib/`).
+- **meshoptimizer** (its decoder and simplifier, `lib/libs/meshopt_*.module.js`) — Arseny Kapoulkine, MIT licence
+  (`lib/MESHOPTIMIZER-LICENSE`).

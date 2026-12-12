@@ -1,4 +1,4 @@
-// PEACEKEEPER — the Mac app: a window onto the game, served from inside the app at app://peacekeeper/ (as Forester:
+// PEACEKEEPER — the app (Mac, Windows, Linux): a window onto the game, served from inside the app at app://peacekeeper/ (as Forester:
 // Reckoning's is), so its ES modules load as they do from a web server. `--mute` starts it silent.
 const { app, BrowserWindow, protocol, net, Menu, shell, dialog } = require("electron");
 const UP = require("./update.js");
@@ -19,8 +19,20 @@ const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-
 // comes down, and the game offers the restart.
 const APPU = { version: null, needCode: false, busy: false, error: "" };
 let WIN = null;
+const SITE = "https://deadlydog3000.github.io/deadlydog-productions/peacekeeper.html#alpha";
+// (Windows and Linux: an app that's running can't be swapped for another there, so a new one is told of, once a
+//  version, and its download page opened if wanted; the game's own updates still come down by themselves)
+async function appNotice(win) {
+  const ud = app.getPath("userData"), note = await UP.appNote(app.getVersion(), (u, o) => net.fetch(u, o)); if (!note || win.isDestroyed()) return;
+  const seen = path.join(ud, "app-notice.json"); let told = ""; try { told = JSON.parse(require("fs").readFileSync(seen, "utf8")).v; } catch (e) {}
+  if (told === note.version) return;
+  try { require("fs").writeFileSync(seen, JSON.stringify({ v: note.version })); } catch (e) {}
+  const r = await dialog.showMessageBox(win, { type: "info", message: `A new Peacekeeper app (${note.version}) is out`, detail: "Download it from the game's page with your alpha code, and put it in place of this one. Your game, squad and settings stay.", buttons: ["Open the download page", "Later"], defaultId: 0, cancelId: 1 });
+  if (r.response === 0) shell.openExternal(SITE);
+}
 async function appUpdate(win) {
   const ud = app.getPath("userData"), b = UP.bundle(process.execPath);
+  if (app.isPackaged && process.platform !== "darwin") { appNotice(win); return false; }
   if (!app.isPackaged || !UP.canReplace(b) || APPU.busy) return false;
   const note = await UP.appNote(app.getVersion(), (u, o) => net.fetch(u, o)); if (!note) return false;
   APPU.version = note.version;
@@ -63,6 +75,8 @@ function serve() {
 }
 
 function menu() {
+  // (Windows and Linux: no menu bar over the game; F11 for full screen, below)
+  if (process.platform !== "darwin") { Menu.setApplicationMenu(null); return; }
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: app.name, submenu: [{ role: "about" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" }] },
     { label: "View", submenu: [{ role: "togglefullscreen" }, ...(app.isPackaged ? [] : [{ type: "separator" }, { role: "reload" }, { role: "toggleDevTools" }])] },
@@ -77,6 +91,13 @@ function open() {
     webPreferences: { backgroundThrottling: false, contextIsolation: true, sandbox: true },
   });
   win.once("ready-to-show", () => win.show());
+  // (full screen: F11 on Windows and Linux, as their games have it; the Mac's own green button and its menu there.
+  //  Development builds keep the reload and the tools on F5 and F12)
+  if (process.platform !== "darwin") win.webContents.on("before-input-event", (e, i) => {
+    if (i.type !== "keyDown") return;
+    if (i.key === "F11") { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
+    else if (!app.isPackaged && i.key === "F5") { win.webContents.reload(); e.preventDefault(); }
+    else if (!app.isPackaged && i.key === "F12") { win.webContents.toggleDevTools(); e.preventDefault(); } });
   // (links out of the game open in the browser, never in its window)
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith("app://peacekeeper/")) e.preventDefault(); });
@@ -84,6 +105,7 @@ function open() {
   return win;
 }
 
+if (process.platform === "win32") app.setAppUserModelId("com.deadlydogproductions.peacekeeper");
 app.whenReady().then(() => {
   const ud = app.getPath("userData");
   if (!process.argv.includes("--no-updates")) { GAME = UP.pick(ud, BUNDLED, app.getVersion()); ROOT = GAME.root; }

@@ -1,5 +1,18 @@
 [
  {
+  "v": "0.3.21",
+  "date": "2026-12-12",
+  "title": "Windows and Linux; faster battles; a Performance setting",
+  "notes": [
+   "Peacekeeper now runs on Windows (64-bit), Linux (64-bit) and Intel Macs as well as Apple silicon Macs. Alpha testers pick their system on the website after entering their code",
+   "On Windows and Linux the game updates itself as on a Mac; when a new build of the app itself is out, it tells you once and opens the download page",
+   "F11 goes full screen on Windows and Linux",
+   "Faster battles: soldiers off the screen aren't drawn, and further off each is drawn with fewer triangles (the same man, his helmet and kit all there through a scope). A busy village battle takes about three-quarters of the time it did per frame",
+   "A new PERFORMANCE level under GRAPHICS (was LIGHTING) in the settings, for slower machines: plain light, a smaller shadow map, the screen not sharpened past its own size, less grass and fewer far trees, and soldiers' shadows only near you",
+   "The SHADOWS setting (HIGH, LOW, OFF) now counts in battle too, and is remembered"
+  ]
+ },
+ {
   "v": "0.3.20",
   "date": "2026-12-12",
   "title": "Defend from inside the town; machine guns at the base; paid on the kill",
