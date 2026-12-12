@@ -89,7 +89,9 @@
     <div class="wm-head">
       <button class="back" id="closeMap">‹ BACK</button>
       <div><span>THEATRE OF OPERATIONS</span><b>EASTERN FRONT</b></div>
-      <div class="wm-mode"><button data-war="solo">SOLO</button><button data-war="global">GLOBAL · CO-OP</button><em id="wmHeld"></em></div>
+      <div class="wm-mode"><button data-war="solo">SOLO</button><button data-war="global">GLOBAL · CO-OP</button><em id="wmHeld"></em>
+        <button id="wmBattles" aria-expanded="false">ACTIVE BATTLES <i id="wmBattlesN">0</i></button></div>
+      <div id="battleList" hidden><div class="bl-head"><span>ACTIVE BATTLES</span><button id="blClose" title="Close">×</button></div><div id="blRows"></div></div>
     </div>
     <aside class="card wm-side" id="sectorCard">
       <div class="cardhead"><span id="scMode">WAR</span><b id="scName">—</b></div>

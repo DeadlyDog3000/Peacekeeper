@@ -83,8 +83,33 @@ function redraw(force) {
   $("wmHeld").textContent = `${ours} OF ${W.POINTS.length} TOWNS HELD`;
   if (!$("miniSector").matches(":hover")) $("miniSector").textContent = warLine();
   if (chosen) pick(chosen, true);
-  alerts();
+  alerts(); battles();
 }
+// ---- the battles under way: our attacks, and the enemy's once the garrison has called for help (while it still holds
+// out alone it isn't a battle anyone can go to). Each with who's in it, its time, and the way in. Rows made once per
+// battle and kept, only their numbers changing.
+const fighting = (S = war()) => Object.entries(S.ops).filter(([, o]) => o.kind === "push" || o.phase === "open").sort((a, b) => a[1].end - b[1].end);
+function battles() {
+  const L = fighting(), box = $("blRows"), now = clock();
+  $("wmBattlesN").textContent = L.length; $("wmBattles").classList.toggle("hot", L.length > 0);
+  if ($("battleList").hidden) return;
+  const keys = L.map(([id, o]) => mode + id + o.kind);
+  if (box.dataset.k !== keys.join()) { box.dataset.k = keys.join();
+    box.innerHTML = L.length ? L.map(([id, o]) => { const p = W.BY[id]; return `<div class="bl ${o.kind === "push" ? "atk" : "def"}" data-id="${id}"><i></i>
+        <div><b>${p.name}</b><span>${o.kind === "push" ? "OUR ATTACK" : "THEY'RE IN THE TOWN · DEFEND IT"}${sectorOf(p.sector).name !== p.name ? " · " + sectorOf(p.sector).name + " SECTOR" : ""}</span></div>
+        <em class="n"></em><em class="t"></em><button class="go">${o.kind === "push" ? "JOIN" : "DEFEND"}</button></div>`; }).join("")
+      : `<p class="bl-none">No battles under way${mode === "global" ? " anywhere on the front" : ""}. Choose a town of theirs on the line to start one.</p>`;
+    for (const r of box.querySelectorAll(".bl")) { const p = W.BY[r.dataset.id];
+      r.onclick = () => { pick(p); big.select(p.id); big.focus(p.id); };
+      r.querySelector(".go").onclick = e => { e.stopPropagation(); pick(p); deployAt(p); }; } }
+  for (const [id, o] of L) { const r = box.querySelector(`[data-id="${id}"]`); if (!r) continue;
+    r.querySelector(".n").textContent = mode === "global" ? `${o.players || 0}/${o.slots || 4}` : "SOLO";
+    r.querySelector(".n").classList.toggle("in", !!o.players);
+    r.querySelector(".t").textContent = mmss(o.end - now); }
+}
+const showBattles = on => { $("battleList").hidden = !on; $("wmBattles").setAttribute("aria-expanded", String(on)); $("wmBattles").classList.toggle("on", on); $("blRows").dataset.k = ""; battles(); };
+$("wmBattles").onclick = () => showBattles($("battleList").hidden);
+$("blClose").onclick = () => showBattles(false);
 function setMode(m) { mode = m; try { localStorage.setItem(MODE_KEY, m); } catch {}
   for (const b of document.querySelectorAll("[data-war]")) b.classList.toggle("on", b.dataset.war === m);
   $("coopBox").hidden = m === "global"; redraw(true); }

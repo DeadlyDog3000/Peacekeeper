@@ -63,11 +63,11 @@ export function click(kind = "press") {
 export function setClickVolume(v) { vol = Math.max(0, Math.min(1, v)); if (out) out.gain.value = vol; }
 
 // ---- every clickable thing in the page
-const SEL = "button, a[href], [data-go], [data-tab], [data-close], .lo-call, .card, .tile, [class*='-card'], [class*='-tile'], [class*='-slot'], [class*='-part'], .sco, select, input[type=range], input[type=checkbox]";
+const SEL = "button, a[href], [data-go], [data-tab], [data-close], label[data-c], .lo-call, .card, .tile, [class*='-card'], [class*='-tile'], [class*='-slot'], [class*='-part'], .sco, select, input[type=range], input[type=checkbox]";
 const kindOf = el => {
   const t = (el.textContent || "").trim().toUpperCase();
   if (/^(PURCHASE|BUY\b|EQUIP|WEAR|DEPLOY)/.test(t) || el.matches("[data-buy], .buy, [class*='purchase']")) return "buy";
-  if (/^(‹|←|BACK|DONE|CLOSE|REVERT|CANCEL)/.test(t) || el.matches("[data-close], .back, [class*='back']")) return "back";
+  if (/^(‹|←|BACK|DONE|CLOSE|REVERT|CANCEL|RETURN)/.test(t) || el.matches("[data-close], .back, [class*='back']")) return "back";
   return "press";
 };
 let over = null;

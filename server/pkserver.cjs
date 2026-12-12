@@ -74,7 +74,15 @@ const online = () => { const now = Date.now(); for (const [k, t] of BEATS) if (n
 setInterval(() => { const now = Date.now(); for (const [k, t] of RESULTS) if (now - t > 60e3) RESULTS.delete(k); }, 30e3);
 // (the old map's sector holds, for a game from before the towns: each sector's share of its towns that are ours)
 const sectors = () => { const o = {}; for (const p of POINTS) { const s = o[p.sector] || (o[p.sector] = [0, 0]); s[1]++; if (WAR.own[p.id] === "ua") s[0]++; } return Object.fromEntries(Object.entries(o).map(([k, [a, n]]) => [k, Math.round(a / n * 100)])); };
-const war = () => ({ points: WAR.own, ops: Object.fromEntries(Object.entries(WAR.ops).map(([k, o]) => [k, { kind: o.kind, phase: o.phase, end: o.end }])), now: Date.now(),
+// (who is in a town's battle: the men in each of its rooms, a host still loading in counted; and how many places, four a room)
+function crowd(op) {
+  let n = 0, slots = 0; const now = Date.now();
+  for (const c of op.rooms || (op.room ? [op.room] : [])) { const r = ROOMS.get(c);
+    if (r && r.host && r.host.open) { n += 1 + r.guests.filter(g => g && g.open).length; slots += 4; }
+    else if (c === op.room && op.claim && now - op.claim < 30e3) { n += 1 + (op.waiting || 0); slots += 4; } }
+  return { players: n, slots };
+}
+const war = () => ({ points: WAR.own, ops: Object.fromEntries(Object.entries(WAR.ops).map(([k, o]) => [k, { kind: o.kind, phase: o.phase, end: o.end, ...crowd(o) }])), now: Date.now(),
   online: online(), battles: WAR.battles, won: WAR.won, war: WAR.war, history: WAR.history.slice(0, 5), sectors: sectors(), attacks: {}, open: {} });
 const code5 = () => Array.from(crypto.randomBytes(5), b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
 
@@ -102,7 +110,7 @@ const server = http.createServer(async (req, res) => {
       let role = "host";
       if (hosted || claimed) { const n = hosted ? rm.guests.filter(g => g && g.open).length + (op.waiting || 0) : (op.waiting || 0);
         if (n < 3) { role = "guest"; op.waiting = (op.waiting || 0) + 1; setTimeout(() => { if (op.waiting) op.waiting--; }, 20e3); } }
-      if (role === "host") { op.room = code5(); op.claim = now; op.waiting = 0; }
+      if (role === "host") { op.room = code5(); op.claim = now; op.waiting = 0; op.rooms = [...(op.rooms || []).filter(c => ROOMS.has(c)), op.room].slice(-12); }
       dirty = true;
       return send(res, 200, { room: op.room, role, kind: op.kind === "assault" ? "defend" : "secure", war: war() });
     }

@@ -758,16 +758,16 @@ function drawPortal() {
     return `<div class="pc"><div class="pc-l"><b>${c.name}</b><em>${c.sub}</em>
         <dl><dt>ARMOUR</dt><dd>${c.armour}</dd><dt>SEATS</dt><dd>${c.seats}</dd><dt>SPEED</dt><dd>${c.speed} km/h</dd><dt>ARMED</dt><dd>${c.arm}</dd></dl>
         <span class="pc-price">${owned ? "OWNED" : fmt(V0.price)}</span></div>
-      <div class="pc-r">${PIC[c.k] ? `<img src="${PIC[c.k]}" alt="">` : ""}<button class="pc-go ${cls}" data-k="${c.k}" ${cls.includes("off") ? "disabled" : ""}>${btn}</button></div></div>`; }).join("");
+      <div class="pc-r">${PIC[c.k] ? `<img src="${PIC[c.k]}" alt="">` : ""}<button class="pc-go ${cls}" data-k="${c.k}" ${btn === "ORDER" ? "data-buy" : ""} ${cls.includes("off") ? "disabled" : ""}>${btn}</button></div></div>`; }).join("");
   portalEl.innerHTML = `<div class="pt"><div class="pt-scr">
     <header><div class="pt-band"><i></i><div><b>VEHICLE REQUEST</b><span>MOTOR POOL · ${B.VILLAGE ? B.VILLAGE + " · " : ""}FUNDS ${fmt(money)}</span></div></div><button class="pt-x">RETURN</button></header>
     <nav>${cats.map(([k, n]) => `<label class="${portalCat === k ? "on" : ""}" data-c="${k}"><i></i>${n}</label>`).join("")}</nav>
     <div class="pt-grid">${cards}</div></div><div class="pt-btn"></div></div>`;
   portalEl.querySelector(".pt-x").onclick = closePortal;
-  for (const l of portalEl.querySelectorAll("nav label")) l.onclick = () => { portalCat = l.dataset.c; FX.clickSound && FX.clickSound("tick"); drawPortal(); };
+  for (const l of portalEl.querySelectorAll("nav label")) l.onclick = () => { portalCat = l.dataset.c; drawPortal(); };
   for (const b of portalEl.querySelectorAll(".pc-go")) b.onclick = () => {
     const k = b.dataset.k, V0 = C.VEHICLES[k];
-    if (!C.ownsVehicle(k)) { if (!C.buyVehicle(k)) return; B.toast(`ORDERED ${V0.name} · ${fmt(V0.price)}`); if (B.updateMoney) B.updateMoney(); FX.clickSound && FX.clickSound("buy"); }
+    if (!C.ownsVehicle(k)) { if (!C.buyVehicle(k)) return; B.toast(`ORDERED ${V0.name} · ${fmt(V0.price)}`); if (B.updateMoney) B.updateMoney(); }
     closePortal(); spawn(k);
   };
 }

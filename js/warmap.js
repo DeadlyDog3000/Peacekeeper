@@ -158,7 +158,9 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
       el("circle", { class: "dot", r: big ? (line ? 4.2 : 3) : 6 }, g);
       if (big) { const t = el("text", { x: 7, y: 3.5, class: MAJOR.has(p.id) || op ? "" : "minor" }, g); t.textContent = p.name;
         if (op) { const left = Math.max(0, Math.round((op.end - now) / 1000)), c = el("text", { class: "clock", x: 7, y: 13 }, g);
-          c.textContent = (op.kind === "assault" ? (op.phase === "hold" ? "HOLDING " : "HELP NEEDED ") : "UNDER ATTACK ") + `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; } }
+          c.textContent = (op.kind === "assault" ? (op.phase === "hold" ? "HOLDING " : "HELP NEEDED ") : "UNDER ATTACK ") + `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+          // (the global war: how many are fighting there, of the places in its rooms)
+          if (op.slots) { const n = el("text", { class: "crowd" + (op.players ? " in" : ""), x: 7, y: 23 }, g); n.textContent = `${op.players}/${op.slots} FIGHTING`; } } }
       g.addEventListener("pointerenter", () => onHover && onHover(p));
       g.addEventListener("pointerleave", () => onHover && onHover(null));
       g.addEventListener("click", e => { e.stopPropagation(); picked = p.id; for (const n of marks.children) n.classList.toggle("on", n === g); onPick && onPick(p); });
