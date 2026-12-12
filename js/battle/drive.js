@@ -758,8 +758,8 @@ function nestStep(n, dt, IN) {
     return;
   }
   // (his man on it: the gun traversed at a man's pace, bursts. He fires on armour and helicopters; on a man only if
-  //  he's out past the tree line from the gun, or shooting at the gun or the base — the fight in the fields and the
-  //  streets close by is the squad's, not his)
+  //  he's come through to the gun's own side of the tree line, or is shooting at a gunner — the fight beyond the
+  //  trees is the squad's, not his)
   const man = n.g.crew; if (!man || !man.alive || man.ai.off) return;
   const from = n.g.gun.muzzle.getWorldPosition(new THREE.Vector3());
   n.look -= dt;
@@ -776,7 +776,7 @@ function nestStep(n, dt, IN) {
     const firing = u => u.ai && (u.ai.target === man || u.ai.target === n || u.ai.target === B.player() && DV.in === n)
       || (man.hitBy === u && t - (man.hitT || -99) < 10) || (u.ai && u.ai.target && u.ai.target.crew && u.ai.target.ai && u.ai.target.ai.gunner);
     if (bd >= 0) for (const u of B.units) { if (!u.alive || u.team !== "red" || u.aboard) continue;
-      if (!past(u) && !firing(u)) continue;
+      if (past(u) && !firing(u)) continue;
       const d = u.pos.distanceTo(from); if (d > bd) continue;
       let a = Math.atan2(u.pos.x - from.x, u.pos.z - from.z) - n.yaw; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; if (Math.abs(a) > NEST_ARC) continue;
       const dir = u.chest.sub(from), L = dir.length(); dir.normalize(); const h = B.cast(from.clone().addScaledVector(dir, 0.3), dir, L, man, true);

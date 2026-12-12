@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.25",
+  "date": "2026-12-12",
+  "title": "The base's gunners guard the base",
+  "notes": [
+   "The base's machine gunners now fire on enemy infantry who come through the tree line to the base's side, as well as tanks, helicopters and anyone shooting at them. Men still beyond the trees are left to you and your squad"
+  ]
+ },
+ {
   "v": "0.3.24",
   "date": "2026-12-12",
   "title": "Squad drones, friends and lobby chat, levels, and Peacekeeper in your browser",
