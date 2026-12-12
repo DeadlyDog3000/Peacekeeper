@@ -18,6 +18,7 @@ export const PRICE = {
     laser: { none: 0, peq: 350 }, mag: { std: 0, ext: 400 } },
   fpv: 250, recon: 100, recruit: 900, aim: [500, 900, 1500], armour: [400, 800, 1300],
 };
+export const TOWN_PRIZE = 2500;
 export const PAY = { kill: 25, head: 15, survivor: 150, squad: 15 };   // (a kill $25: the contract and the men brought home are the pay; killing is the job, not a bounty)
 export const SQUAD_MAX = 6;
 // (how many men he may lead: one to begin with, and a place more for every battle won, up to six)
@@ -239,10 +240,10 @@ export function manStats(m) { const g = (GRADES[m.grade] || GRADES.steady).k; re
 // ---------------------------------------------------------------------------------------------------- orders
 // three contracts on offer at a time, each for a sector; done or failed, new ones come
 export const KINDS = {
-  secure: { name: "SECURE", text: "Clear the village of every hostile.", pay: 1500 },
-  raid: { name: "RAID", text: "Find the weapons cache in the village and destroy it. Then get out.", pay: 1800 },
-  hvt: { name: "HIGH-VALUE TARGET", text: "A hostile commander is in the village. Kill him; the rest may run.", pay: 2000 },
-  defend: { name: "HOLD THE CROSSROADS", text: "Take the village, then hold it against the counter-attack.", pay: 2300 },
+  secure: { name: "SECURE", text: "Clear the village of every hostile.", pay: 2500 },
+  raid: { name: "RAID", text: "Find the weapons cache in the village and destroy it. Then get out.", pay: 3000 },
+  hvt: { name: "HIGH-VALUE TARGET", text: "A hostile commander is in the village. Kill him; the rest may run.", pay: 3300 },
+  defend: { name: "HOLD THE CROSSROADS", text: "Take the village, then hold it against the counter-attack.", pay: 3800 },
 };
 // What's waiting is never known for certain. Each contract has its truth — how many hostiles, and what else is there —
 // and the intel on it, which may be good, fair or poor: a count to within one, to within a few, or none at all; the
@@ -286,7 +287,7 @@ export function freeBattle(kind = "secure") { const diff = 1 + Math.floor(Math.r
 // the battle's end: pay, the dead struck off, the orders renewed
 // (killed, he's paid nothing at all: not for his kills, the squad's, the survivors or the contract)
 // (a battle won pays back every drone flown in it, as kit the contract covers)
-export function settle({ won, kills, heads, squadKills = 0, bonus = 0, drones = 0, order, squad, dead = false, met = 0 }) {
+export function settle({ won, kills, heads, squadKills = 0, bonus = 0, drones = 0, order, squad, dead = false, met = 0, town = false, coop = false }) {
   const p = load(); let pay = kills * PAY.kill + heads * PAY.head + squadKills * PAY.squad + bonus;
   const alive = squad.filter(s => s.alive);
   pay += alive.length * PAY.survivor;
@@ -296,7 +297,10 @@ export function settle({ won, kills, heads, squadKills = 0, bonus = 0, drones = 
   if (bonus) lines.push({ t: "OBJECTIVES", v: bonus });
   if (won && order) { pay += order.pay; lines.push({ t: "CONTRACT · " + (KINDS[order.kind] || { name: "ORDERS" }).name, v: order.pay }); }
   if (order && met) { const h = Math.round(order.pay * HAZARD * met / 50) * 50; pay += h; lines.push({ t: `HAZARD PAY · ${met} THREAT${met > 1 ? "S" : ""} MET`, v: h }); }
-  if (dead) pay = 0;
+  // (killed alone, the pay is forfeit; in co-op the squad brings you home and you're paid for what you did)
+  if (dead && !coop) pay = 0;
+  // (a town taken on the war map: the front moves, and the men who moved it are paid for it)
+  if (won && town) { pay += TOWN_PRIZE; lines.push({ t: "TOWN TAKEN · THE FRONT MOVES", v: TOWN_PRIZE }); }
   if (won && drones) { pay += drones; lines.push({ t: "DRONES PAID BACK", v: drones }); }
   p.money += pay; p.earned += pay; p.battles++; p.kills += kills; if (won) p.won++;
   for (const s of squad) { const m = p.squad.find(x => x.id === s.id); if (!m) continue; m.battles++; m.kills += s.kills || 0; }
@@ -304,6 +308,6 @@ export function settle({ won, kills, heads, squadKills = 0, bonus = 0, drones = 
   p.squad = p.squad.filter(m => !lost.includes(m.id));
   if (order) p.orders = (p.orders || []).filter(o => o.id !== order.id);
   if (!p.orders || p.orders.length < 2) p.orders = null;
-  save(); return { pay, lost: lost.length, lines, money: p.money, forfeit: dead };
+  save(); return { pay, lost: lost.length, lines, money: p.money, forfeit: dead && !coop };
 }
 export { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt };

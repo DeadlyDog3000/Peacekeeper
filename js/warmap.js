@@ -120,6 +120,19 @@ export function ground(S) {
   return { ours: fill(1), theirs: fill(2), front: front.map(path).join(""), km: front.reduce((n, l) => n + km(l), 0) };
 }
 const km = l => { let n = 0; for (let i = 1; i < l.length; i++) { const r = Math.PI / 180, [a, b] = [l[i - 1], l[i]]; n += 6371 * Math.hypot((b[0] - a[0]) * r * Math.cos(a[1] * r), (b[1] - a[1]) * r); } return n; };
+// the rivers, [width, points lon/lat] from source to mouth: the Dnipro and its reservoirs, the Siverskyi Donets, the
+// Oskil, the Don, the Desna, the Southern Buh, the Dniester
+const RIVERS = [
+  [3, [[30.25, 52.6], [30.45, 51.5], [30.52, 50.45], [31.35, 49.95], [32.06, 49.44], [33.42, 49.07], [34.3, 48.75], [35.05, 48.46], [35.14, 47.84], [34.85, 47.6], [34.4, 47.55], [33.75, 47.25], [33.36, 46.75], [32.6, 46.62], [31.9, 46.58]]],
+  [2, [[36.6, 50.6], [36.75, 50.05], [36.7, 49.84], [37.0, 49.55], [37.28, 49.21], [37.6, 49.05], [37.85, 48.98], [38.1, 48.87], [38.43, 48.92], [38.9, 48.75], [39.3, 48.62], [39.75, 48.45], [40.27, 48.32], [40.6, 47.95], [40.85, 47.6]]],
+  [2, [[37.85, 51.1], [37.75, 50.5], [37.65, 50.05], [37.6, 49.7], [37.45, 49.4], [37.28, 49.21]]],
+  [3, [[38.4, 53.6], [39.2, 51.7], [39.6, 50.9], [40.2, 50.2], [41.3, 49.9], [42.4, 49.4], [43.0, 48.6], [42.2, 47.7], [40.9, 47.55], [39.7, 47.23], [39.3, 47.1]]],
+  [2, [[33.0, 53.9], [33.45, 52.9], [33.0, 52.0], [32.0, 51.5], [31.3, 51.55], [30.55, 50.6]]],
+  [2, [[27.2, 49.65], [28.4, 49.2], [29.6, 48.7], [30.6, 48.0], [31.0, 47.4], [31.5, 47.0], [31.95, 46.7]]],
+  [2, [[24.0, 49.3], [25.5, 48.9], [26.9, 48.45], [28.0, 48.05], [29.0, 47.4], [29.6, 46.85], [30.3, 46.3]]],
+];
+const smoothPath = pts => { let P = pts; for (let r = 0; r < 3; r++) { const Q = [P[0]]; for (let k = 0; k < P.length - 1; k++) { const [a, b] = [P[k], P[k + 1]];
+  Q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } Q.push(P[P.length - 1]); P = Q; } return path(P); };
 const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 const path = pts => pts.map(([lon, lat], i) => (i ? "L" : "M") + px(lon, lat).map(v => v.toFixed(1)).join(",")).join("");
 
@@ -128,7 +141,7 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   const svg = el("svg", { viewBox: `0 0 ${MAP_W} ${MAP_H}`, preserveAspectRatio: "xMidYMid slice" }, host);
   const defs = el("defs", {}, svg);
   const hatch = el("pattern", { id: "hatch", width: 7, height: 7, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
-  el("rect", { width: 7, height: 7, fill: "rgba(150,30,20,.35)" }, hatch); el("line", { x1: 0, y1: 0, x2: 0, y2: 7, stroke: "rgba(255,90,60,.55)", "stroke-width": 2 }, hatch);
+  el("rect", { width: 7, height: 7, fill: "rgba(150,34,24,.42)" }, hatch); el("line", { x1: 0, y1: 0, x2: 0, y2: 7, stroke: "rgba(255,110,80,.32)", "stroke-width": 1.2 }, hatch);
   const ukr = COUNTRIES.find(c => c.name === "Ukraine");
   const cp = el("clipPath", { id: "ukrClip" + (big ? "B" : "S") }, defs); el("path", { d: ukr.d }, cp);
   const glowF = el("filter", { id: "soft", x: "-50%", y: "-50%", width: "200%", height: "200%" }, defs); el("feGaussianBlur", { stdDeviation: 18 }, glowF);
@@ -136,16 +149,24 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   const world = el("g", {}, svg);
   el("rect", { class: "sea", x: -2000, y: -2000, width: MAP_W + 4000, height: MAP_H + 4000 }, world);
   for (const d of GRATICULE) el("path", { class: "grat", d }, world);
+  // (the coasts: the water a shade lighter just off them, as a chart shades its shallows)
+  const coast = el("g", { class: "coast" }, world); for (const c of COUNTRIES) { el("path", { class: "c2", d: c.d }, coast); el("path", { class: "c1", d: c.d }, coast); }
   for (const c of COUNTRIES) el("path", { class: "land " + (SIDE[c.name] || ""), d: c.d, "data-name": c.name }, world);
+  // (the rivers the war is fought along)
+  const rv = el("g", { class: "rivers" }, world);
+  for (const [w, pts] of RIVERS) el("path", { d: smoothPath(pts), class: "river w" + w }, rv);
   // the ground: theirs hatched red over Ukraine, ours hatched blue over Russia; the glow of the fighting along the line
   const rus = COUNTRIES.find(c => c.name === "Russia"), cr = el("clipPath", { id: "rusClip" + (big ? "B" : "S") }, defs); el("path", { d: rus.d }, cr);
   const land = el("clipPath", { id: "landClip" + (big ? "B" : "S") }, defs); el("path", { d: ukr.d }, land); el("path", { d: rus.d }, land);
   const hatchB = el("pattern", { id: "hatchB", width: 7, height: 7, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
-  el("rect", { width: 7, height: 7, fill: "rgba(40,90,170,.35)" }, hatchB); el("line", { x1: 0, y1: 0, x2: 0, y2: 7, stroke: "rgba(110,170,255,.55)", "stroke-width": 2 }, hatchB);
+  el("rect", { width: 7, height: 7, fill: "rgba(40,90,170,.42)" }, hatchB); el("line", { x1: 0, y1: 0, x2: 0, y2: 7, stroke: "rgba(130,180,255,.35)", "stroke-width": 1.2 }, hatchB);
+  // (the enemy's ground, for the line's teeth: drawn only on their side of it, as a front line is on a staff map)
+  const tc = el("clipPath", { id: "theirsClip" + (big ? "B" : "S") }, defs), tcp = el("path", {}, tc);
   const L = {
     theirs: el("path", { class: "occupied", "clip-path": `url(#ukrClip${big ? "B" : "S"})` }, world),
     ours: el("path", { class: "liberated", "clip-path": `url(#rusClip${big ? "B" : "S"})` }, world),
-    glow: el("path", { stroke: "#ff3a10", "stroke-width": 40, fill: "none", opacity: 0.35, filter: "url(#soft)", "clip-path": `url(#landClip${big ? "B" : "S"})` }, world),
+    glow: el("path", { stroke: "#ff3a10", "stroke-width": 18, fill: "none", opacity: 0.22, filter: "url(#soft)", "clip-path": `url(#landClip${big ? "B" : "S"})` }, world),
+    teeth: el("path", { class: "teeth", "clip-path": `url(#theirsClip${big ? "B" : "S"})` }, world),
     front: el("path", { class: "front", "clip-path": `url(#landClip${big ? "B" : "S"})` }, world),
     dash: el("path", { class: "front dash", "clip-path": `url(#landClip${big ? "B" : "S"})` }, world),
   };
@@ -176,7 +197,7 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   function update(S, now = Date.now()) {
     last = S; const gd = ground(S);
     L.theirs.setAttribute("d", gd.theirs); L.ours.setAttribute("d", gd.ours);
-    for (const k of ["glow", "front", "dash"]) L[k].setAttribute("d", gd.front);
+    for (const k of ["glow", "front", "dash", "teeth"]) L[k].setAttribute("d", gd.front); tcp.setAttribute("d", gd.theirs);
     marks.textContent = "";
     for (const p of POINTS) {
       const [x, y] = px(...p.at), op = S.ops[p.id], a = action(S, p.id), line = NB[p.id].some(n => S.own[n] !== S.own[p.id]);

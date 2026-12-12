@@ -12,7 +12,7 @@
 // vehicles, the drone, and every enemy spotted. The wheel zooms it.
 import * as THREE from "three";
 import * as FX from "./fx.js";
-import { INTERIORS, BASE, MOTOR, roadX, LIMIT } from "./world.js";
+import { INTERIORS, BASE, MOTOR, CAMP, roadX, LIMIT } from "./world.js";
 
 let B = null;
 export const SPOT = new Map();          // enemy unit -> { p: last seen, t: when (battle seconds), by: "eye" | "drone" }
@@ -117,7 +117,9 @@ function draw() {
   // the base, its pads and the lot
   x.fillStyle = "rgba(90,110,150,.35)"; x.strokeStyle = "rgba(150,175,215,.8)"; x.lineWidth = 1.5;
   x.fillRect(X(BASE.x + BASE.hw), Y(BASE.z + BASE.hd), BASE.hw * 2 * k, BASE.hd * 2 * k); x.strokeRect(X(BASE.x + BASE.hw), Y(BASE.z + BASE.hd), BASE.hw * 2 * k, BASE.hd * 2 * k);
+  x.setLineDash([3, 3]); x.strokeRect(X(CAMP.x1), Y(CAMP.z1), (CAMP.x1 - CAMP.x0) * k, (CAMP.z1 - CAMP.z0) * k); x.setLineDash([]);
   if (MOTOR.heli) { x.strokeRect(X(MOTOR.pad.x + 8.5), Y(MOTOR.pad.z + 8.5), 17 * k, 17 * k); }
+  if (MOTOR.tank) { x.strokeRect(X(MOTOR.lot.x + 13), Y(MOTOR.lot.z + 8), 26 * k, 16 * k); }
   // the houses and the barn
   x.fillStyle = "#b9ae94"; x.strokeStyle = "#2a2a22"; x.lineWidth = 1;
   for (const F of INTERIORS) {

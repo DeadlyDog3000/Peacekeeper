@@ -306,7 +306,7 @@ function tank() {
     snd: FX.engineLoop("tank"), team: "red", name: "TANK", get chest() { return this.pos.clone().add(new THREE.Vector3(0, 1.6, 0)); }, crouch: false };
   T.top = () => T.tur.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.1, 0));
   T.onHit = () => {};   // (rifle rounds spark off it)
-  T.strike = p => { T.hp -= 55; explode(p, 5, 80, B.player(), 0.9); if (T.hp <= 0) killTank(T); else B.toast("HIT · THE TANK IS STILL MOVING"); };
+  T.strike = p => { T.hp -= 60; explode(p, 5, 80, B.player(), 0.9); if (T.hp <= 0) killTank(T); else B.toast("HIT · THE TANK IS STILL MOVING"); };
   TARGETS.push(T);
   return T;
 }
@@ -478,7 +478,7 @@ function pilotBoom(at, target, dir = null) {
   if (target && target === ST.tank) {
     // (the top: the roof and the engine deck, thinnest there; anything else only hurts it)
     const top = dir && dir.y < -0.35;
-    ST.tank.hp -= top ? 100 : 55; explode(p, 5.5, 165, B.player(), 0.9);
+    ST.tank.hp -= top ? 120 : 60; explode(p, 5.5, 165, B.player(), 0.9);
     if (ST.tank.hp <= 0) killTank(ST.tank); else B.toast(top ? "HIT · THE TANK IS STILL MOVING" : "HIT ON THE SIDE · COME IN FROM ABOVE");
     return;
   }
@@ -690,8 +690,8 @@ function rocketUpdate(dt) {
       const p = h.point ? h.point.clone() : r.g.position.clone(); B.scene.remove(r.g); ROCKETS.splice(i, 1); if (r.snd) r.snd.stop();
       if (h.target && h.target === ST.tank && ST.tank.alive) {
         // (the hull's side and rear, or the turret's roof: through; the glacis and the turret's face: it shrugs it off, nearly)
-        const T = ST.tank, fwd = new THREE.Vector3(Math.sin(T.g.rotation.y), 0, Math.cos(T.g.rotation.y)), front = -dir.dot(fwd) > 0.75;
-        T.hp -= front ? 35 : 80; explode(p, 4, 160, r.by, 1.1);
+        const T = ST.tank, fwd = new THREE.Vector3(Math.sin(T.g.rotation.y), 0, Math.cos(T.g.rotation.y)), front = -dir.dot(fwd) > 0.82;
+        T.hp -= front ? 55 : 120; explode(p, 4, 160, r.by, 1.1);
         if (T.hp <= 0) killTank(T); else B.toast(front ? "HIT ON ITS FRONT · TAKE IT IN THE SIDE" : "HIT · THE TANK IS STILL MOVING");
       } else if (h.target && h.target.rocket) { h.target.rocket(dir, r.by); explode(p, 6, 190, r.by, 1.15);
       } else { if (h.target && h.target.onHit) h.target.onHit(h.target.air ? 600 : 120, r.by, p); explode(p, 6, 190, r.by, 1.15); }

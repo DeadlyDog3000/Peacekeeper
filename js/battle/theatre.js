@@ -41,4 +41,13 @@ Object.assign(THEATRES, {
 const Q = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 export const THEATRE_ID = THEATRES[Q.get("sector")] ? Q.get("sector") : "kharkiv";
 // (a battle for a town of the war is fought in that town: its name on the village)
-export const TH = Q.get("point") && Q.get("name") ? { ...THEATRES[THEATRE_ID], village: Q.get("name").toUpperCase() } : THEATRES[THEATRE_ID];
+const BASE_TH = Q.get("point") && Q.get("name") ? { ...THEATRES[THEATRE_ID], village: Q.get("name").toUpperCase() } : THEATRES[THEATRE_ID];
+// what kind of ground the fight is on: a village on its road, a farm, open fields with tree lines and trenches, a hamlet.
+// A town of the war is always the same place (its layout and its seed from its name); a free battle is any of them.
+// (?lay= and ?seed= say it outright: a co-op guest is sent to the host's)
+export const LAYOUTS = ["village", "farm", "fields", "hamlet"];
+const hash = t => { let h = 2166136261; for (const c of String(t)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const pk = Q.get("point");
+const lay = LAYOUTS.includes(Q.get("lay")) ? Q.get("lay") : pk ? LAYOUTS[hash(pk + ":lay") % LAYOUTS.length] : LAYOUTS[Math.floor(Math.random() * LAYOUTS.length)];
+const seed = Q.get("seed") ? (+Q.get("seed") | 0) : pk ? BASE_TH.seed + hash(pk) % 997 : BASE_TH.seed + Math.floor(Math.random() * 997);
+export const TH = { ...BASE_TH, layout: lay, seed };

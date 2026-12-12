@@ -51,7 +51,7 @@ export function initDrive(ctx) {
   B = ctx;
   if (MOTOR.heli) DV.posts.push(post("heli", MOTOR.pad.x + 12.5, MOTOR.pad.z - 2, "HELIPAD"));
   if (MOTOR.heli) { DV.small = smallPad(); DV.posts.push(post("bird", DV.small.x + 7.5, DV.small.z, "LITTLE BIRD")); }
-  if (MOTOR.tank) DV.posts.push(post("tank", MOTOR.lot.x - 2, MOTOR.lot.z + 9.5, "MOTOR POOL"));
+  if (MOTOR.tank) DV.posts.push(post("tank", MOTOR.lot.x - 2, MOTOR.lot.z + 10.5, "MOTOR POOL"));
   if (MOTOR.heli) helipad();
   if (MOTOR.tank) lot();
 }
@@ -78,9 +78,7 @@ function helipad() {
 }
 // the Little Bird's pad: a smaller slab beside the big one, on whichever side is clear of walls and trees
 function smallPad() {
-  const { x, z } = MOTOR.pad, free = (px, pz) => !BLOCK.some(b => b.max.x > px - 7 && b.min.x < px + 7 && b.max.z > pz - 7 && b.min.z < pz + 7);
-  const at = [[x, z + 17], [x, z - 17], [x - 17, z], [x + 17, z + 17]].find(([px, pz]) => free(px, pz)) || [x, z + 17];
-  const p = { x: at[0], z: at[1] }, y = height(p.x, p.z);
+  const p = { x: MOTOR.small.x, z: MOTOR.small.z }, y = height(p.x, p.z);
   const t = canvasTex(256, 256, (c, w) => { c.fillStyle = "#6d6c66"; c.fillRect(0, 0, w, w);
     for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(${R() < 0.5 ? "0,0,0" : "255,255,255"},${R() * 0.06})`; c.fillRect(R() * w, R() * w, 2 + R() * 4, 2 + R() * 4); }
     c.strokeStyle = "#d8c24a"; c.lineWidth = 10; c.strokeRect(14, 14, w - 28, w - 28);
@@ -89,21 +87,37 @@ function smallPad() {
   m.position.set(p.x, y + 0.02, p.z); m.receiveShadow = true; B.scene.add(m);
   return p;
 }
+// the lot: one hardstanding, 26 by 16, painted in bays — the tank's on the west, the two Humvees' side by side on the
+// east under the net — each vehicle parked nose to the vehicle gate in the east wall
+const LOT_W = 26, LOT_D = 16;
 function lot() {
   const { x, z } = MOTOR.lot, y = height(x, z);
-  const t = canvasTex(512, 384, (c, w, h) => {
+  const t = canvasTex(1024, 630, (c, w, h) => {
     c.fillStyle = "#6a655b"; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 5000; i++) { const v = 70 + R() * 80; c.fillStyle = `rgba(${v},${v - 4},${v - 10},.5)`; c.fillRect(R() * w, R() * h, 2 + R() * 3, 2 + R() * 3); }
-    c.fillStyle = "rgba(230,226,210,.7)"; for (const px of [0.06, 0.5, 0.94]) c.fillRect(px * w - 4, h * 0.08, 8, h * 0.84);
+    for (let i = 0; i < 12000; i++) { const v = 70 + R() * 80; c.fillStyle = `rgba(${v},${v - 4},${v - 10},.5)`; c.fillRect(R() * w, R() * h, 2 + R() * 3, 2 + R() * 3); }
+    // (oil stains where they stand, tyre and track marks out to the gate)
+    for (const [bx, by, r] of [[0.25, 0.5, 70], [0.75, 0.29, 40], [0.75, 0.71, 40]]) { const g = c.createRadialGradient(bx * w, by * h, 4, bx * w, by * h, r); g.addColorStop(0, "rgba(25,22,18,.45)"); g.addColorStop(1, "rgba(25,22,18,0)"); c.fillStyle = g; c.fillRect(0, 0, w, h); }
+    c.fillStyle = "rgba(30,28,24,.18)"; for (const by of [0.42, 0.58]) c.fillRect(w * 0.3, by * h - 10, w * 0.7, 20);
+    // (the bays: yellow lines, each bay's name)
+    const px = mx => (mx / LOT_W + 0.5) * w, pz = mz => (0.5 - mz / LOT_D) * h;
+    c.strokeStyle = "rgba(214,190,70,.85)"; c.lineWidth = 7;
+    const bay = (x0, z0, x1, z1, name) => { c.strokeRect(px(x0), pz(z1), px(x1) - px(x0), pz(z0) - pz(z1));
+      c.save(); c.fillStyle = "rgba(225,220,200,.7)"; c.font = "700 34px Oswald, sans-serif"; c.textAlign = "center"; c.translate(px(x0) + 26, (pz(z0) + pz(z1)) / 2); c.rotate(-Math.PI / 2); c.fillText(name, 0, 12); c.restore(); };
+    bay(-12.5, -7, -0.5, 7, "ARMOUR"); bay(0.5, -7, 12.5, -0.2, "HMMWV 2"); bay(0.5, 0.2, 12.5, 7, "HMMWV 1");
   });
-  const m = new THREE.Mesh(new THREE.BoxGeometry(18, 0.16, 13.5), new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
+  const m = new THREE.Mesh(new THREE.BoxGeometry(LOT_W, 0.16, LOT_D), new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
   m.position.set(x, y - 0.02, z); m.receiveShadow = true; B.scene.add(m);
-  // (and the Humvees' hardstanding beside it, two bays)
-  const j = new THREE.Mesh(new THREE.BoxGeometry(9, 0.16, 13.5), new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
-  j.position.set(x + 13.5, height(x + 13.5, z) - 0.02, z); j.receiveShadow = true; B.scene.add(j);
 }
-// where each Humvee is parked
-const JEEP_AT = { jeep: [13.5, -3.2], jeepA: [13.5, 3.2] };
+// where each is parked on the lot: [x, z] from its middle, all facing east (+x), toward the gate
+const BAY = { tank: [-6.5, 0], jeep: [6.5, 3.6], jeepA: [6.5, -3.6] }, EAST = Math.PI / 2;
+// a vehicle's own spot: its bay, or its pad
+const spot = k => k === "bird" ? DV.small : k === "heli" ? MOTOR.pad : { x: MOTOR.lot.x + BAY[k][0], z: MOTOR.lot.z + BAY[k][1] };
+// what stands on a vehicle's spot: one of yours, alive (it has to be moved off first), and wrecks (cleared away for the new one)
+function onSpot(k) { const p = spot(k), r = k === "heli" ? 9 : k === "bird" ? 5 : k === "tank" ? 4.5 : 3;
+  return ["tank", "jeep", "jeepA", "heli", "bird"].map(j => DV[j]).find(v => v && v.alive && v.kind !== k && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < r + v.r * 0.6) || null; }
+function clearWrecks(k) { const p = spot(k), r = k === "heli" ? 12 : k === "bird" ? 7 : 6;
+  DV.wrecks = (DV.wrecks || []).filter(w => { if (Math.hypot(w.m.g.position.x - p.x, w.m.g.position.z - p.z) > r) return true;
+    B.scene.remove(w.m.g); const i = TARGETS.indexOf(w); if (i >= 0) TARGETS.splice(i, 1); return false; }); }
 // a post with its sign, and the radio handset box at its foot
 function post(kind, x, z, text) {
   const y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z);
@@ -120,6 +134,7 @@ function post(kind, x, z, text) {
 
 // ---------------------------------------------------------------------------------------------------- calling one in
 function spawn(kind) {
+  clearWrecks(kind);
   if (kind === "bird") {
     const m = V.bird("ua"); if (!m) { B.toast("NO LITTLE BIRD ON THIS FRONT"); return; }
     const { x, z } = DV.small, y = height(x, z) + 0.17;
@@ -138,15 +153,15 @@ function spawn(kind) {
     B.toast("THE HELICOPTER IS ON THE PAD · HOLD F BESIDE HER TO GET IN");
   } else if (kind === "jeep" || kind === "jeepA") {
     const m = V.jeep(kind === "jeepA"); if (!m) { B.toast("NO HUMVEE ON THIS FRONT"); return; }
-    const [ox, oz] = JEEP_AT[kind], x = MOTOR.lot.x + ox, z = MOTOR.lot.z + oz; m.g.position.set(x, height(x, z), z); m.g.rotation.y = Math.PI; B.scene.add(m.g);
+    const { x, z } = spot(kind); m.g.position.set(x, height(x, z), z); m.g.rotation.y = EAST; B.scene.add(m.g);
     DV[kind] = vehicle({ kind, m, hp: 100, r: 2.6, air: false, centre: new THREE.Vector3(0, 1.1, 0), jeep: true,
-      yaw: Math.PI, speed: 0, steer: 0, tur: 0, gun: 0, fireT: 0, burst: 0, gunner: null, riders: [], playerGun: false, snd: FX.engineLoop("humvee") });
+      yaw: EAST, speed: 0, steer: 0, tur: 0, gun: 0, fireT: 0, burst: 0, gunner: null, riders: [], playerGun: false, snd: FX.engineLoop("humvee") });
     B.toast(`${C.VEHICLES[kind].name} IS ON THE LOT · HOLD F BESIDE IT TO GET IN`);
   } else {
     const m = V.tank(); if (!m) { B.toast("NO TANK ON THIS FRONT"); return; }
-    const { x, z } = MOTOR.lot; m.g.position.set(x, height(x, z), z); m.g.rotation.y = 0; B.scene.add(m.g);
+    const { x, z } = spot("tank"); m.g.position.set(x, height(x, z), z); m.g.rotation.y = EAST; B.scene.add(m.g);
     DV.tank = vehicle({ kind, m, hp: 100, r: 3.4, air: false, centre: new THREE.Vector3(0, 1.3, 0), armour: true,
-      yaw: 0, speed: 0, tur: 0, gun: 0, reload: 0, coax: 0, snd: FX.engineLoop("tank") });
+      yaw: EAST, speed: 0, tur: 0, gun: 0, reload: 0, coax: 0, snd: FX.engineLoop("tank") });
     B.toast("THE TANK IS ON THE LOT · HOLD F BESIDE IT TO GET IN");
   }
   FX.radioSound();
@@ -194,7 +209,7 @@ function wreck(v, by) {
     // (out of a tank you get, hurt; out of a helicopter that hit the ground, you don't)
     if (v.air) B.kill(P, null); else { P.hp = Math.min(P.hp, 30); P.bleed = Math.max(P.bleed, 1.2); B.toast(`${v.jeep ? "THE HUMVEE" : "THE TANK"} IS BURNING · YOU GOT OUT`); }
   }
-  DV.cool[v.kind] = 45; DV[v.kind] = null;
+  DV.cool[v.kind] = 45; DV[v.kind] = null; (DV.wrecks = DV.wrecks || []).push(v);
   // (lost: it has to be bought again)
   C.loseVehicle(v.kind); B.toast(`${C.VEHICLES[v.kind].name} IS LOST · A NEW ONE AT ITS POST FOR $${C.vehiclePrice(v.kind).toLocaleString("en-US")}${C.vehicleDiscounted(v.kind) ? " (40% OFF)" : ""}`);
 }
@@ -752,7 +767,7 @@ const CARDS = [
 const PIC = {};
 // a repair at the motor pool: brought back near her pad or bay and stopped, the damage put right for money — about a
 // third of her price for a wreck's worth, less for less
-const home = k => k === "bird" ? DV.small : k === "heli" ? MOTOR.pad : MOTOR.lot;
+const home = k => spot(k);
 const repairCost = v => Math.max(50, Math.round(C.VEHICLES[v.kind].price * 0.3 * (100 - v.hp) / 100 / 50) * 50);
 const atHome = v => { const h = home(v.kind); return h && Math.hypot(v.m.g.position.x - h.x, v.m.g.position.z - h.z) < 45 && (v.air ? v.ground : Math.abs(v.speed) < 1); };
 function pictures() {
@@ -808,6 +823,7 @@ function drawPortal() {
     const k = b.dataset.k, V0 = C.VEHICLES[k], out = DV[k];
     if (out && out.alive && b.classList.contains("rep")) { const rc = repairCost(out); if (!C.spend(rc)) return;
       out.hp = 100; out.smoking = false; FX.driveSound("hatch", out.m.g.position, 0.8); B.toast(`${V0.name} REPAIRED · ${fmt(rc)}`); if (B.updateMoney) B.updateMoney(); drawPortal(); return; }
+    { const bl = onSpot(k); if (bl) { B.toast(`${bl.name} IS ON THE ${k === "heli" || k === "bird" ? "PAD" : "BAY"} · MOVE IT OFF FIRST`); return; } }
     if (!C.ownsVehicle(k)) { const pr = C.vehiclePrice(k); if (!C.buyVehicle(k)) return; B.toast(`ORDERED ${V0.name} · ${fmt(pr)}`); if (B.updateMoney) B.updateMoney(); }
     closePortal(); spawn(k);
   };

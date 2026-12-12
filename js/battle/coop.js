@@ -16,6 +16,11 @@ let selfId = -1;                       // guest: his own man's id in the host's 
 const f2 = v => Math.round(v * 100) / 100;
 
 export const coop = () => role;
+// callsigns: each man's own, kept on his machine; shown over the other players' heads
+const clean = v => String(v || "").toUpperCase().replace(/[^A-Z0-9 _.-]/g, "").trim().slice(0, 14);
+const myName = () => { try { return clean(localStorage.getItem("peacekeeper.callsign")) || "SOLDIER"; } catch { return "SOLDIER"; } };
+const tagNames = new Map();            // guest: the names the host sent, by man id
+let namesT = 0; const tags = new Map();
 // ctx: { role, code, units, player(), Unit, guestT, redT(i), hurt, end, leave, toast, FX, S, animate, sector, name, gunKey() }
 export function initCoop(ctx) {
   X = ctx; role = ctx.role;
@@ -24,15 +29,17 @@ export function initCoop(ctx) {
     R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} · OPEN`))
      .on("join", j => { const i = j.from; drop(i); const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
         const u = new X.Unit(X.guestT, "blue", "GUEST " + (i + 1), at, p.yaw); u.remote = true; u.seat = i; u.net = { p: at.clone(), yaw: p.yaw, pitch: 0 }; remotes[i] = u; id(u);
-        R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid }); X.toast(`${u.name} HAS JOINED`); })
-     .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.name} HAS LEFT`); drop(j.from); })
+        R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed }); namesT = 0; })
+     .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return; const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (first) X.toast(`${n} HAS JOINED`); })
+     .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.tagName || u.name} HAS LEFT`); drop(j.from); })
      .on("me", j => { const u = remotes[j.from]; if (!u) return; take(u, j);
-        if (!j.a && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); X.toast(`${u.name} IS DOWN`); } })
+        if (!j.a && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); X.toast(`${u.tagName || u.name} IS DOWN`); } })
      .on("shot", j => { const u = remotes[j.from]; if (u && u.alive) { fx(u, j.e); shots.push([u.nid, ...j.e]); } })
      .on("hit", j => { const u = remotes[j.from], v = byId.get(j.id); if (u && v && v.alive) X.hurt(v, Math.min(120, +j.dmg || 0), u, !!j.head); })
      .on("error", j => X.toast(j.why));
   } else {
-    R.on("hello", j => { if (j.sector && j.sector !== X.sectorId) return X.goto(j.sector, j.name); selfId = j.self; X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
+    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed))) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed); selfId = j.self; R.send({ t: "name", n: myName() }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
+     .on("names", j => { for (const [n, nm] of j.m || []) { if (n === selfId) continue; const c = clean(nm); tagNames.set(n, c); const u = byId.get(n); if (u) u.tagName = u.name = c; } })
      .on("snap", snap)
      .on("hurt", j => { const p = X.player(); X.hurt(p, +j.dmg || 0, { pos: new THREE.Vector3(j.from[0], 0, j.from[1]), team: "red", name: "HOSTILE", isPlayer: false, ai: {} }, !!j.head); })
      .on("kill", j => X.credit(!!j.head))
@@ -57,7 +64,7 @@ function snap(j) {
   const seen = new Set();
   for (const r of j.u) { const [n, red, x, y, z, yaw, pitch, alive, po, run] = r; if (n === selfId) continue; seen.add(n);
     let u = byId.get(n);
-    if (!u) { if (!alive) continue; u = new X.Unit(red ? X.redT(n) : X.guestT, red ? "red" : "blue", red ? "HOSTILE" : "SQUAD", new THREE.Vector3(x, y, z), yaw); u.proxy = true; u.nid = n; byId.set(n, u); }
+    if (!u) { if (!alive) continue; u = new X.Unit(red ? X.redT(n) : X.guestT, red ? "red" : "blue", red ? "HOSTILE" : "SQUAD", new THREE.Vector3(x, y, z), yaw); u.proxy = true; u.nid = n; byId.set(n, u); if (tagNames.has(n)) u.tagName = u.name = tagNames.get(n); }
     take(u, { p: [x, y, z], y: yaw, pi: pitch, po, r: run });
     if (!alive && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); } }
   // (anyone the host no longer has: gone)
@@ -87,13 +94,32 @@ export function coopUpdate(dt) {
     u.yaw += Math.atan2(Math.sin(u.net.yaw - u.yaw), Math.cos(u.net.yaw - u.yaw)) * k; u.pitch += ((u.net.pitch || 0) - u.pitch) * k;
     const v = u.pos.clone().sub(before).divideScalar(Math.max(dt, 1e-3)), fw = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw)), rt = new THREE.Vector3(-Math.cos(u.yaw), 0, Math.sin(u.yaw));
     u.speed += (Math.hypot(v.x, v.z) - u.speed) * k; X.animate(u, v.dot(fw), v.dot(rt), u.net.run, false); }
+  drawTags();
   sendT -= dt; if (sendT > 0) return; sendT = 0.1;
   if (role === "host") {
     if (!remotes.some(Boolean)) { shots.length = 0; return; }
     const u = X.units.map(o => [id(o), o.team === "red" ? 1 : 0, f2(o.pos.x), f2(o.pos.y), f2(o.pos.z), f2(o.yaw), f2(o.pitch), o.alive ? 1 : 0, o.prone ? 2 : o.crouch ? 1 : 0, o.speed > 3.5 ? 1 : 0]);
     R.send({ t: "snap", u, s: shots.splice(0) });
+    // (who's who, every few seconds: a guest who joins late learns every name)
+    namesT -= 0.1; if (namesT <= 0) { namesT = 2; R.send({ t: "names", m: [[id(X.player()), myName()], ...remotes.filter(u => u && u.tagName).map(u => [id(u), u.tagName])] }); }
   } else {
     const p = X.player(); if (!p) return;
     R.send({ t: "me", p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, g: X.gunKey() });
   }
+}
+
+// the name over each other player's head: drawn where his head is on screen, while he's in front of the camera
+const _v = new THREE.Vector3();
+function drawTags() {
+  const cam = X.camera && X.camera(); if (!cam) return;
+  const live = new Set();
+  for (const u of X.units) { if (!u.tagName || !(u.proxy || u.remote) || u.op.root.visible === false) continue;
+    _v.copy(u.pos); _v.y += u.prone ? 0.9 : u.crouch ? 1.6 : 2.05;
+    const d = cam.position.distanceTo(_v); _v.project(cam);
+    if (_v.z > 1 || d > 220 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) continue;
+    let el = tags.get(u); if (!el) { el = document.createElement("div"); el.className = "coopTag"; document.body.appendChild(el); tags.set(u, el); }
+    live.add(u); if (el.textContent !== u.tagName) el.textContent = u.tagName; el.classList.toggle("down", !u.alive);
+    el.style.left = ((_v.x + 1) / 2 * innerWidth).toFixed(1) + "px"; el.style.top = ((1 - _v.y) / 2 * innerHeight).toFixed(1) + "px";
+    el.style.opacity = X.S.over ? 0 : Math.max(0.45, 1 - d / 260); el.style.display = ""; }
+  for (const [u, el] of tags) if (!live.has(u)) { el.style.display = "none"; if (!X.units.includes(u)) { el.remove(); tags.delete(u); } }
 }

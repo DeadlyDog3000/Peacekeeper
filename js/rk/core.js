@@ -16,9 +16,13 @@ export function addHook(m, fn, key) {
   L.push([fn, key || ""]);
   if (!HOOKED.has(m)) {
     HOOKED.add(m);
-    const prev = m.onBeforeCompile, pk = m.customProgramCacheKey;
+    // PK: the key the material had before: its own customProgramCacheKey if it set one, else its own onBeforeCompile's
+    //  source (three's default key). Calling the default after the swap read the wrapper below, the same for every
+    //  hooked material: a camo pack and the ground drew with one shader, whichever compiled first.
+    const prev = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, "customProgramCacheKey") ? m.customProgramCacheKey : null;
+    const prevKey = prev ? prev.toString() : "";
     m.onBeforeCompile = (sh, r) => { if (prev) prev.call(m, sh, r); runHooks(m, sh, r); };
-    m.customProgramCacheKey = () => (pk ? pk.call(m) : "") + hookKey(m);
+    m.customProgramCacheKey = () => (own ? own.call(m) : prevKey) + hookKey(m);
   }
   m.needsUpdate = true;
   return m;

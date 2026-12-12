@@ -138,15 +138,19 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 .k.allied { background: rgba(79,143,216,.55); } .k.hostile { background: rgba(208,69,47,.55); } .k.nato { background: rgba(140,150,165,.35); }
 
 /* the map's own drawing */
-.sea { fill: #070b11; }
-.grat { fill: none; stroke: rgba(120,160,210,.07); stroke-width: 1; }
-.land { fill: #15181d; stroke: #2a2f37; stroke-width: .8; vector-effect: non-scaling-stroke; }
-.land.alliance { fill: #1d222a; }
-.land.allied { fill: #1e3552; stroke: #3d6a9c; }
-.land.hostile { fill: #4a1d17; stroke: #8a3427; }
-.land.neutral { fill: #2a2730; }
+.sea { fill: #060a10; }
+.grat { fill: none; stroke: rgba(120,160,210,.06); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
+.coast path { fill: none; stroke: #0d1722; stroke-linejoin: round; } .coast .c2 { stroke-width: 22; opacity: .5; } .coast .c1 { stroke-width: 8; stroke: #122030; }
+.land { fill: #14171c; stroke: #2a2f37; stroke-width: .8; vector-effect: non-scaling-stroke; }
+.land.alliance { fill: #1a1f26; }
+.land.allied { fill: #1b2f48; stroke: #4a79ac; stroke-width: 1.1; }
+.land.hostile { fill: #301614; stroke: #6e2c22; }
+.land.neutral { fill: #25232b; }
+.river { fill: none; stroke: #5a8fc4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; opacity: .85; }
+.river.w3 { stroke-width: 2; } .river.w2 { stroke-width: 1.2; opacity: .7; }
+.teeth { fill: none; stroke: #e0452a; stroke-width: 9; stroke-dasharray: 2 7; vector-effect: non-scaling-stroke; opacity: .9; pointer-events: none; }
 .occupied { fill: url(#hatch); stroke: none; pointer-events: none; }
-.front { fill: none; stroke: #ff5b3a; stroke-width: 3; stroke-linejoin: round; filter: drop-shadow(0 0 4px #ff3a1a); vector-effect: non-scaling-stroke; }
+.front { fill: none; stroke: #ff6a48; stroke-width: 2.4; stroke-linejoin: round; filter: drop-shadow(0 0 3px #ff3a1a); vector-effect: non-scaling-stroke; }
 .front.dash { stroke: #ffd2c4; stroke-width: 1; stroke-dasharray: 2 6; filter: none; }
 .sector ~ *, .ping { pointer-events: none; }
 .sector { fill: rgba(255,255,255,0); stroke: none; cursor: pointer; transition: fill .15s; }
@@ -250,6 +254,11 @@ body.screen .lo-list, body.screen .lo-call, body.screen #loLines { visibility: h
 .setting + .credits, .credits { margin: 14px 0 0; font-size: 10px; line-height: 1.5; letter-spacing: .04em; opacity: .55; max-width: 34em; }
 /* co-op: host a room or join one by its code */
 .coop { margin: 4px 0 12px; } .coop .tag { display: block; font-size: 9px; letter-spacing: .3em; color: var(--dim); margin-bottom: 6px; }
+.callRow { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .2em; color: rgba(255,255,255,.6); margin: 4px 0 6px; }
+.callRow input { flex: 1; min-width: 0; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.18); color: #fff; font: inherit; font-size: 12px; letter-spacing: .15em; text-transform: uppercase; padding: 5px 7px; }
+.coopTag { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 5; font: 600 12px/1 system-ui, sans-serif; letter-spacing: .12em; color: #e8f0ff; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.8); white-space: nowrap; transform: translate(-50%, -100%); }
+.coopTag::after { content: ""; display: block; margin: 3px auto 0; width: 0; height: 0; border: 4px solid transparent; border-top-color: #7fb0ff; }
+.coopTag.down { color: #ff8a70; }
 .coopRow { display: flex; gap: 6px; } .coopRow .go { padding: 7px 10px; font-size: 11px; flex: none; }
 .coopRow input { flex: 1; min-width: 0; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.18); color: #fff; font: inherit; font-size: 13px; letter-spacing: .3em; text-transform: uppercase; text-align: center; padding: 6px; }
 #coopMsg { font-size: 10px; letter-spacing: .12em; color: var(--dim); margin: 6px 0 0; min-height: 12px; } #coopMsg b { color: #fff; letter-spacing: .3em; font-size: 13px; }

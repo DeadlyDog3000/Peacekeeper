@@ -178,6 +178,11 @@ function joinRoom(code, extra = {}, msg = "WAITING FOR THE HOST TO DEPLOY…") {
       .on("close", () => { if (coopRoom) { coopRoom = null; setTimeout(() => { if (!coopRoom) tryIt(); }, 3000); } }); };
   tryIt();
 }
+// (your callsign: the name over your man in co-op, kept on this machine)
+{ const cs = $("callsign"), clean = v => v.toUpperCase().replace(/[^A-Z0-9 _.-]/g, "").trim().slice(0, 14);
+  let v = ""; try { v = localStorage.getItem("peacekeeper.callsign") || ""; } catch {}
+  if (!v) { v = "SOLDIER " + (100 + Math.floor(Math.random() * 900)); try { localStorage.setItem("peacekeeper.callsign", v); } catch {} }
+  if (cs) { cs.value = v; cs.onchange = () => { const n = clean(cs.value) || v; cs.value = n; try { localStorage.setItem("peacekeeper.callsign", n); } catch {} }; } }
 $("coopJoin").onclick = () => { const code = $("coopCode").value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(code)) { $("coopMsg").textContent = "A ROOM CODE IS FIVE LETTERS"; return; } joinRoom(code); };
 // DEPLOY: into the battle at the town (battle.html): solo, at once; global, into its room, hosting or joining
 async function deployAt(p, m = mode) {

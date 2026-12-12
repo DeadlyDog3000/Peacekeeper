@@ -116,10 +116,11 @@ async function start() {
     spawnRed: (at, yaw, o = {}) => new Unit(o.sniper && S.sniperT ? S.sniperT : S.reds[Math.floor(Math.random() * S.reds.length)], "red", o.sniper ? "SNIPER" : "HOSTILE", at, yaw) });
   initIntel({ S, units, player: () => player, camera, toast, visible, drone: dronePos });
   initDrive({ scene, units, player: () => player, hurt, kill, toast, cast, S, VIEW, IN, damageFlash, updateMoney, clearVillage, animate, VILLAGE: (Q.get("name") || "").toUpperCase() });
-  if (COOP) initCoop({ role: COOP.role, code: COOP.code, units, player: () => player, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate,
+  if (COOP) initCoop({ role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate,
     sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
-    goto: (sector, name) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
-    credit: head => { S.kills++; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); } });
+    layout: TH.layout, seed: TH.seed,
+    goto: (sector, name, lay, seed) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); if (lay) { q.set("lay", lay); q.set("seed", seed); } location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
+    credit: head => { S.kills++; player.kills = (player.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); } });
   await rackGuns();
   if (CINE && post.on) {
     ld(0.9, "LIGHTING THE VILLAGE");
@@ -388,7 +389,8 @@ function kill(v, by, head = false) {
   v.alive = false; v.op.ground = v.pos.y; v.op.die(by ? by.pos : null);
   feed(by, v);
   // (paid by the kill: yours and a headshot's more, the squad's less)
-  if (by && by.isPlayer && v.team === "red") { S.kills++; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); }
+  if (by && by.isPlayer && v.team === "red") { S.kills++; by.kills = (by.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); }
+  else if (by && by.remote && v.team === "red") by.kills = (by.kills || 0) + 1;
   else if (by && by.team === "blue" && v.team === "red" && by.man) { by.kills++; S.squadKills++; earn(C.PAY.squad, by.name); }
   if (v.isPlayer) setTimeout(() => end(false), 2600);
   creditRemote(by, head);
@@ -631,9 +633,9 @@ function wheelNodes() {
     return { label: o.name, short: o.name.replace(" THERE", "").replace(" ME", ""), desc: o.desc, note: "KEY " + o.key, icon: ICON[k],
       off: !mates ? "NO ONE LEFT TO ORDER" : !LOADOUT.orders.includes(k) ? "NOT ON YOUR RADIO · THE BARRACKS SELL IT" : null, act: () => order(k) }; });
   const heal = [
-    { label: "BANDAGE", desc: "Stops the bleeding. Two and a half seconds.", note: MED.bandage + " IN THE PACK · KEY 3", icon: ICON.bandage,
+    { label: "BANDAGE", desc: "Stops the bleeding. Two and a half seconds.", note: MED.bandage + " IN THE PACK", icon: ICON.bandage,
       off: !MED.bandage ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("bandage") },
-    { label: "FIELD DRESSING", short: "DRESSING", desc: "Heals a wound and stops the bleeding. Four and a half seconds.", note: MED.dressing + " IN THE PACK · KEY 4", icon: ICON.dressing,
+    { label: "FIELD DRESSING", short: "DRESSING", desc: "Heals a wound and stops the bleeding. Four and a half seconds.", note: MED.dressing + " IN THE PACK", icon: ICON.dressing,
       off: !MED.dressing ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("dressing") } ];
   return [
     { label: "SQUAD ORDERS", short: "SQUAD", desc: mates ? `${mates} m${mates > 1 ? "en" : "an"} under your command` : "Your squad is gone", icon: ICON.squad, kids: () => orders },
@@ -662,7 +664,6 @@ function controls() {
     if (e.code === "KeyQ" && !IN.aim) VIEW.side = -1; if (e.code === "KeyE" && !IN.aim) VIEW.side = 1;
     if (e.code === "Digit1") switchTo(0); if (e.code === "Digit2") switchTo(1);
     if (e.code === "KeyB") { const a = player.arm, m = a.st.modes; if (m.length > 1) { a.mode = m[(m.indexOf(a.mode) + 1) % m.length]; FX.clickSound("empty"); updateHud(); } }
-    if (e.code === "Digit3") treat("bandage"); if (e.code === "Digit4") treat("dressing");
     if (e.code === "KeyF" && !e.repeat && !nearCache()) startHold();
     if (e.code === "KeyU" && !driving()) callStrike();
     if (e.code === "KeyJ" && driving()) driveDrop();
@@ -1070,7 +1071,7 @@ function updateHud() {
   $("reloading").classList.toggle("on", player.reload > 0);
   $("hpFill").style.width = Math.max(0, player.hp) + "%"; $("hp").classList.toggle("low", player.hp < 35);
   $("hurt").style.opacity = Math.max(0, (60 - player.hp) / 60) * 0.85;
-  $("med").innerHTML = `<span><b>3</b> BANDAGE ×${MED.bandage}</span><span><b>4</b> DRESSING ×${MED.dressing}</span>`;
+  $("med").innerHTML = `<span><b>TAB</b> BANDAGE ×${MED.bandage}</span><span>DRESSING ×${MED.dressing}</span>`;
   $("bleeding").classList.toggle("on", player.bleed > 0 && player.alive);
   $("healing").classList.toggle("on", !!player.healing || !!fHold || !!(S.cache && S.cache.hold)); if (player.healing) $("healLabel").textContent = player.healing.kind === "bandage" ? "APPLYING BANDAGE" : "APPLYING FIELD DRESSING";
   { const dp = nearArmoury() && !driving() ? null : drivePrompt();
@@ -1120,8 +1121,8 @@ function end(won) {
   const secs = Math.round((performance.now() - S.t0) / 1000);
   $("endTitle").textContent = won ? "SECTOR SECURED" : "KILLED IN ACTION"; $("end").classList.toggle("won", won);
   $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
-  const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER.id ? ORDER : null, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
-  const blue = units.filter(u => u.team === "blue" && !u.proxy && !u.remote);
+  const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER, town: !!Q.get("point"), coop: !!COOP, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
+  const blue = units.filter(u => u.team === "blue" && !u.proxy);
   // the report: who, where, what it was; the stamp; the numbers; the pay, line by line; the squad, each man
   const TOWN = Q.get("point") ? (Q.get("name") || "").toUpperCase() : null, DEF = Q.get("kind") === "defend";
   let sub = TOWN ? (won ? (DEF ? `${TOWN} HOLDS. THE ATTACK IS THROWN BACK.` : `${TOWN} IS OURS. THE LINE MOVES.`) : (DEF ? `${TOWN} HAS FALLEN. THE LINE MOVES BACK.` : `${TOWN} STAYS IN THEIR HANDS.`))
@@ -1130,7 +1131,7 @@ function end(won) {
   if (S.met.length) sub += ` MET: ${S.met.map(t => C.THREATS[t].name).join(", ")}.`;
   const fmt = n => "$" + n.toLocaleString("en-US"), day = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
   const stats = [["KILLS", S.kills, ""], ["HEADSHOTS", S.heads, ""], ["ACCURACY", S.shots ? Math.round(S.hits / S.shots * 100) : 0, "%"], ["SQUAD HOME", blue.filter(u => u.alive).length, "/" + blue.length]];
-  const roll = blue.map(u => `<div class="rl ${u.alive ? "" : "kia"}"><b>${u.isPlayer ? "YOU" : u.name}</b><span>${u.kills || 0} KILL${(u.kills || 0) === 1 ? "" : "S"}</span><em>${u.alive ? (u.isPlayer ? "COMMANDING" : "RETURNED") : "KILLED IN ACTION"}</em></div>`).join("");
+  const roll = blue.map(u => `<div class="rl ${u.alive ? "" : "kia"}"><b>${u.isPlayer ? "YOU" : u.remote ? (u.tagName || u.name) : u.name}</b><span>${u.kills || 0} KILL${(u.kills || 0) === 1 ? "" : "S"}</span><em>${u.alive ? (u.isPlayer ? "COMMANDING" : u.remote ? "CO-OP" : "RETURNED") : "KILLED IN ACTION"}</em></div>`).join("");
   const ledger = res.lines.map((l, i) => `<div class="lg" style="animation-delay:${1.5 + i * 0.22}s"><span>${l.t}</span><i>${l.n ? `${l.n} × ${fmt(l.r)}` : ""}</i><b>${fmt(l.v)}</b></div>`).join("") || `<div class="lg" style="animation-delay:1.5s"><span>NOTHING EARNED</span><i></i><b>$0</b></div>`;
   const tDelay = 1.6 + res.lines.length * 0.22;
   $("end").innerHTML = `<div class="ep">
@@ -1148,7 +1149,7 @@ function end(won) {
       <div class="btns"><button class="go" id="back">RETURN TO WAR MAP</button><button class="go ghost" id="again">REDEPLOY</button></div>
     </div>`;
   $("back").onclick = () => leave(); $("again").onclick = () => location.reload();
-  if (!player.alive) updateMoneyDead();
+  if (!player.alive && !COOP) updateMoneyDead();
   // (the numbers counted up, each when it shows; a tick as each pay line lands)
   setTimeout(() => {
     for (const el of $("end").querySelectorAll("[data-n]")) { const n = +el.dataset.n, d = (+el.dataset.d || 0.8) * 1000, money = el.textContent.startsWith("$");

@@ -10,6 +10,7 @@ import { forestInstances, SWAY } from "./trees.js";
 import { TH } from "./theatre.js";
 import { GLTFLoader } from "../../lib/loaders/GLTFLoader.js";
 import { mergeGeometries } from "../../lib/utils/BufferGeometryUtils.js";
+import { flagCanvas } from "../flags.js";
 
 export const SIZE = 1200;
 // the ground the fight may cover: past LIMIT the radio calls you back, past EDGE nothing goes on (no man, tank or aircraft)
@@ -32,14 +33,16 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 export const roadX = z => 5 * Math.sin(z * 0.011) + 2 * Math.sin(z * 0.031 + 1);
 // the forward operating base: a walled square south of the tree belt, west of the road, its gate toward the village
 export const BASE = { x: roadX(-250) - 18, z: -250, hw: 14, hd: 11 };
-// the base's motor pool, on the fronts that have one (TH.motor, or ?motor to test): a helipad west of the wall, a
-// vehicle lot behind it to the south, each levelled
+// the camp round it: one HESCO perimeter, the walled square its keep; the helipads in the west yard, the motor pool in
+// the south yard with a vehicle gate onto the road, a gate north out of the west yard; all of it levelled
+export const CAMP = { x0: BASE.x - 62, x1: BASE.x + BASE.hw, z0: BASE.z - 46, z1: BASE.z + BASE.hd };
+// the base's motor pool, on the fronts that have one (TH.motor, or ?motor to test): the big pad and the Little Bird's in
+// the west yard, the lot (a tank bay, two Humvee bays) in the south yard
 export const MOTOR = { tank: !!(TH.motor && TH.motor.tank) || /[?&]motor/.test(typeof location !== "undefined" ? location.search : ""),
   heli: !!(TH.motor && TH.motor.heli) || /[?&]motor/.test(typeof location !== "undefined" ? location.search : ""),
-  pad: { x: BASE.x - 42, z: BASE.z + 2 }, lot: { x: BASE.x + 3, z: BASE.z - 27 } };
-const FLATS = [{ x: BASE.x, z: BASE.z, hw: BASE.hw, hd: BASE.hd }];
-if (MOTOR.heli) FLATS.push({ x: MOTOR.pad.x, z: MOTOR.pad.z, hw: 11, hd: 11 });
-if (MOTOR.tank) FLATS.push({ x: MOTOR.lot.x, z: MOTOR.lot.z, hw: 10, hd: 8 });
+  pad: { x: BASE.x - 38, z: BASE.z - 6 }, small: { x: BASE.x - 38, z: BASE.z - 30 }, lot: { x: BASE.x, z: BASE.z - 28 } };
+export const inCamp = (x, z, m = 0) => x > CAMP.x0 - m && x < CAMP.x1 + m && z > CAMP.z0 - m && z < CAMP.z1 + m;
+const FLATS = [{ x: (CAMP.x0 + CAMP.x1) / 2, z: (CAMP.z0 + CAMP.z1) / 2, hw: (CAMP.x1 - CAMP.x0) / 2 + 2, hd: (CAMP.z1 - CAMP.z0) / 2 + 2, at: [BASE.x, BASE.z] }];
 const flatK = (F, x, z) => (1 - smooth(F.hw - 1, F.hw + 7, Math.abs(x - F.x))) * (1 - smooth(F.hd - 1, F.hd + 7, Math.abs(z - F.z)));
 export function height(x, z) {
   // (inside a house: its floor)
@@ -53,7 +56,7 @@ export function height(x, z) {
 // heaps, a river across the north (waist-deep: it can be waded), its shore flooded on the Dnipro
 const CRATERS = (() => { const r = mulberry(TH.seed * 13 + 1), out = [];
   for (let i = 0; out.length < (TH.craters || 0) && i < 400; i++) { const x = (r() - 0.5) * 300, z = -150 + r() * 270, rad = 1.6 + r() * 2.8;
-    if (Math.abs(x - roadX(z)) < 8 || Math.hypot(x - BASE.x, z - BASE.z) < 30 || (Math.abs(x - roadX(z)) < 30 && z > -60 && z < 62)) continue; out.push([x, z, rad]); }
+    if (Math.abs(x - roadX(z)) < 8 || Math.hypot(x - BASE.x, z - BASE.z) < 30 || inCamp(x, z, 12) || (Math.abs(x - roadX(z)) < 30 && z > -60 && z < 62)) continue; out.push([x, z, rad]); }
   return out; })();
 export const WATER = TH.river ? { z: TH.river.z, y: -0.7, w: TH.river.flood ? 26 : 9 } : null;
 function features(x, z, h) {
@@ -70,7 +73,7 @@ function rawHeight(x, z) {
   h = h * (1 - rk * 0.7) - rk * 0.18;
   return features(x, z, h);
 }
-for (const F of FLATS) F.h = rawHeight(F.x, F.z) + 0.05;
+for (const F of FLATS) F.h = rawHeight(...(F.at || [F.x, F.z])) + 0.05;
 const splatAt = (x, z) => {
   const road = 1 - smooth(1.5, 3.0, Math.abs(x - roadX(z)));
   let mud = Math.min(1, smooth(0.58, 0.72, fbm(x * 0.03 + 9, z * 0.03)) * 0.8 * TH.mud);
@@ -133,17 +136,18 @@ async function loadHDR(url) {
 // ---------------------------------------------------------------------------------------------------- build
 export async function buildWorld(scene, renderer, step = () => {}) {
   rng = mulberry(TH.seed);
-  COLLIDE.length = BLOCK.length = COVER.length = 0;
+  COLLIDE.length = BLOCK.length = COVER.length = 0; PLANT.length = BELTS.length = 0;
   step(0.1, "SURVEYING TERRAIN");
   const sky = await loadHDR("models/tex/sky.hdr");
-  scene.background = sky; scene.backgroundIntensity = TH.sky; scene.backgroundBlurriness = 0.0;
+  scene.background = sky; scene.backgroundIntensity = TH.sky * 0.85; scene.backgroundBlurriness = 0.0;
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(sky).texture; scene.environmentIntensity = 0.75; pm.dispose();
   scene.fog = new THREE.FogExp2(TH.fog[0], TH.fog[1]);
   // the haze at the horizon: a shell round the eye in the fog's own colour, solid below the skyline and thinning up
-  // into the sky, so the land never ends in a line against it (the sky itself takes no fog)
-  { const hz = new THREE.Mesh(new THREE.SphereGeometry(860, 48, 24), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(TH.fog[0]) } }, transparent: true, depthWrite: false, fog: false, side: THREE.BackSide,
+  // into the sky, so the land never ends in a line against it (the sky itself takes no fog); and above, the overcast
+  // darkening toward the top of the sky, as cloud does, so the sky is bright only low down and never one white sheet
+  { const hz = new THREE.Mesh(new THREE.SphereGeometry(860, 48, 24), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(TH.fog[0]) }, dome: { value: new THREE.Color(0x3e4a57).lerp(new THREE.Color(TH.fog[0]), 0.25) }, domeK: { value: TH.domeK ?? 0.55 } }, transparent: true, depthWrite: false, fog: false, side: THREE.BackSide,
       vertexShader: "varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: "uniform vec3 c; varying vec3 vD; void main() { float e = normalize(vD).y; gl_FragColor = vec4(c, 1.0 - smoothstep(-0.005, 0.14, e));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
+      fragmentShader: "uniform vec3 c, dome; uniform float domeK; varying vec3 vD; void main() { float e = normalize(vD).y; float h = 1.0 - smoothstep(-0.005, 0.14, e), d = smoothstep(0.06, 0.85, e) * domeK; gl_FragColor = vec4(mix(dome, c, h), max(h, d));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
     hz.name = "haze"; hz.frustumCulled = false; hz.renderOrder = -1; hz.onBeforeRender = (r, s, cam) => { hz.position.copy(cam.position); hz.updateMatrixWorld(); }; scene.add(hz); }
   // the light: a high, veiled sun from the south-west, the sky's grey from everywhere
   const sun = new THREE.DirectionalLight(TH.sun[0], TH.sun[1]); sun.position.set(-60, 90, -50);
@@ -152,8 +156,8 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   scene.add(sun, sun.target);
   scene.add(new THREE.HemisphereLight(0xb9c4cc, 0x4a4434, 0.55));
   terrain(scene); water(scene);
-  step(0.25, "BUILDING VILLAGE");
-  const stat = new THREE.Group(); village(stat); fieldworks(stat, scene);
+  step(0.25, { farm: "BUILDING THE FARM", fields: "DIGGING THE TRENCHES", hamlet: "BUILDING THE HAMLET" }[TH.layout] || "BUILDING VILLAGE");
+  const stat = new THREE.Group(); ({ farm, fields, hamlet }[TH.layout] || village)(stat); fieldworks(stat, scene);
   step(0.4, "PLACING COVER");
   await props(scene, stat);
   mergeStatic(stat, scene);
@@ -353,7 +357,7 @@ function bagShapes() {
   }
   return out;
 }
-function sandbags(parent, x, z, ry, len = 3.2, rows = 5) {
+function sandbags(parent, x, z, ry, len = 3.2, rows = 5, solid = true) {
   const m = SANDBAG || (SANDBAG = new THREE.MeshStandardMaterial({ map: burlap(), roughness: 0.97, vertexColors: true, normalMap: tex("brown_mud_02", "nor"), normalScale: new THREE.Vector2(0.35, 0.35) }));
   BAGS = BAGS || bagShapes();
   const g = [], y0 = height(x, z), c = Math.cos(ry), s = Math.sin(ry), step = 0.6, col = new THREE.Color();
@@ -379,6 +383,7 @@ function sandbags(parent, x, z, ry, len = 3.2, rows = 5) {
     }
   }
   const ms = new THREE.Mesh(mergeGeometries(g), m); ms.castShadow = ms.receiveShadow = true; parent.add(ms);
+  if (!solid) return;
   aabb(COLLIDE, x, z, len / 2, 0.3, y0 - 0.2, y0 + rows * 0.19 + 0.1, ry, "dirt"); aabb(BLOCK, x, z, len / 2, 0.3, y0 - 0.2, y0 + rows * 0.19 + 0.05, ry, "dirt");
   COVER.push({ p: new THREE.Vector3(x + Math.sin(ry) * 0.9, 0, z + Math.cos(ry) * 0.9), low: true });
 }
@@ -404,28 +409,114 @@ function village(stat) {
   // second row, set back (a town's edge: a third row behind it)
   const back = [[-48, -20], [-44, 22], [46, -36], [52, 44]].concat(TH.dense ? [[-64, -44], [-66, 2], [-62, 40], [68, -14], [70, 24], [-30, 64], [30, 66]] : []);
   for (const [x, z] of back) { house(stat, x, z, R(0, 2) < 1 ? 0 : Math.PI / 2, { ruined: rng() < TH.ruin }); HOUSES.push(new THREE.Vector3(x, 0, z)); }
-  // the barn
-  { const x = 46, z = 6, y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); stat.add(g);
-    // (its tin walls round an earth floor, the big doorway on the west side open)
-    const tin = pbr("rusty_corrugated_iron", { metal: true, side: THREE.DoubleSide }), T = 0.12, H = 6;
-    const wallBox = (x0, x1, z0, z1, y0, y1) => { add(g, boxGeo(x1 - x0, y1 - y0, z1 - z0), tin, (x0 + x1) / 2, (y0 + y1) / 2 - 0.5, (z0 + z1) / 2);
-      for (const L of [COLLIDE, BLOCK]) L.push({ min: new THREE.Vector3(x + x0, y + y0 - 0.5, z + z0), max: new THREE.Vector3(x + x1, y + y1 - 0.5, z + z1), kind: "metal" }); };
-    wallBox(6 - T, 6, -12, 12, 0, H + 0.5); wallBox(-6, 6, -12, -12 + T, 0, H + 0.5); wallBox(-6, 6, 12 - T, 12, 0, H + 0.5);
-    wallBox(-6, -6 + T, -12, -2.5, 0, H + 0.5); wallBox(-6, -6 + T, 2.5, 12, 0, H + 0.5); wallBox(-6, -6 + T, -2.5, 2.5, 4.5, H + 0.5);
-    add(g, boxGeo(12.6, 0.06, 24.6), pbr("grey_roof_01"), 0, 6.05, 0); BLOCK.push({ min: new THREE.Vector3(x - 6, y + 5.9, z - 12), max: new THREE.Vector3(x + 6, y + 6.1, z + 12), kind: "metal" });
-    add(g, boxGeo(12 - 2 * T, 0.08, 24 - 2 * T), pbr("brown_mud_02"), 0, 0.04, 0);
-    // (bales stacked inside, and an old tractor's worth of crates)
-    for (const [bx, bz, bh] of [[3.5, -8, 2.2], [3.5, -5.4, 1.1], [-3, 8, 1.1], [3.8, 7, 2.2]]) { add(g, boxGeo(2.2, bh, 1.4, 1.5), pbr("weathered_planks"), bx, bh / 2, bz);
-      for (const L of [COLLIDE, BLOCK]) L.push({ min: new THREE.Vector3(x + bx - 1.1, y, z + bz - 0.7), max: new THREE.Vector3(x + bx + 1.1, y + bh, z + bz + 0.7), kind: "wood" }); }
-    INTERIORS.push({ x, z, y: y + 0.08, ry: 0, c: 1, s: 0, hw: 6 - T, hd: 12 - T, r2: 36 + 144 + 1, din: new THREE.Vector3(x - 4.8, y + 0.08, z), dout: new THREE.Vector3(x - 7.6, height(x - 7.6, z), z) });
-    COVER.push({ p: new THREE.Vector3(x - 4.6, 0, z - 3.4), in: INTERIORS[INTERIORS.length - 1] });
-    COVER.push({ p: new THREE.Vector3(x - 6.8, 0, z - 12.8) }, { p: new THREE.Vector3(x + 6.8, 0, z - 12.8) }); }
-  // the checkpoint at the southern edge: sandbags either side of the road, more in the village
+  barn(stat, 46, 6);
+  sandbags(stat, roadX(0) + 3, 0, 0.2, 3.2); sandbags(stat, roadX(26) - 4, 26, -0.1, 3.6); sandbags(stat, 30, -20, 0.4, 3.2); sandbags(stat, -30, 4, -0.3, 3.2);
+  checkpoint(stat);
+}
+// the checkpoint at the southern edge, sandbags either side of the road; and on the attackers' side a low wall of
+// them by the trees where the squad comes in (every layout has both)
+function checkpoint(stat) {
   const cz = -66, cx = roadX(cz);
   sandbags(stat, cx - 6, cz, 0, 4); sandbags(stat, cx + 6, cz, 0, 4); sandbags(stat, cx - 9.5, cz + 2, -0.6, 3);
-  sandbags(stat, cx + 3, 0, 0.2, 3.2); sandbags(stat, cx - 4, 26, -0.1, 3.6); sandbags(stat, 30, -20, 0.4, 3.2); sandbags(stat, -30, 4, -0.3, 3.2);
-  // the attackers' side too: a low wall of them by the trees where the squad comes in
   sandbags(stat, roadX(-118) + 9, -118, 0, 3.6);
+}
+// a tin barn on an earth floor, its big doorway in the middle of the long side toward the road (flip: the barn west
+// of the road, its doorway east); hw, hd its half width (x) and half length (z)
+function barn(stat, x, z, o = {}) {
+  const hw = o.hw || 6, hd = o.hd || 12, f = o.flip ? -1 : 1, H = o.h || 6, y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); stat.add(g);
+  const tin = pbr("rusty_corrugated_iron", { metal: true, side: THREE.DoubleSide }), T = 0.12;
+  const wallBox = (x0, x1, z0, z1, y0, y1) => { if (f < 0) [x0, x1] = [-x1, -x0];
+    add(g, boxGeo(x1 - x0, y1 - y0, z1 - z0), tin, (x0 + x1) / 2, (y0 + y1) / 2 - 0.5, (z0 + z1) / 2);
+    for (const L of [COLLIDE, BLOCK]) L.push({ min: new THREE.Vector3(x + x0, y + y0 - 0.5, z + z0), max: new THREE.Vector3(x + x1, y + y1 - 0.5, z + z1), kind: "metal" }); };
+  wallBox(hw - T, hw, -hd, hd, 0, H + 0.5); wallBox(-hw, hw, -hd, -hd + T, 0, H + 0.5); wallBox(-hw, hw, hd - T, hd, 0, H + 0.5);
+  wallBox(-hw, -hw + T, -hd, -2.5, 0, H + 0.5); wallBox(-hw, -hw + T, 2.5, hd, 0, H + 0.5); wallBox(-hw, -hw + T, -2.5, 2.5, 4.5, H + 0.5);
+  add(g, boxGeo(hw * 2 + 0.6, 0.06, hd * 2 + 0.6), pbr("grey_roof_01"), 0, H + 0.05, 0); BLOCK.push({ min: new THREE.Vector3(x - hw, y + H - 0.1, z - hd), max: new THREE.Vector3(x + hw, y + H + 0.1, z + hd), kind: "metal" });
+  add(g, boxGeo(hw * 2 - 2 * T, 0.08, hd * 2 - 2 * T), pbr("brown_mud_02"), 0, 0.04, 0);
+  // (bales stacked inside)
+  for (const [bx, bz, bh] of [[hw - 2.5, -hd + 4, 2.2], [hw - 2.5, -hd + 6.6, 1.1], [-hw + 3, hd - 4, 1.1], [hw - 2.2, hd - 5, 2.2]]) { const X = bx * f; add(g, boxGeo(2.2, bh, 1.4, 1.5), pbr("weathered_planks"), X, bh / 2, bz);
+    for (const L of [COLLIDE, BLOCK]) L.push({ min: new THREE.Vector3(x + X - 1.1, y, z + bz - 0.7), max: new THREE.Vector3(x + X + 1.1, y + bh, z + bz + 0.7), kind: "wood" }); }
+  INTERIORS.push({ x, z, y: y + 0.08, ry: 0, c: 1, s: 0, hw: hw - T, hd: hd - T, r2: hw * hw + hd * hd + 1, din: new THREE.Vector3(x - f * (hw - 1.2), y + 0.08, z), dout: new THREE.Vector3(x - f * (hw + 1.6), height(x - f * (hw + 1.6), z), z) });
+  COVER.push({ p: new THREE.Vector3(x - f * (hw - 1.4), 0, z - 3.4), in: INTERIORS[INTERIORS.length - 1] }, { p: new THREE.Vector3(x + f * (hw - 2), 0, z + hd * 0.4), in: INTERIORS[INTERIORS.length - 1] });
+  COVER.push({ p: new THREE.Vector3(x - hw - 0.8, 0, z - hd - 0.8) }, { p: new THREE.Vector3(x + hw + 0.8, 0, z - hd - 0.8) });
+  HOUSES.push(new THREE.Vector3(x, 0, z));
+}
+// round bales of straw, wrapped and stood in a row or stacked two high: cover from rifle fire, low
+let BALE = null;
+function bales(stat, x, z, ry, n = 3, two = false) {
+  if (!BALE) { const c = document.createElement("canvas"); c.width = c.height = 128; const k = c.getContext("2d"); k.fillStyle = "#a88f55"; k.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 900; i++) { k.strokeStyle = `rgba(${90 + rng() * 90},${70 + rng() * 60},${30 + rng() * 30},0.5)`; k.beginPath(); const a = rng() * 128, b = rng() * 128; k.moveTo(a, b); k.lineTo(a + rng() * 24 - 12, b + rng() * 4 - 2); k.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    BALE = { geo: new THREE.CylinderGeometry(0.8, 0.8, 1.2, 18), mat: new THREE.MeshStandardMaterial({ map: t, roughness: 1, color: 0xd8c8a0 }) }; BALE.geo.rotateZ(Math.PI / 2); }
+  const c = Math.cos(ry), sn = Math.sin(ry);
+  for (let i = 0; i < n; i++) { const lx = (i - (n - 1) / 2) * 1.25, bx = x + lx * c, bz = z - lx * sn, y = height(bx, bz);
+    for (let k = 0; k < (two && i < n - 1 ? 2 : 1); k++) { const m = add(stat, BALE.geo, BALE.mat, bx + (k ? 0.62 * c : 0), y + 0.78 + k * 1.5, bz - (k ? 0.62 * sn : 0), ry); m.rotation.x = R(-0.05, 0.05); }
+    for (const L of [COLLIDE, BLOCK]) aabb(L, bx, bz, 0.62, 0.8, y, y + (two && i < n - 1 ? 3 : 1.55), ry, "wood"); }
+  COVER.push({ p: new THREE.Vector3(x + sn * 1.4, 0, z + c * 1.4), low: !two }, { p: new THREE.Vector3(x - sn * 1.4, 0, z - c * 1.4), low: !two });
+}
+// a grain silo: a concrete tower and its cap, with a ladder up the side
+function silo(stat, x, z, r = 2.3, h = 12) {
+  const y = height(x, z) - 0.3, m = pbr("white_rough_plaster");
+  add(stat, new THREE.CylinderGeometry(r, r, h, 24, 1), m, x, y + h / 2, z);
+  add(stat, new THREE.ConeGeometry(r * 1.06, 1.4, 24), pbr("grey_roof_01"), x, y + h + 0.7, z);
+  for (const L of [COLLIDE, BLOCK]) L.push({ min: new THREE.Vector3(x - r * 0.8, y, z - r * 0.8), max: new THREE.Vector3(x + r * 0.8, y + h, z + r * 0.8), kind: "wall" });
+  for (const [dx, dz] of [[r + 0.8, 0], [-r - 0.8, 0], [0, r + 0.8], [0, -r - 0.8]]) COVER.push({ p: new THREE.Vector3(x + dx, 0, z + dz) });
+}
+// a dugout: a pit's roof of logs on posts at ground level, sandbagged round, its opening at the back
+function dugout(stat, x, z, ry) {
+  sandbags(stat, x, z, ry, 4.4, 4); const c = Math.cos(ry), sn = Math.sin(ry), y = height(x, z);
+  const roof = add(stat, boxGeo(4.4, 0.3, 2.6, 1.5), pbr("weathered_planks"), x - sn * 1.6, y + 1.35, z - c * 1.6, ry);
+  for (const sx of [-1.9, 1.9]) add(stat, boxGeo(0.18, 1.3, 0.18), pbr("weathered_planks"), x + sx * c - sn * 2.7, y + 0.65, z - sx * sn - c * 2.7, ry);
+  aabb(BLOCK, x - sn * 1.6, z - c * 1.6, 2.2, 1.3, y + 1.2, y + 1.5, ry, "wood");
+  COVER.push({ p: new THREE.Vector3(x - sn * 1.5, 0, z - c * 1.5), low: true });
+}
+
+// ---- the layouts: a battle is fought for a village on its road, a farm, open fields with tree lines and trenches,
+// or a hamlet of a few houses scattered off the road (TH.layout, the town's own)
+export const PLANT = [];                       // trees the layout plants itself: [x, z, kind, height]
+export const BELTS = [];                       // tree lines across the fields: z, and the gaps in them (x)
+function farm(stat) {
+  // the farmhouses west of the road, the yard's buildings east: the old barn, a long cow shed, the silos
+  for (const [x, z, ry, ru] of [[-24, -34, Math.PI / 2, false], [-27, -6, Math.PI / 2, rng() < 0.5], [-22, 30, Math.PI / 2, true]]) {
+    house(stat, x, z, ry, { ruined: ru || rng() < TH.ruin * 0.6 }); HOUSES.push(new THREE.Vector3(x, 0, z));
+    const fx = roadX(z) - 7.5; fence(stat, fx, z - 9, fx, z + 9, 0.5); fence(stat, fx, z - 9, fx - 24, z - 9); }
+  barn(stat, 48, 10); barn(stat, 26, -40, { hw: 5, hd: 16, h: 4.6 });
+  for (const [x, z] of [[24, 34], [29.5, 37], [23.5, 41.5]]) silo(stat, x, z);
+  // the yard: bales in rows and stacks, a shed or two
+  bales(stat, 16, -6, 0, 4, true); bales(stat, 18, 8, 0.1, 3); bales(stat, 38, -14, Math.PI / 2, 3, true); bales(stat, 60, -32, 0.3, 4);
+  shed(stat, 36, 26, 0); shed(stat, -44, 8, Math.PI / 2);
+  // the paddock east of the yard, and the orchard behind the farmhouses
+  fence(stat, 62, -50, 62, -6); fence(stat, 62, -50, 88, -50); fence(stat, 62, -6, 88, -6, 0.3);
+  for (let x = -66; x <= -46; x += 5) for (let z = -40; z <= 40; z += 6) PLANT.push([x + R(-0.6, 0.6), z + R(-0.6, 0.6), rng() < 0.7 ? "oak" : "birch", R(5, 7.5)]);
+  sandbags(stat, roadX(-20) + 5, -20, 0.1, 3.2); sandbags(stat, -36, 20, -0.3, 3.2); sandbags(stat, 8, 22, 0.2, 3.6);
+  checkpoint(stat);
+}
+function fields(stat) {
+  // open land: two tree lines across it, gaps for the road and the tracks; a trench line dug along the nearer one,
+  // dugouts in it; a ruined farmstead at the crossing and a barn out on its own; bales left where they were cut
+  BELTS.push({ z: -34, gaps: [roadX(-34), -48, 52] }, { z: 34, gaps: [roadX(34), -30, 40] });
+  const tz = -24;
+  for (let x = -78; x < 78; x += 6.5) { if (Math.abs(x - roadX(tz)) < 6 || Math.abs(x + 48) < 4 || Math.abs(x - 52) < 4) continue; sandbags(stat, x, tz + Math.sin(x * 0.21) * 1.6, Math.sin(x * 0.3) * 0.15, 4.2); }
+  for (const x of [-60, -22, 20, 64]) dugout(stat, x, tz + 3.5, 0);
+  for (let x = -40; x < 44; x += 7) { if (Math.abs(x - roadX(24)) < 7) continue; sandbags(stat, x, 24 + Math.sin(x * 0.17) * 2, 0, 4); }
+  house(stat, -20, 6, Math.PI / 2, { ruined: true }); HOUSES.push(new THREE.Vector3(-20, 0, 6));
+  house(stat, -24, 48, Math.PI / 2, { ruined: rng() < 0.6 }); HOUSES.push(new THREE.Vector3(-24, 0, 48));
+  barn(stat, 36, 2, { hw: 5, hd: 9 }); shed(stat, 22, 46, 0.2); shed(stat, -38, -6, 1.4);
+  for (let i = 0; i < 14; i++) { const x = R(-80, 80), z = R(-60, 60); if (Math.abs(x - roadX(z)) < 10 || Math.abs(z - tz) < 6 || Math.abs(z - 34) < 5 || Math.abs(z + 34) < 5) continue; bales(stat, x, z, R(0, 3), rng() < 0.5 ? 1 : 2); }
+  checkpoint(stat);
+}
+function hamlet(stat) {
+  // a few houses scattered off the road round a pond, no street to them: some turned to the road, some not
+  const spots = [[-30, -30], [26, -36], [-40, 6], [34, 2], [-18, 38], [22, 40], [52, -12], [-56, 34]];
+  for (const [x, z] of spots) { if (rng() < 0.12) continue; const ry = Math.floor(R(0, 4)) * Math.PI / 2 + R(-0.25, 0.25);
+    const hx = x + R(-4, 4), hz = z + R(-4, 4); house(stat, hx, hz, ry, { ruined: rng() < TH.ruin + 0.15 }); HOUSES.push(new THREE.Vector3(hx, 0, hz));
+    // (the shed behind the house, off to one side: the house's back is its -z)
+    if (rng() < 0.7) { const lx = R(-3, 3), lz = -10.5; shed(stat, hx + lx * Math.cos(ry) + lz * Math.sin(ry), hz - lx * Math.sin(ry) + lz * Math.cos(ry), ry + R(-0.15, 0.15)); } }
+  barn(stat, -58, -24, { flip: true, hw: 5, hd: 10 });
+  fence(stat, -12, -50, -12, -16, 0.4); fence(stat, 14, 14, 44, 14, 0.5); fence(stat, -50, 20, -24, 22, 0.6);
+  bales(stat, 12, -14, 0.4, 3); bales(stat, -10, 18, 1.2, 2);
+  for (let i = 0; i < 18; i++) { const x = R(-70, 70), z = R(-50, 60); if (Math.abs(x - roadX(z)) < 8 || HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 10)) continue; PLANT.push([x, z, rng() < 0.6 ? "oak" : "birch", R(8, 13)]); }
+  sandbags(stat, roadX(-10) + 5, -10, 0.1, 3.2); sandbags(stat, -26, 16, 0.3, 3.2); sandbags(stat, 30, 24, -0.2, 3.4);
+  checkpoint(stat);
 }
 
 // ---- what the war has dug and set out across the fields: a trench line of sandbags (a gap for the road), dragon's
@@ -572,10 +663,19 @@ async function base(stat, place) {
   const nx = Math.round(B.hw * 2 / S), nz = Math.round(B.hd * 2 / S);
   for (let i = 0; i <= nx; i++) { const x = B.x - B.hw + i * S;
     if (Math.abs(x - B.x) > 2.3) basket(x, B.z + B.hd);       // the north gate
-    basket(x, B.z - B.hd); }
+    if (Math.abs(x - B.x) > 2.3) basket(x, B.z - B.hd); }     // (the south gate, into the motor pool)
   for (let i = 1; i < nz; i++) { const z = B.z - B.hd + i * S;
-    basket(B.x - B.hw, z);
+    if (Math.abs(z - B.z) > 2.3) basket(B.x - B.hw, z);        // (the west gate, into the helipads' yard)
     if (Math.abs(z - (B.z + 3)) > 2.6) basket(B.x + B.hw, z); }  // the east gate, onto the road
+  // the perimeter round the yards: the west yard's north side (its gate opposite the big pad), the west side, the south,
+  // and the south yard's east side (the vehicle gate onto the road)
+  const run = (ax, az, bx, bz, gap) => { const L = Math.hypot(bx - ax, bz - az), n = Math.round(L / S);
+    for (let i = 0; i <= n; i++) { const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n; if (gap && gap(x, z)) continue; basket(x, z); } };
+  const C = CAMP;
+  run(C.x0, C.z1, B.x - B.hw - S, C.z1, x => Math.abs(x - (B.x - 38)) < 5.5);
+  run(C.x0, C.z0 + S, C.x0, C.z1 - S);
+  run(C.x0, C.z0, C.x1, C.z0);
+  run(C.x1, C.z0 + S, C.x1, B.z - B.hd - S, (x, z) => Math.abs(z - MOTOR.lot.z) < 5.5);
   for (const [geos, m] of [[sideGeos, M2.side], [topGeos, M2.top]]) { const ms = new THREE.Mesh(mergeGeometries(geos), m); ms.castShadow = ms.receiveShadow = true; stat.add(ms); }
   // sandbags either side of the north gate, outside
   sandbags(stat, B.x - 3.6, B.z + B.hd + 1.4, 0, 2.6, 4); sandbags(stat, B.x + 3.6, B.z + B.hd + 1.4, 0, 2.6, 4);
@@ -606,6 +706,126 @@ async function base(stat, place) {
   for (const [dx, dz] of [[-11.5, 8.5], [-10.6, 8.6]]) await place("barrel_03", B.x + dx, B.z + dz, rng() * 6, 1, { box: [0.32, 0.32, 0.93], kind: "metal" });
   await place("old_military_crate", B.x - 11, B.z - 8.5, 0.1, 1, { box: [0.9, 0.3, 0.3] });
   B.spawn = new THREE.Vector3(B.x, 0, B.z + 4);
+  await camp(stat, place, cloth);
+}
+
+// ---- the camp's life: what a forward base has in its yards, built here (no models for it), merged with the rest
+async function camp(stat, place, cloth) {
+  const B = BASE, C = CAMP, y = (x, z) => height(x, z);
+  const M = {
+    wood: new THREE.MeshStandardMaterial({ color: 0x6b5a43, roughness: 0.92, map: tex("weathered_planks", "diff") }),
+    steel: new THREE.MeshStandardMaterial({ color: 0x6f716c, roughness: 0.55, metalness: 0.6 }),
+    olive: new THREE.MeshStandardMaterial({ color: 0x4b5139, roughness: 0.75, metalness: 0.15 }),
+    tin: new THREE.MeshStandardMaterial({ color: 0x7b7d76, roughness: 0.6, metalness: 0.5, map: corrugated() }),
+    box: new THREE.MeshStandardMaterial({ color: 0x55603f, roughness: 0.7, metalness: 0.3, map: corrugated(true) }),
+    boxR: new THREE.MeshStandardMaterial({ color: 0x7a4b35, roughness: 0.7, metalness: 0.3, map: corrugated(true) }),
+    green: new THREE.MeshStandardMaterial({ color: 0x34452f, roughness: 0.7 }),
+    black: new THREE.MeshStandardMaterial({ color: 0x23241f, roughness: 0.8 }),
+    lamp: new THREE.MeshStandardMaterial({ color: 0xfff4d8, emissive: 0xfff0cc, emissiveIntensity: 0.6, roughness: 0.3 }),
+    red: new THREE.MeshStandardMaterial({ color: 0xb6372a, roughness: 0.6 }), white: new THREE.MeshStandardMaterial({ color: 0xdedbd2, roughness: 0.6 }),
+  };
+  const solid = (x, z, hw, hd, h, ry = 0, kind = "metal") => { const y0 = y(x, z); aabb(COLLIDE, x, z, hw, hd, y0 - 0.2, y0 + h, ry, kind); aabb(BLOCK, x, z, hw, hd, y0 - 0.2, y0 + h * 0.95, ry, kind); };
+  const grp = (x, z, ry = 0) => { const g = new THREE.Group(); g.position.set(x, y(x, z), z); g.rotation.y = ry; stat.add(g); return g; };
+
+  // guard towers at the perimeter's corners: four timber legs braced, a plank floor at 3.4 m, sandbags round it, a tin roof
+  const tower = (x, z, ry) => { const g = grp(x, z, ry), h = 3.4;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(g, new THREE.BoxGeometry(0.2, h + 2.3, 0.2), M.wood, sx * 1.15, (h + 2.3) / 2, sz * 1.15);
+    for (const sz of [-1, 1]) { const b = add(g, new THREE.BoxGeometry(0.08, 3.3, 0.12), M.wood, 0, h / 2, sz * 1.15); b.rotation.z = 0.6; }
+    for (const sx of [-1, 1]) { const b = add(g, new THREE.BoxGeometry(0.12, 3.3, 0.08), M.wood, sx * 1.15, h / 2, 0); b.rotation.x = 0.6; }
+    add(g, new THREE.BoxGeometry(2.7, 0.12, 2.7), M.wood, 0, h, 0);
+    const roof = add(g, new THREE.BoxGeometry(3.0, 0.05, 3.0), M.tin, 0, h + 2.3, 0); roof.rotation.x = 0.08;
+    // (the ladder up its back)
+    for (const sx of [-0.25, 0.25]) add(g, new THREE.BoxGeometry(0.06, h, 0.06), M.wood, sx, h / 2, -1.45);
+    for (let r = 0.3; r < h; r += 0.35) add(g, new THREE.BoxGeometry(0.5, 0.04, 0.05), M.wood, 0, r, -1.45);
+    const [wx, wz] = [x, z]; sandbagsAt(g, 1.2); solid(wx, wz, 1.3, 1.3, 0.8, ry, "wood");
+    // (a floodlight on its rail)
+    add(g, new THREE.BoxGeometry(0.34, 0.26, 0.2), M.black, 0.9, h + 1.75, 1.25); add(g, new THREE.PlaneGeometry(0.28, 0.2), M.lamp, 0.9, h + 1.75, 1.36);
+  };
+  // (the tower's sandbag breastwork: a ring of bags round its floor, a metre high, built as a group of its own)
+  function sandbagsAt(g, r) { const sb = new THREE.Group(); sb.position.y = 3.46; g.add(sb);
+    for (const [lx, lz, a] of [[0, r, 0], [0, -r, 0], [r, 0, Math.PI / 2], [-r, 0, Math.PI / 2]]) { const s1 = new THREE.Group(); sandbags(s1, 0, 0, 0, 2.4, 3, false); s1.position.set(lx, -y(0, 0), lz); s1.rotation.y = a; sb.add(s1); } }
+  tower(C.x0 + 2.4, C.z1 - 2.4, Math.PI * 0.75); tower(C.x0 + 2.4, C.z0 + 2.4, Math.PI * 0.25); tower(C.x1 - 2.4, C.z0 + 2.4, -Math.PI * 0.25);
+  tower(C.x1 - 2.4, C.z1 - 2.4, -Math.PI * 0.75);
+
+  // the west yard: tents in a row along the west wall (quarters, the aid station, stores), their doors to the pads
+  const tents = [[C.x0 + 7.5, B.z - 2, 6, 4.4, false], [C.x0 + 7.5, B.z - 15, 6, 4.4, false], [C.x0 + 7.5, B.z - 28, 7, 5, true], [C.x0 + 7.5, B.z - 40, 6, 4.4, false]];
+  for (const [x, z, w, d, open] of tents) { tent(stat, x, z, Math.PI / 2, w, d, open, cloth); }
+  { const sg = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshStandardMaterial({ map: signTex("AID STATION", "#d9d6cc", "#20241c", 512, 128, true), roughness: 0.8 }));
+    sg.position.set(C.x0 + 7.5 + 2.53, y(C.x0 + 10, B.z - 28) + 2.35, B.z - 28); sg.rotation.y = Math.PI / 2; stat.add(sg); }
+  // (stretchers and a crate outside the aid station)
+  for (const dz of [-1.2, 1.2]) { const g = grp(C.x0 + 12.2, B.z - 28 + dz, Math.PI / 2); add(g, new THREE.BoxGeometry(0.6, 0.05, 2.0), M.olive, 0, 0.32, 0); for (const sx of [-0.27, 0.27]) for (const sz of [-0.85, 0.85]) add(g, new THREE.BoxGeometry(0.04, 0.32, 0.04), M.steel, sx, 0.16, sz); }
+  // the generators, the fuel bladder and its berm, the water tank
+  const gen = (x, z, ry) => { const g = grp(x, z, ry); add(g, new THREE.BoxGeometry(2.2, 1.3, 1.1), M.olive, 0, 0.75, 0); add(g, new THREE.BoxGeometry(2.3, 0.1, 1.2), M.black, 0, 0.05, 0);
+    add(g, new THREE.CylinderGeometry(0.06, 0.06, 0.6, 8), M.black, 0.8, 1.7, 0.2); add(g, new THREE.BoxGeometry(0.5, 0.3, 0.02), M.black, -0.5, 0.9, 0.56); solid(x, z, 1.1, 0.55, 1.4, ry); };
+  gen(C.x0 + 17, C.z0 + 4, 0); gen(B.x - 10.5, B.z - 15, 0);
+  { const x = C.x0 + 25, z = C.z0 + 5, g = grp(x, z); const bl = add(g, new THREE.SphereGeometry(1, 24, 12), M.black, 0, 0.35, 0); bl.scale.set(4.2, 0.42, 2.4);
+    sandbags(stat, x, z + 3.4, 0, 9.4, 2); sandbags(stat, x, z - 3.4, 0, 9.4, 2); sandbags(stat, x + 5, z, Math.PI / 2, 6.2, 2); sandbags(stat, x - 5, z, Math.PI / 2, 6.2, 2); solid(x, z, 4.4, 2.6, 0.8); }
+  { const x = C.x0 + 33, z = C.z0 + 4.5, g = grp(x, z); add(g, new THREE.CylinderGeometry(1.4, 1.4, 2.2, 24), M.green, 0, 1.6, 0); for (let a = 0; a < 4; a++) add(g, new THREE.BoxGeometry(0.12, 0.5, 0.12), M.steel, Math.cos(a * 1.57) * 1.1, 0.25, Math.sin(a * 1.57) * 1.1); solid(x, z, 1.4, 1.4, 2.7); }
+
+  // the south yard: two ISO containers against the south wall, the porta-johns, a camouflage net over the Humvee bays
+  const container = (x, z, ry, red) => { const g = grp(x, z, ry); add(g, new THREE.BoxGeometry(6.06, 2.59, 2.44), red ? M.boxR : M.box, 0, 1.3, 0);
+    for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.02, 2.4, 2.3), M.black, sx * 3.04, 1.3, 0); solid(x, z, 3.03, 1.22, 2.6, ry); COVER.push({ p: new THREE.Vector3(x, 0, z + 2.0), low: false }); };
+  container(B.x - 8, C.z0 + 2.6, 0, false); container(B.x - 1.2, C.z0 + 2.6, 0, true); container(C.x1 - 4, C.z0 + 6.5, Math.PI / 2, false);
+  for (let i = 0; i < 3; i++) { const x = B.x - 12.4, z = B.z - 19.5 - i * 1.4, g = grp(x, z, Math.PI / 2); add(g, new THREE.BoxGeometry(1.15, 2.25, 1.15), M.green, 0, 1.13, 0); add(g, new THREE.BoxGeometry(1.2, 0.08, 1.2), M.white, 0, 2.29, 0); add(g, new THREE.BoxGeometry(0.5, 1.6, 0.02), M.black, 0, 1.0, 0.58); solid(x, z, 0.58, 0.58, 2.3, 0, "wood"); }
+  if (MOTOR.tank) { const x0 = B.x + 0.5, x1 = B.x + 12.5, z0 = MOTOR.lot.z - 7.5, z1 = MOTOR.lot.z + 7.5, hN = 3.7;
+    for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const g = grp(px, pz); add(g, new THREE.CylinderGeometry(0.05, 0.06, hN, 8), M.steel, 0, hN / 2, 0); }
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 + 1.4, z1 - z0 + 1.4, 12, 12), new THREE.MeshStandardMaterial({ map: camoNet(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 }));
+    const pa = net.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const u = pa.getX(i) / ((x1 - x0) / 2 + 0.7), v = pa.getY(i) / ((z1 - z0) / 2 + 0.7); pa.setZ(i, -(1 - u * u) * (1 - v * v) * 0.35 + (Math.abs(u) > 0.92 || Math.abs(v) > 0.92 ? -0.5 : 0)); }
+    net.geometry.computeVertexNormals(); net.rotation.x = -Math.PI / 2; net.position.set((x0 + x1) / 2, y(B.x + 6, MOTOR.lot.z) + hN, (z0 + z1) / 2); net.castShadow = true; stat.add(net); }
+
+  // the keep: the flag by the north gate, the radio mast and its guys by the quarters
+  { const x = B.x - 4.2, z = B.z + 8.4, g = grp(x, z); add(g, new THREE.CylinderGeometry(0.04, 0.06, 8, 8), M.steel, 0, 4, 0);
+    const fc = flagCanvas("ua", "cloth", 256, 170), ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.0, 8, 4), new THREE.MeshStandardMaterial({ map: ft, side: THREE.DoubleSide, roughness: 0.9 }));
+    const fp = fl.geometry.attributes.position; for (let i = 0; i < fp.count; i++) { const u = fp.getX(i) + 0.75; fp.setZ(i, Math.sin(u * 4.2) * 0.12 * u); fp.setY(i, fp.getY(i) - u * u * 0.12); }
+    fl.geometry.computeVertexNormals(); fl.position.set(0.77, 7.4, 0); g.add(fl); solid(x, z, 0.1, 0.1, 8, 0, "metal"); }
+  { const x = B.x + 12.3, z = B.z - 2.5, g = grp(x, z), h = 13;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [0, 1]]) add(g, new THREE.CylinderGeometry(0.03, 0.03, h, 6), M.steel, sx * 0.22, h / 2, sz * 0.22);
+    for (let k = 0.6; k < h; k += 0.9) add(g, new THREE.TorusGeometry(0.25, 0.012, 4, 3), M.steel, 0, k, 0).rotation.x = Math.PI / 2;
+    for (const a of [0.4, 2.5]) add(g, new THREE.CylinderGeometry(0.012, 0.012, 3.2, 4), M.black, Math.cos(a) * 0.25, h + 1.5, Math.sin(a) * 0.25);
+    add(g, new THREE.BoxGeometry(0.5, 0.12, 0.5), M.steel, 0, h - 0.6, 0);
+    // (its guy wires, down to pegs in the yard)
+    const gw = []; for (const a of [0.9, 3.0, 5.1]) { const top = new THREE.Vector3(0, h * 0.82, 0), foot = new THREE.Vector3(Math.cos(a) * 1.9, 0.02, Math.sin(a) * 1.9);
+      const geo = new THREE.CylinderGeometry(0.006, 0.006, top.distanceTo(foot), 3); geo.translate(0, top.distanceTo(foot) / 2, 0);
+      geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().sub(foot).normalize())); geo.translate(foot.x, foot.y, foot.z); gw.push(geo); }
+    g.add(new THREE.Mesh(mergeGeometries(gw), M.black)); solid(x, z, 0.3, 0.3, h, 0, "metal"); }
+
+  // the gates: a barrier arm on a post, raised; concrete blocks either side
+  const boom = (x, z, ry) => { const g = grp(x, z, ry); add(g, new THREE.BoxGeometry(0.3, 1.1, 0.3), M.steel, 0, 0.55, 0);
+    const arm = new THREE.Group(); arm.position.set(0, 1.05, 0); arm.rotation.z = 1.25; g.add(arm);
+    for (let i = 0; i < 8; i++) add(arm, new THREE.BoxGeometry(0.6, 0.1, 0.1), i % 2 ? M.white : M.red, 0.3 + i * 0.6, 0, 0); };
+  boom(B.x - 38 - 5.8, C.z1, 0); boom(C.x1, MOTOR.lot.z + 5.8, -Math.PI / 2);
+  for (const [x, z, r] of [[B.x - 38 - 7.3, C.z1 + 1.6, 0], [B.x - 38 + 7.3, C.z1 + 1.6, 0], [C.x1 + 1.6, MOTOR.lot.z - 7.3, Math.PI / 2], [C.x1 + 1.6, MOTOR.lot.z + 7.3, Math.PI / 2]])
+    await place("concrete_road_barrier", x, z, r, 1.35, { box: [0.8, 0.3, 0.85], kind: "wall", cover: -0.9 });
+
+  // floodlight poles over the yards
+  for (const [x, z] of [[B.x - 24, B.z - 18], [B.x - 52, B.z + 4], [B.x + 9, MOTOR.lot.z - 12]]) { const g = grp(x, z), h = 7;
+    add(g, new THREE.CylinderGeometry(0.07, 0.1, h, 8), M.steel, 0, h / 2, 0);
+    for (const a of [0, Math.PI]) { const l = add(g, new THREE.BoxGeometry(0.42, 0.3, 0.2), M.black, Math.sin(a) * 0.3, h - 0.1, Math.cos(a) * 0.3, a); add(g, new THREE.PlaneGeometry(0.34, 0.22), M.lamp, Math.sin(a) * 0.41, h - 0.1, Math.cos(a) * 0.41, a); void l; }
+    solid(x, z, 0.12, 0.12, h, 0, "metal"); }
+  // (and odds and ends: pallets of water, crates, a wheelbarrow of sand, coils of wire by the walls)
+  for (const [x, z, r] of [[C.x0 + 14, B.z - 6, 0.2], [C.x0 + 14, B.z - 34, -0.3], [B.x - 6, C.z0 + 6.2, 0.1], [B.x + 8, B.z - 15, 0.5]]) await place("wooden_military_crate", x, z, r, 1, { box: [0.62, 0.26, 0.46] });
+  for (const [x, z] of [[C.x0 + 13.5, B.z - 20], [B.x + 3.5, C.z0 + 6]]) { const g = grp(x, z, rng() * 3); add(g, new THREE.BoxGeometry(1.2, 0.14, 1.0), M.wood, 0, 0.07, 0);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) add(g, new THREE.CylinderGeometry(0.09, 0.09, 0.32, 8), M.white, -0.45 + i * 0.18, 0.3, -0.3 + j * 0.2); solid(x, z, 0.6, 0.5, 0.5, 0, "wood"); }
+  const wire = new THREE.MeshStandardMaterial({ color: 0x5c5f5a, roughness: 0.5, metalness: 0.7, wireframe: true });
+  for (let x = C.x0 + 1; x < C.x1 - 1; x += 3.2) add(stat, new THREE.TorusGeometry(0.42, 0.2, 5, 10), wire, x, y(x, C.z0 - 1.4) + 0.42, C.z0 - 1.4);
+  for (let z = C.z0 + 1; z < C.z1 - 1; z += 3.2) add(stat, new THREE.TorusGeometry(0.42, 0.2, 5, 10), wire, C.x0 - 1.4, y(C.x0 - 1.4, z) + 0.42, z, Math.PI / 2);
+}
+// a sheet of corrugated metal, for roofs and the containers' sides (`ribs` closer and taller for a container)
+function corrugated(ribs) {
+  const cv = document.createElement("canvas"); cv.width = 256; cv.height = 64; const c = cv.getContext("2d"), n = ribs ? 40 : 24;
+  for (let i = 0; i < 256; i++) { const v = 0.5 + 0.5 * Math.sin(i / 256 * n * Math.PI * 2); c.fillStyle = `rgb(${150 + v * 90},${150 + v * 90},${150 + v * 90})`; c.fillRect(i, 0, 1, 64); }
+  for (let k = 0; k < 120; k++) { c.fillStyle = `rgba(${90 + Math.random() * 40},${50 + Math.random() * 30},20,${Math.random() * 0.25})`; c.fillRect(Math.random() * 256, Math.random() * 64, 2 + Math.random() * 12, 1 + Math.random() * 6); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(ribs ? 3 : 2, 1); t.anisotropy = 8; return t;
+}
+// a camouflage net: knotted mesh with burlap strips tied through it in browns and olive, holes between
+function camoNet() {
+  const S = 512, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
+  const cols = ["#4d5236", "#5e5a3c", "#3c4430", "#6b6145", "#453d2c"];
+  for (let i = 0; i < 1400; i++) { c.fillStyle = cols[(Math.random() * cols.length) | 0]; c.save(); c.translate(Math.random() * S, Math.random() * S); c.rotate(Math.random() * 6.3);
+    c.beginPath(); c.ellipse(0, 0, 6 + Math.random() * 16, 3 + Math.random() * 6, 0, 0, 7); c.fill(); c.restore(); }
+  c.strokeStyle = "#2f3326"; c.lineWidth = 2; for (let i = 0; i <= S; i += 16) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + S * 0.1, S); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(S, i + S * 0.1); c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t;
 }
 
 // all the static village merged by material (a handful of draws for the whole village)
@@ -713,6 +933,9 @@ async function trees(scene) {
   const pick = (w) => { let t = rng() * w.reduce((n, [, k]) => n + k, 0); for (const [kind, k] of w) if ((t -= k) <= 0) return kind; return w[0][0]; };
   // gardens: an oak or a birch behind each house
   for (const h of HOUSES) for (let i = 0; i < 2; i++) { const side = Math.sign(h.x - roadX(h.z)) || 1; const k = pick([["oak", 2], ["birch", 1]]); tree(h.x + side * R(5, 14), h.z + R(-9, 9), k, k === "oak" ? R(8, 12) : R(11, 15)); }
+  // the layout's own: an orchard, trees by the houses of a hamlet, tree lines across the fields with their gaps
+  for (const [x, z, k, h] of PLANT) tree(x, z, k, h);
+  for (const B of BELTS) for (let x = -90; x < 94; x += R(3.2, 4.6)) { if (B.gaps.some(g => Math.abs(x - g) < 6)) continue; const k = pick(TH.trees.belt); tree(x, B.z + R(-1.5, 1.5), k, k === "oak" ? R(10, 14) : R(13, 18)); }
   // shelter belts: lines of trees along the field edges, west and east, and one across the south where the squad starts
   const TK = TH.trees.k, belt = () => pick(TH.trees.belt), bh = k => k === "oak" ? R(10, 14) : k === "pine" || k === "spruce" ? R(14, 19) : R(13, 18);
   const wet = z => WATER && Math.abs(z - WATER.z) < WATER.w + 3;
@@ -721,7 +944,7 @@ async function trees(scene) {
   for (let x = -92; x < 92; x += R(3, 4.5)) if (Math.abs(x - roadX(-150)) > 6) { let k = belt(); tree(x, -151 + R(-1.5, 1.5), k, bh(k)); if (rng() < 0.6 * Math.min(1, TK)) { k = belt(); tree(x + R(-1.2, 1.2), -146.5 + R(-1.2, 1.2), k, bh(k) * 0.85); } }
   // woods: stands of trees out in the fields where the land runs to them, never in the village or on the road
   if (TH.trees.woods) for (let i = 0; i < 9000 && L.length < 1100; i++) { const x = R(-180, 180), z = R(-140, 170);
-    if (fbm(x * 0.018 + 40, z * 0.018) < 1 - TH.trees.woods * 0.75 || Math.hypot(x * 0.85, z * 0.6) < 68 || Math.abs(x - roadX(z)) < 9 || wet(z) || Math.hypot(x - BASE.x, z - BASE.z) < 32) continue;
+    if (fbm(x * 0.018 + 40, z * 0.018) < 1 - TH.trees.woods * 0.75 || Math.hypot(x * 0.85, z * 0.6) < 68 || Math.abs(x - roadX(z)) < 9 || wet(z) || Math.hypot(x - BASE.x, z - BASE.z) < 32 || inCamp(x, z, 14)) continue;
     const k = belt(); tree(x, z, k, bh(k)); }
   for (const m of forestInstances(L)) { m.frustumCulled = false; scene.add(m); }
   // bushes along the belts, the fences and the gardens
@@ -733,7 +956,7 @@ async function trees(scene) {
   const far = [];
   // (out past the boundary too, into the haze, so the skyline is a treeline every way you look)
   for (let i = 0; i < 4600; i++) { const a = R(0, Math.PI * 2), r = R(215, 880), x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9 - 20; if (Math.abs(x) > 1400 || Math.abs(z) > 1400) continue;
-    if (fbm(x * 0.006 + 11, z * 0.006) < 0.42 || Math.hypot(x - BASE.x, z - BASE.z) < 60 || (MOTOR.heli && Math.hypot(x - MOTOR.pad.x, z - MOTOR.pad.z) < 40)) continue; if (Math.abs(x - roadX(z)) < 6) continue;
+    if (fbm(x * 0.006 + 11, z * 0.006) < 0.42 || Math.hypot(x - BASE.x, z - BASE.z) < 60 || inCamp(x, z, 30)) continue; if (Math.abs(x - roadX(z)) < 6) continue;
     const kind = pick([["pine", 3], ["birch", 2], ["oak", 2], ["spruce", 1]]); far.push({ x, y: height(x, z), z, h: kind === "oak" ? R(11, 15) : R(14, 21), kind, rot: R(0, 6.28) }); }
   for (const m of forestInstances(far, true)) { m.frustumCulled = false; m.castShadow = false; scene.add(m); }
   scene.userData.sway = SWAY;
