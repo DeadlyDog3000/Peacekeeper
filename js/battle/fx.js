@@ -185,7 +185,37 @@ export async function loadSounds() {
   for (const [k, sets] of Object.entries(SHOTS)) { BUF[k] = { near: [], mid: [] };
     for (const [d, n] of Object.entries(sets)) for (let i = 0; i < n; i++) jobs.push(fetch(`sounds/guns/${k}_${d}_${i}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => BUF[k][d].push(b)).catch(e => console.warn("sound", k, d, i, e))); }
   for (const k of ["rifle", "pistol"]) jobs.push(fetch(`sounds/guns/reload_${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { RELOAD[k] = b; }).catch(e => console.warn("sound reload", k, e)));
+  for (const k of DRIVE_SET) jobs.push(fetch(`sounds/drive/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE[k] = b; }).catch(e => console.warn("sound drive", k, e)));
   await Promise.all(jobs);
+}
+// the vehicles' recordings (sounds/drive, made with ElevenLabs sound generation): each engine's idle and its run under
+// load as loops, crossfaded by speed and pitched by the throttle; and the doors, the roof hatch, the starter, a skid
+const DRIVE = {}, DRIVE_SET = ["hmv_idle", "hmv_drive", "tank_idle", "tank_drive", "door_open", "door_close", "hatch", "start", "skid"];
+export function driveSound(name, at, vol = 1) {
+  if (!ctx || !DRIVE[name]) return;
+  const d = at ? cam.position.distanceTo(at) : 0; if (d > 60) return;
+  const src = ctx.createBufferSource(); src.buffer = DRIVE[name]; src.playbackRate.value = 0.95 + Math.random() * 0.1;
+  const g = ctx.createGain(); g.gain.value = vol * 0.8 / (1 + d * 0.12); const p = ctx.createStereoPanner(); if (at) p.pan.value = pan3(at);
+  src.connect(g); g.connect(p); p.connect(master); src.start();
+}
+function recordedEngine(pre) {
+  const out = ctx.createGain(); out.gain.value = 0; const p = ctx.createStereoPanner(); out.connect(p); p.connect(master);
+  const send = ctx.createGain(); send.gain.value = 0.15; p.connect(send); send.connect(verbIn);
+  let L = null;
+  const make = () => { if (L || !DRIVE[pre + "_idle"] || !DRIVE[pre + "_drive"]) return L;
+    L = ["idle", "drive"].map((k, i) => { const s = ctx.createBufferSource(); s.buffer = DRIVE[pre + "_" + k]; s.loop = true; const g = ctx.createGain(); g.gain.value = 0;
+      s.connect(g); g.connect(out); s.start(0, Math.random() * 6); return { s, g }; }); return L; };
+  return {
+    at(pos, speed = 0, load = 0, k = 1) {
+      if (!make()) return;
+      const d = cam.position.distanceTo(pos), t = ctx.currentTime, R = 40, v = Math.min(0.75, R / (d + R * 0.4)) * k;
+      out.gain.setTargetAtTime(v, t, 0.1); p.pan.setTargetAtTime(pan3(pos), t, 0.1);
+      const run = Math.min(1, speed / 9 + load * 0.5);
+      L[0].g.gain.setTargetAtTime(Math.cos(run * Math.PI / 2), t, 0.25); L[1].g.gain.setTargetAtTime(Math.sin(run * Math.PI / 2), t, 0.25);
+      L[0].s.playbackRate.setTargetAtTime(1 + load * 0.15, t, 0.2); L[1].s.playbackRate.setTargetAtTime(0.85 + Math.min(1, speed / 16) * 0.3 + load * 0.08, t, 0.2);
+    },
+    stop() { const t = ctx.currentTime; out.gain.setTargetAtTime(0, t, 0.3); setTimeout(() => { if (L) for (const n of L) try { n.s.stop(); } catch {} out.disconnect(); }, 1500); },
+  };
 }
 // a reload heard: the recording started so its magazine seats when the hand pushes it home (72% through the
 // animation); a soldier's own close and dry, another man's quieter with distance
@@ -309,6 +339,7 @@ export function radioSound() {
 // and track clatter). Returns { at(pos, speed), stop() }
 export function engineLoop(kind) {
   if (!ctx) return { at() {}, stop() {} };
+  if (kind === "tank" || kind === "humvee") return recordedEngine(kind === "tank" ? "tank" : "hmv");
   const out = ctx.createGain(); out.gain.value = 0; const p = ctx.createStereoPanner(); out.connect(p); p.connect(master);
   const send = ctx.createGain(); send.gain.value = 0.2; p.connect(send); send.connect(verbIn);
   const nodes = [];

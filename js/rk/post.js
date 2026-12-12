@@ -315,7 +315,7 @@ export function renderFrame(scene, camera) {
       if (post.sunDir && f && post.sunI > 0.15 && post.grade !== false) {
         U.sunV.value.copy(post.sunDir).transformDirection(camera.matrixWorldInverse);
         U.scatCol.value.copy(post.sunC || U.rayCol.value).multiplyScalar(Math.min(1.6, post.sunI) * 0.32);
-        U.scatK.value = Math.min(1, (post.sunI - 0.15) / 0.8); U.fogN.value = f.near; U.fogF.value = f.far;
+        U.scatK.value = Math.min(1, (post.sunI - 0.15) / 0.8); U.fogN.value = f.near ?? post.fogN ?? 30; U.fogF.value = f.far ?? post.fogF ?? 260; // PK: FogExp2 has neither
       } else U.scatK.value = 0;
       U.grade.value = post.grade === false ? 0 : 1; }
     // (the beams: from whichever sun is casting — the cascaded one on Ultra, the single one on High)

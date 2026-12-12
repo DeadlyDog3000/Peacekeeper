@@ -77,19 +77,29 @@ const shooter = (name, pos) => ({ team: "red", name, pos, isPlayer: false, ai: {
 
 // ---------------------------------------------------------------------------------------------------- mortars
 function mortars(dt) {
-  const M = ST.mortar || (ST.mortar = { next: 0, spread: 38, salvo: 0 });
+  // (a mortar team firing on what its observers can see: no eyes on the squad, no rounds — they don't drop out of an
+  // empty sky. Salvoes walk in on a man who stays put; move and they start again from far off. After a few salvoes the
+  // crew packs up and moves, as crews do, and the sky is quiet for a while)
+  const M = ST.mortar || (ST.mortar = { next: 0, spread: 40, salvo: 0, aim: null });
   M.next -= dt; if (M.next > 0) return;
-  const blues = B.units.filter(u => u.alive && u.team === "blue"); if (!blues.length) return;
-  M.next = 14 + R() * 9; M.salvo++;
-  const aim = blues[Math.floor(R() * blues.length)].pos.clone();
+  const reds = B.units.filter(u => u.alive && u.team === "red"), spotter = ST.drones.some(d => d.recon && d.alive);
+  const sees = u => spotter || reds.some(r => { const o = r.chest, dir = u.chest.clone().sub(o), L = dir.length(); if (L > 140) return false;
+    dir.normalize(); const h = B.cast(o, dir, L, null, false); return !(h.point && h.t < L - 0.6); });
+  const blues = B.units.filter(u => u.alive && u.team === "blue" && sees(u));
+  if (!blues.length) { M.next = 6; return; }
+  const target = blues[Math.floor(R() * blues.length)];
+  if (!M.aim || M.aim.distanceTo(target.pos) > 15) M.spread = 40;
+  M.aim = target.pos.clone(); M.salvo++;
+  M.next = M.salvo % 4 === 0 ? 75 + R() * 45 : 28 + R() * 14;
+  const aim = M.aim.clone();
   B.meet("mortars");
   for (let i = 0; i < 3; i++) setTimeout(() => {
     const a = R() * Math.PI * 2, s = M.spread * (0.4 + R() * 0.6), p = aim.clone().add(new THREE.Vector3(Math.cos(a) * s, 0, Math.sin(a) * s)); p.y = height(p.x, p.z);
     if (WATER && Math.abs(p.z - WATER.z) < WATER.w) return;
-    FX.whistleSound(p, 1.5); setTimeout(() => { if (!B.S.over) explode(p, 9, 130, shooter("MORTAR", p), 1.1); }, 1500);
-  }, i * 900 + R() * 400);
-  // (each salvo closer: walked in, faster with a spotter overhead)
-  M.spread = Math.max(5, M.spread * (ST.drones.some(d => d.recon && d.alive) ? 0.6 : 0.78));
+    // (the whistle a full two seconds before it lands: time to get down)
+    FX.whistleSound(p, 2); setTimeout(() => { if (!B.S.over) explode(p, 7, 95, shooter("MORTAR", p), 1.1); }, 2000);
+  }, i * 1100 + R() * 500);
+  M.spread = Math.max(9, M.spread * (spotter ? 0.65 : 0.8));
 }
 
 // ---------------------------------------------------------------------------------------------------- mines
@@ -622,7 +632,7 @@ function heliUpdate(H, dt) {
     spd = 0; alt = lz.y + H.gear;
     if (H.out < H.troops && H.t > 1.2 + H.out * 0.55) {
       H.body.updateMatrixWorld(true); const door = world(H, H.doors[H.out % 2]); door.y = height(door.x, door.z);
-      const u = B.spawnRed(door, Math.atan2(c.x - door.x, c.z - door.z)); u.ai.alert = 30; u.ai.heard = c.clone(); u.ai.flank = H.out % 3 === 0; u.ai.react = 0.6;
+      const u = B.spawnRed(door, Math.atan2(c.x - door.x, c.z - door.z)); u.ai.alert = 30; u.ai.heard = c.clone(); u.ai.flank = H.out % 3 === 0; u.ai.react = 0.6; u.ai.push = true; u.ai.goalT = 0.5 + H.out * 0.3;
       H.out++; }
     if (H.out >= H.troops && H.t > 1.2 + H.troops * 0.55 + 2.5) { H.state = "lift"; H.t = 0; }
   } else if (H.state === "lift") {

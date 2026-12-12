@@ -4,7 +4,7 @@
 // and field dressings.
 //
 //   WASD move · Shift run · C crouch · mouse aim · left button fire · right button aim down the sights · R reload
-//   C crouch (held: lie flat and crawl; Space up) · K the squad clears the village by itself · F the helipad, the motor pool
+//   C crouch (held: lie flat and crawl; Space up) · Space over low cover · K the squad clears the village by itself · F the helipad, the motor pool
 //   Q / E lean left, right · 1 / 2 rifle, pistol · B fire mode · 3 bandage · 4 field dressing · F armoury · V shoulder
 //   U an FPV strike on enemy armour (threats.js: what the contract didn't tell you)
 //   wheel: first person / third person · Esc pause
@@ -31,6 +31,7 @@ import { stepFlags } from "./flagcloth.js";
 import { initCoop, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd } from "./coop.js";
 import { postResult } from "../net.js";
 import * as W from "../war.js";
+import { bakeLight, lightScene, GI } from "./light.js";
 
 const Q = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
@@ -61,7 +62,7 @@ const RED_FACES = ["soldier9", "soldier6", "soldier8"];
 const FLASH_SIZE = { m4: 1, l85: 1, akm: 1.25, ak12: 1.1, vityaz: 0.7, mp133: 1.7, saiga: 1.6, mosin: 1.6, rpg7: 2.4, g3: 1.4, svd: 1.5, pistol: 0.6 };
 const UP = new THREE.Vector3(0, 1, 0);
 
-let renderer, scene, camera, clock = new THREE.Clock(), sun;
+let renderer, scene, camera, clock = new THREE.Clock(), sun, CINE = false;
 const units = []; let player = null;
 const S = { kills: 0, heads: 0, squadKills: 0, pay: 0, shots: 0, hits: 0, t0: 0, time: 0, over: false, paused: true, wave2: false, wave3: false, started: false, armoury: false,
   sq: { mode: "follow", at: null }, hvt: null, cache: null, met: [] };
@@ -85,6 +86,8 @@ async function start() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   $("view").appendChild(renderer.domElement);
   setRenderer(renderer); post.on = !Q.has("nopost"); post.keepAlpha = false; post.adapt = false;
+  // (the Cinematic setting: the baked light, the sun's beams and glow in the air, the eye's adjustment; Standard without)
+  CINE = (Q.get("gfx") || (() => { try { return localStorage.getItem("peacekeeper.gfx"); } catch { return null; } })() || "cinematic") === "cinematic";
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 900);
   addEventListener("resize", resize); resize();
@@ -117,6 +120,19 @@ async function start() {
     goto: (sector, name) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
     credit: head => { S.kills++; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); } });
   await rackGuns();
+  if (CINE && post.on) {
+    ld(0.9, "LIGHTING THE VILLAGE");
+    try {
+      const vis = [], ground = [], box = new THREE.Box3();
+      scene.traverse(o => { if (!o.isMesh) return; if (o.name === "village") { vis.push(o); ground.push(o); box.expandByObject(o); } else if (o.name === "terrain") ground.push(o); });
+      box.expandByScalar(6);
+      bakeLight(scene, renderer, { height, sun, vis, ground, box });
+      lightScene(scene); setInterval(() => lightScene(scene), 2000);
+    } catch (e) { console.warn("Peacekeeper: the baked light isn't available here", e); }
+    post.lights = { sun }; post.sunC = sun.color; post.sunI = sun.intensity; post.sunDir = new THREE.Vector3();
+    post.fogN = 25; post.fogF = scene.fog && scene.fog.density ? 1.1 / scene.fog.density : 260; post.shaftK = 0.45;
+    post.adapt = true; post.adaptK = 0.35;
+  }
   ld(0.92, "RECORDING THE RANGE");
   await sounds;
   hud(); controls();
@@ -427,6 +443,8 @@ function think(u, dt) {
     if (O.mode === "follow" || !player.alive) {
       // (with the squad leader: a slot beside and behind him, turned with him; in a fight, the nearest cover to it)
       dest = A.slot.clone().applyAxisAngle(UP, player.yaw).add(player.pos);
+      // (him at a Humvee's wheel and stopped: to her side, to climb in — drive.js board())
+      const car = player.aboard; if (car && car.jeep && Math.abs(car.speed) < 1.5) dest = new THREE.Vector3(u.idx % 2 ? -2.3 : 2.3, 0, -0.6).applyAxisAngle(UP, car.yaw).add(car.m.g.position);
       A.coverT = (A.coverT || 0) - dt;
       if (T && A.coverT <= 0) { A.coverT = 2; const c = freeCover(u, dest, 5); A.fcover = c; }
       if (!T) A.fcover = null;
@@ -458,6 +476,8 @@ function think(u, dt) {
       const hurtBad = u.hp < 45;
       let opts = COVER.filter(c => c.p.distanceTo(here) < (hurtBad ? 32 : 22) && c.p.distanceTo(from) > 18 && !units.some(o => o !== u && o.alive && o.ai.goal && o.ai.goal.distanceTo(c.p) < 3));
       // (badly hit, he falls back: cover farther from the fight than he is)
+      // (a man pushing on takes only cover that brings him closer)
+      if (A.push && !hurtBad) opts = COVER.filter(c => c.p.distanceTo(u.pos) < 35 && c.p.distanceTo(from) < u.pos.distanceTo(from) - 10 && c.p.distanceTo(from) > 18 && !units.some(o => o !== u && o.alive && o.ai.goal && o.ai.goal.distanceTo(c.p) < 3));
       if (hurtBad) { const far = opts.filter(c => c.p.distanceTo(from) > u.pos.distanceTo(from) + 5); if (far.length) opts = far; }
       // (a flanker works round the side: cover well off the line between his enemy and where he was)
       else if (A.flank && T) { const base = u.pos.clone().sub(from).setY(0).normalize();
@@ -467,6 +487,11 @@ function think(u, dt) {
       A.goal = opts.length ? opts[Math.floor(Math.random() * opts.length)].p.clone() : null; if (A.goal) A.post = A.goal.clone();
       // (the second wave comes straight on toward the fight)
       if (!A.goal && S.wave2 && u.pos.z > 60) A.goal = (A.heard || player.pos).clone().lerp(u.pos, 0.6);
+      // (men landed to attack — off a helicopter — push on at the squad by bounds when there's no cover near to go to,
+      //  told by radio where it is; in the open they don't wait to be shot)
+      if (A.push) { A.alert = Math.max(A.alert, 20); if (!T) A.heard = player.pos.clone(); A.goalT = Math.min(A.goalT, 4 + Math.random() * 4);
+        if (!A.goal) { const at = (T ? T.pos : A.heard).clone(), d = at.distanceTo(u.pos);
+          if (d > 25) { A.goal = at.lerp(u.pos, Math.max(0.35, 1 - 22 / d)); A.goal.x += (Math.random() - 0.5) * 8; A.goal.z += (Math.random() - 0.5) * 8; A.goal.y = height(A.goal.x, A.goal.z); } } }
     }
     if (A.goal && A.goal.distanceTo(u.pos) > 1) { goal = A.goal; run = true; } else { A.goal = null; u.crouch = !!COVER.find(c => c.low && c.p.distanceTo(u.pos) < 1.5) || (!!T && Math.random() < 0.002 ? !u.crouch : u.crouch); }
   }
@@ -604,7 +629,7 @@ function controls() {
     if (!S.paused) IN.keys[e.code] = true; if (S.paused || S.over || !player.alive) return;
     // C: crouch, or held, down flat; Space: up again
     if (e.code === "KeyC" && !e.repeat && !driving()) { clearTimeout(IN.proneT); const was = player.prone; IN.proneT = setTimeout(() => { player.prone = true; player.crouch = false; IN.proneT = null; }, 330); IN.cTap = () => { if (was) { player.prone = false; player.crouch = true; } else player.crouch = !player.crouch; }; }
-    if (e.code === "Space" && !driving() && (player.prone || player.crouch)) { player.prone = false; player.crouch = false; }
+    if (e.code === "Space" && !e.repeat && !driving() && !player.vault) { if (player.prone || player.crouch) { player.prone = false; player.crouch = false; } else tryVault(player); }
     if (e.code === "KeyK" && !driving()) clearVillage();
     if (e.code === "KeyR") reload(player);
     if (e.code === "KeyV") VIEW.side *= -1;
@@ -691,6 +716,63 @@ function updateHealing(u, dt) {
   h.t += dt; u.op.hl = { p: Math.min(1, h.t / h.dur), t: h.t, kind: h.kind }; $("healBar").style.width = Math.min(100, h.t / h.dur * 100) + "%";
   if (h.t >= h.dur) { u.bleed = 0; u.hp = Math.min(100, u.hp + (h.kind === "bandage" ? 10 : 45)); u.healing = null; toast(h.kind === "bandage" ? "BLEEDING STOPPED" : "WOUND DRESSED"); updateHud(); }
 }
+// ---- over the cover: SPACE beside or in front of something low (a fence, sandbags, a concrete block, a crate, a wall
+// to the waist or chest) takes him over it, a hand on the top and the legs swung across, landing on the far side. Not a
+// house's wall, nothing above 1.45 m, nothing deeper than 1.25 m, and only where there's room to land
+const VAULT = { reach: 1.0, high: 1.45, deep: 1.25 };
+function lowTop(x, z, g) {
+  let top = -1;
+  for (const b of COLLIDE) {
+    if (x < b.min.x - 0.04 || x > b.max.x + 0.04 || z < b.min.z - 0.04 || z > b.max.z + 0.04) continue;
+    if (b.max.y <= g + 0.25 || b.min.y > g + 1.6) continue;
+    if (b.max.y - g > VAULT.high) return Infinity;
+    top = Math.max(top, b.max.y);
+  }
+  return top;
+}
+function vaultAlong(u, dir) {
+  const g = u.pos.y; let enter = -1, leave = -1, top = -1;
+  for (let t = 0.08; t <= VAULT.reach + VAULT.deep + 0.2; t += 0.04) {
+    const h = lowTop(u.pos.x + dir.x * t, u.pos.z + dir.z * t, g);
+    if (h === Infinity) return null;
+    if (h > 0) { if (enter < 0) { if (t > VAULT.reach) return null; enter = t; } top = Math.max(top, h); }
+    else if (enter >= 0) { leave = t; break; }
+  }
+  if (enter < 0 || leave < 0 || leave - enter > VAULT.deep) return null;
+  const land = leave + 0.4, lx = u.pos.x + dir.x * land, lz = u.pos.z + dir.z * land, ly = height(lx, lz);
+  if (Math.abs(ly - g) > 0.8 || Math.abs(lx) > EDGE || Math.abs(lz) > EDGE) return null;
+  // (room to land: nothing at his body's height where his feet come down)
+  for (const b of COLLIDE) { if (ly + 1.6 <= b.min.y || ly + 0.3 >= b.max.y) continue;
+    const cx = Math.max(b.min.x, Math.min(lx, b.max.x)), cz = Math.max(b.min.z, Math.min(lz, b.max.z)); if (Math.hypot(lx - cx, lz - cz) < 0.3) return null; }
+  return { to: new THREE.Vector3(lx, ly, lz), top, depth: leave - enter, dir: dir.clone() };
+}
+function tryVault(u) {
+  if (!u.alive || u.healing || u.aboard) return false;
+  const fw = new THREE.Vector3(Math.sin(VIEW.yaw), 0, Math.cos(VIEW.yaw)), tries = [];
+  if (Math.hypot(u.vel.x, u.vel.z) > 0.5) tries.push(new THREE.Vector3(u.vel.x, 0, u.vel.z).normalize());
+  tries.push(fw);
+  // (beside it, facing along it or away: toward the nearest low thing within reach)
+  let best = null, bd = 0.9;
+  for (const b of COLLIDE) { if (b.max.y <= u.pos.y + 0.25 || b.max.y - u.pos.y > VAULT.high || b.min.y > u.pos.y + 1.6) continue;
+    const cx = Math.max(b.min.x, Math.min(u.pos.x, b.max.x)), cz = Math.max(b.min.z, Math.min(u.pos.z, b.max.z)), d = Math.hypot(cx - u.pos.x, cz - u.pos.z);
+    if (d < bd && d > 1e-3) { bd = d; best = new THREE.Vector3(cx - u.pos.x, 0, cz - u.pos.z).normalize(); } }
+  if (best) tries.push(best);
+  for (const d of tries) { const v = vaultAlong(u, d); if (!v) continue;
+    u.vault = { t: 0, dur: 0.42 + v.depth * 0.22 + Math.max(0, v.top - u.pos.y - 0.9) * 0.35, from: u.pos.clone(), ...v };
+    u.crouch = u.prone = false; FX.stepSound(u.pos, true);
+    return true; }
+  return false;
+}
+// (the vault itself: along and up over the top, the feet clearing it with the legs tucked, down onto the far side)
+function vaultStep(u, dt) {
+  const v = u.vault; v.t += dt;
+  const k = Math.min(1, v.t / v.dur), e = k * k * (3 - 2 * k);
+  const base = v.from.y + (v.to.y - v.from.y) * e, lift = Math.max(0, v.top - 0.42 - Math.max(v.from.y, v.to.y));
+  u.pos.lerpVectors(v.from, v.to, e); u.pos.y = base + Math.sin(Math.PI * Math.min(1, k * 1.08)) * (lift + 0.12);
+  u.vel.copy(v.dir).multiplyScalar(k < 1 ? 2.6 : 1.2); u.speed = 2.6;
+  if (k >= 1) { u.vault = null; u.pos.y = height(u.pos.x, u.pos.z); FX.stepSound(u.pos, true); }
+}
+
 function playerUpdate(dt) {
   const u = player; if (!u.alive) { u.op.update(dt); return; }
   // (flying the FPV: the mouse and the keys are its; he crouches where he is)
@@ -700,6 +782,9 @@ function playerUpdate(dt) {
   const st = u.gun;
   const sens = 0.0022 * (IN.aim ? 0.55 / Math.max(1, st.zoom * (VIEW.fpK > 0.5 || st.scope ? 0.6 : 0.3)) : 1);
   VIEW.yaw -= IN.dx * sens; VIEW.pitch = Math.max(-1.2, Math.min(1.1, VIEW.pitch - IN.dy * sens)); IN.dx = IN.dy = 0;
+  if (u.vault) { vaultStep(u, dt); u.yaw = VIEW.yaw; u.pitch = VIEW.pitch;
+    const fwv = new THREE.Vector3(Math.sin(VIEW.yaw), 0, Math.cos(VIEW.yaw)), rtv = new THREE.Vector3(-Math.cos(VIEW.yaw), 0, Math.sin(VIEW.yaw));
+    u.crouch = !!u.vault; animate(u, u.vel.dot(fwv), u.vel.dot(rtv), false, 1); u.crouch = false; plant(u, dt); return; }
   const k = pilotActive() ? {} : IN.keys, fwdIn = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), sideIn = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
   const busy = !!(u.healing || u.switching);
   const run = (k.ShiftLeft || k.ShiftRight) && fwdIn > 0 && !IN.aim && !IN.fire;
@@ -777,7 +862,7 @@ function placeCamera(dt) {
   camera.fov = tpFov + (fpFov - tpFov) * f; camera.near = f > 0.5 ? 0.02 : 0.08; camera.updateProjectionMatrix();
   // looking through a scope: the scope's picture (its reticle, the black round it) instead of the gun
   const scoped = f > 0.9 && a > 0.85 && st.scope && u.alive;
-  op.gun.visible = !scoped; for (const sd in op.gloves) op.gloves[sd].visible = !scoped;
+  op.gun.visible = !scoped && !u.aboard; for (const sd in op.gloves) op.gloves[sd].visible = !scoped && !u.aboard;
   $("scope").className = scoped ? "on " + st.reticle : "";
   $("dot").className = f > 0.9 && a > 0.85 && !st.scope && st.reticle ? "on " + st.reticle : "";
   $("cross").style.display = f > 0.5 && a > 0.3 ? "none" : "";
@@ -787,6 +872,7 @@ function placeCamera(dt) {
     const a = Math.round(t.dot(SUN_R) / tx) * tx, b = Math.round(t.dot(SUN_U) / tx) * tx, c = t.dot(SUN_L);
     sun.target.position.set(0, 0, 0).addScaledVector(SUN_R, a).addScaledVector(SUN_U, b).addScaledVector(SUN_L, c); }
   sun.position.copy(sun.target.position).add(new THREE.Vector3(-60, 90, -50));
+  if (post.sunDir) post.sunDir.copy(sun.position).sub(sun.target.position).normalize();
 }
 // looking into a scope (anyone's: yours, a squad man's, one on the armoury's table) from close behind it, without
 // aiming: its eyepiece shows the view through it — the world drawn from the scope out along the gun, magnified, in a

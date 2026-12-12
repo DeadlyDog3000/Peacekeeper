@@ -44,6 +44,7 @@ const SPEC = {
     pods: false, doors: false, agile: 1.45, seats: 6, vmax: 48, rope: null },
 };
 if (typeof window !== "undefined") window.__dv = DV;
+if (typeof window !== "undefined" && /[?&]god/.test(location.search)) window.__spawnV = k => spawn(k);
 DV.test = { spawn: k => spawn(k), getIn: v => getIn(v), step: (dt, IN) => driveUpdate(dt, IN) };
 
 export function initDrive(ctx) {
@@ -139,7 +140,7 @@ function spawn(kind) {
     const m = V.jeep(kind === "jeepA"); if (!m) { B.toast("NO HUMVEE ON THIS FRONT"); return; }
     const [ox, oz] = JEEP_AT[kind], x = MOTOR.lot.x + ox, z = MOTOR.lot.z + oz; m.g.position.set(x, height(x, z), z); m.g.rotation.y = Math.PI; B.scene.add(m.g);
     DV[kind] = vehicle({ kind, m, hp: 100, r: 2.6, air: false, centre: new THREE.Vector3(0, 1.1, 0), jeep: true,
-      yaw: Math.PI, speed: 0, steer: 0, tur: 0, gun: 0, fireT: 0, burst: 0, gunner: null, riders: [], playerGun: false, snd: FX.engineLoop("tank") });
+      yaw: Math.PI, speed: 0, steer: 0, tur: 0, gun: 0, fireT: 0, burst: 0, gunner: null, riders: [], playerGun: false, snd: FX.engineLoop("humvee") });
     B.toast(`${C.VEHICLES[kind].name} IS ON THE LOT · HOLD F BESIDE IT TO GET IN`);
   } else {
     const m = V.tank(); if (!m) { B.toast("NO TANK ON THIS FRONT"); return; }
@@ -178,9 +179,9 @@ function wreck(v, by) {
   B.S.threats.wrecks.push({ p: p.clone().add(new THREE.Vector3(0, 1.5, 0)), t: 0, burn: 150, k: 1.3 });
   v.m.g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color && o.material.color.multiplyScalar(0.3); } });
   const P = B.player();
-  if (v.aboard) for (const u of v.aboard) { u.aboard = null; u.op.root.visible = true; B.kill(u, null); }
+  if (v.aboard) for (const u of v.aboard) { u.aboard = null; show(u, true); B.kill(u, null); }
   // (a Humvee's crew: hurt and out, not dead — its doors are armoured)
-  if (v.jeep) { for (const u of [v.gunner, ...v.riders].filter(Boolean)) { u.aboard = null; u.op.root.visible = true; u.hp = Math.min(u.hp, 35); const a = new THREE.Vector3((R() - 0.5) * 6, 0, (R() - 0.5) * 6).add(v.m.g.position); u.pos.set(a.x, height(a.x, a.z), a.z); } v.gunner = null; v.riders = []; }
+  if (v.jeep) { for (const u of [v.gunner, ...v.riders].filter(Boolean)) { u.aboard = null; show(u, true); u.hp = Math.min(u.hp, 35); const a = new THREE.Vector3((R() - 0.5) * 6, 0, (R() - 0.5) * 6).add(v.m.g.position); u.pos.set(a.x, height(a.x, a.z), a.z); } v.gunner = null; v.riders = []; }
   if (DV.in === v) {
     getOut(true);
     // (out of a tank you get, hurt; out of a helicopter that hit the ground, you don't)
@@ -217,49 +218,55 @@ export function driveKey() {
 }
 const canLeave = v => v.air ? v.ground && v.vel.length() < 2.5 : Math.abs(v.speed) < 1.5;
 function getIn(v) {
-  const P = B.player(); DV.in = v; P.aboard = v; P.op.root.visible = false; P.crouch = false;
+  const P = B.player();
+  if (!v.air) { const at = v.m.g.position; if (v.jeep) { FX.driveSound("door_open", at); setTimeout(() => FX.driveSound("door_close", at), 700); } else FX.driveSound("hatch", at);
+    if (!v.started) { v.started = true; setTimeout(() => FX.driveSound("start", at, 0.9), v.jeep ? 900 : 500); } }
+  DV.in = v; P.aboard = v; show(P, false); P.crouch = false;
   B.VIEW.yaw = v.air ? yawOf(v.q) : v.yaw + v.tur; B.VIEW.pitch = v.air ? -0.15 : -0.05;
   if (v.air) {
     // (the squad close by climbs in with you)
     v.aboard = B.units.filter(u => u.alive && u.team === "blue" && !u.isPlayer && !u.aboard && !u.drop && u.pos.distanceTo(P.pos) < 35)
       .sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos)).slice(0, SPEC[v.kind].seats);
     // (on the benches: the Little Bird's out in the wind, the Black Hawk's in her doorways)
-    for (const u of v.aboard) { u.aboard = v; u.op.root.visible = !!v.m.seats; u.crouch = !!v.m.seats; }
+    for (const u of v.aboard) { u.aboard = v; show(u, !!v.m.seats); u.crouch = !!v.m.seats; }
     B.toast((v.aboard.length ? `${v.aboard.length} ABOARD · ` : "") + "RUNNING UP THE ROTORS" + (v.aboard.length ? " · J TO PUT THEM OUT" : ""));
   } else if (v.jeep) {
     // (the nearest of the squad up on the gun; up to three more in the back)
     const mates = B.units.filter(u => u.alive && u.team === "blue" && !u.isPlayer && !u.aboard && !u.drop && u.pos.distanceTo(P.pos) < 35).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos));
     v.gunner = mates[0] || null; v.riders = mates.slice(1, 4); v.playerGun = false;
     if (v.gunner) { v.gunner.aboard = v; v.gunner.crouch = false; }
-    for (const u of v.riders) { u.aboard = v; u.op.root.visible = false; }
+    for (const u of v.riders) { u.aboard = v; show(u, false); }
     B.toast(`HUMVEE · ${v.gunner ? v.gunner.name + " ON THE GUN" : "NO ONE ON THE GUN · G TO TAKE IT"} · W/S DRIVE · A/D STEER`);
   } else B.toast("TANK · W/S DRIVE · A/D TURN · MOUSE TURRET · LEFT BUTTON GUN · SPACE MG");
   hud();
 }
 function getOut(dead = false) {
   const v = DV.in, P = B.player(); if (!v) return;
-  DV.in = null; P.aboard = null; P.op.root.visible = true;
+  DV.in = null; P.aboard = null; show(P, true);
+  if (!v.air && !dead) FX.driveSound(v.jeep ? "door_open" : "hatch", v.m.g.position);
   // (out of the door, or off the back deck)
   const side = new THREE.Vector3(v.air ? 3.4 : 2.9, 0, v.air ? 3 : 0).applyQuaternion(v.m.g.quaternion), at = v.m.g.position.clone().add(side);
   if (!dead) { P.pos.set(at.x, height(at.x, at.z), at.z); P.vel.set(0, 0, 0); }
-  if (v.air && v.aboard && !dead) { v.aboard.forEach((u, i) => { u.aboard = null; u.op.root.visible = true;
+  if (v.air && v.aboard && !dead) { v.aboard.forEach((u, i) => { u.aboard = null; show(u, true);
       const a = new THREE.Vector3((v.kind === "bird" ? 2.2 : 4) + (i % 3) * 1.2, 0, 2 - Math.floor(i / 3) * 1.6).applyQuaternion(v.m.g.quaternion).add(v.m.g.position); u.pos.set(a.x, height(a.x, a.z), a.z); u.crouch = false; });
     if (v.aboard.length) B.toast("THE SQUAD IS OUT"); v.aboard = []; }
   // (out of the Humvee: the gunner down off the roof, the rest out of the doors)
   if (v.jeep && !dead) { const out = [v.gunner, ...v.riders].filter(Boolean);
-    out.forEach((u, i) => { u.aboard = null; u.op.root.visible = true; const a = new THREE.Vector3(i % 2 ? -2.2 : 2.2, 0, -1 - Math.floor(i / 2) * 1.4).applyQuaternion(v.m.g.quaternion).add(v.m.g.position); u.pos.set(a.x, height(a.x, a.z), a.z); });
+    out.forEach((u, i) => { u.aboard = null; show(u, true); const a = new THREE.Vector3(i % 2 ? -2.2 : 2.2, 0, -1 - Math.floor(i / 2) * 1.4).applyQuaternion(v.m.g.quaternion).add(v.m.g.position); u.pos.set(a.x, height(a.x, a.z), a.z); });
     v.gunner = null; v.riders = []; v.playerGun = false; }
   B.VIEW.pitch = 0; hud();
 }
 // G, in a Humvee: you from the wheel up to the gun, or back (your gunner, if you have one, takes the other place)
 export function driveSwap() {
   const v = DV.in; if (!v || !v.jeep) return false;
-  v.playerGun = !v.playerGun;
-  if (v.playerGun && v.gunner) { v.riders.push(v.gunner); v.gunner.op.root.visible = false; v.gunner = null; }
-  else if (!v.playerGun && v.riders.length) { v.gunner = v.riders.shift(); v.gunner.op.root.visible = true; }
+  v.playerGun = !v.playerGun; FX.driveSound("hatch", v.m.g.position, 0.8);
+  if (v.playerGun && v.gunner) { v.riders.push(v.gunner); show(v.gunner, false); v.gunner = null; }
+  else if (!v.playerGun && v.riders.length) { v.gunner = v.riders.shift(); show(v.gunner, true); }
   B.toast(v.playerGun ? "ON THE GUN · MOUSE AIM · LEFT BUTTON FIRE · G BACK TO THE WHEEL" : `AT THE WHEEL${v.gunner ? " · " + v.gunner.name + " ON THE GUN" : ""}`);
   hud(); return true;
 }
+// a man shown or hidden in his seat: his body, and his rifle and gloves with him (they hang off the scene, not him)
+function show(u, on) { u.op.root.visible = on; if (u.op.gun) u.op.gun.visible = on; for (const k in u.op.gloves || {}) u.op.gloves[k].visible = on; }
 const yawOf = q => { const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); };
 
 // ---------------------------------------------------------------------------------------------------- each frame
@@ -456,7 +463,7 @@ function dropStep(dt) {
   for (const d of DV.drops) {
     const u = d.u; if (!u.alive) { d.done = true; continue; }
     if (d.wait > 0) { d.wait -= dt; if (d.H && d.H.alive) { d.H.m.g.updateMatrixWorld(true); } u.pos.copy(d.p); if (d.kind === "rope" && d.H) d.p.add(d.H.vel.clone().multiplyScalar(dt)); continue; }
-    if (!d.started) { d.started = true; u.drop = d; u.pos.copy(d.p); u.aboard = { air: true, drop: true }; u.op.root.visible = true; u.crouch = false;
+    if (!d.started) { d.started = true; u.drop = d; u.pos.copy(d.p); u.aboard = { air: true, drop: true }; show(u, true); u.crouch = false;
       if (d.kind === "rope") { const len = Math.max(1, d.p.y - height(d.p.x, d.p.z)); d.rope = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, len, 5), ropeMat); d.rope.position.set(d.p.x, d.p.y - len / 2, d.p.z); B.scene.add(d.rope); }
       else d.vel.y = Math.min(d.vel.y, 0); }
     d.t += dt;
@@ -497,6 +504,8 @@ function shoot(from, dir, spread, dmg, V0, own) {
   const d = dir.clone().add(new THREE.Vector3((R() - 0.5) * spread, (R() - 0.5) * spread, (R() - 0.5) * spread)).normalize();
   const h = B.cast(from, d, 700, B.player(), true), end = h.point || from.clone().addScaledVector(d, 700);
   FX.shotSound(from, { snd: "svd", vol: own ? 1.25 : 1.05, suppressed: false }, own);
+  // (the heavy gun's flash at the muzzle, every round: a big star by day, bigger by night)
+  FX.flash(from, dir, 1.8, 1.3);
   if (R() < 0.5) FX.tracer(from, end);
   if (h.point) FX.impact(h.point, h.normal, h.kind || "dirt");
   if (h.unit && h.unit.team === "red") B.hurt(h.unit, dmg, B.player());
@@ -537,7 +546,7 @@ function tankStep(T, dt, IN) {
     T.gun += THREE.MathUtils.clamp(THREE.MathUtils.clamp(B.VIEW.pitch, -0.09, 0.32) - T.gun, -0.4 * dt, 0.4 * dt);
   }
   T.m.tur.rotation.y = T.tur; T.m.mant.rotation.x = -T.gun;
-  place(T); T.snd.at(T.pos, Math.abs(T.speed), thr ? 0.6 : 0.15);
+  place(T); T.snd.at(T.pos, Math.abs(T.speed), thr ? 0.6 : 0.15, T.started && T.alive ? 1 : 0);
   if (T.smoking) { T.smokeT = (T.smokeT || 0) - dt; if (T.smokeT <= 0) { T.smokeT = 0.2; FX.column(T.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0.4, 6, 0x2a2826); } }
   // the main gun; the coax
   T.reload = Math.max(0, T.reload - dt);
@@ -574,7 +583,12 @@ function jeepStep(J, dt, IN) {
   // (the wheels: rolling with the ground, the front ones turned)
   J.roll = (J.roll || 0) + J.speed / 0.465 * dt;
   for (const w of J.m.wheels) { w.w.rotation.x = J.roll; w.k.rotation.y = w.front ? J.steer : 0; }
-  place(J); J.snd.at(J.pos, Math.abs(J.speed) * 0.6, thr ? 0.45 : 0.1);
+  // (a hard stop at speed: the tyres skid on the dirt)
+  J.skidT = Math.max(0, (J.skidT || 0) - dt);
+  if (thr && Math.sign(thr) !== Math.sign(J.speed) && Math.abs(J.speed) > 9 && !J.skidT) { J.skidT = 2.5; FX.driveSound("skid", J.pos); }
+  // (her engine runs once someone's started her; quiet on the lot before that)
+  place(J); J.snd.at(J.pos, Math.abs(J.speed) * 0.6, thr ? 0.45 : 0.1, J.started && J.alive ? 1 : 0);
+  if (DV.in === J) board(J);
   if (J.smoking) { J.smokeT = (J.smokeT || 0) - dt; if (J.smokeT <= 0) { J.smokeT = 0.2; FX.column(J.pos.clone().add(new THREE.Vector3(0, 1.2, 1.6)), 0.35, 5, 0x2a2826); } }
   // the gun: yours, on the mouse; or your gunner's, on what he can see
   J.fireT -= dt; g.updateMatrixWorld(true);
@@ -601,6 +615,17 @@ function jeepStep(J, dt, IN) {
     const mz = J.m.muzzle.getWorldPosition(new THREE.Vector3()), dir = new THREE.Vector3(0, 0, 1).transformDirection(J.m.elev ? J.m.elev.matrixWorld : g.matrixWorld);
     shoot(mz, dir, J.playerGun ? 0.006 : 0.014, 95, J, J.playerGun);
     J.fireT = J.playerGun ? 0.11 : (--J.burst <= 0 ? 0.8 + R() * 0.8 : 0.11);
+  }
+}
+// you at the wheel and the squad told to follow: whoever reaches her climbs in, the first up on the gun (unless you're
+// on it), the rest in the back, three at most
+function board(J) {
+  if (Math.abs(J.speed) > 1.5 || !B.S.sq || B.S.sq.mode !== "follow") return;
+  for (const u of B.units) {
+    if (!u.alive || u.team !== "blue" || u.isPlayer || u.aboard || u.drop) continue;
+    if (u.pos.distanceTo(J.pos) > 3.6) continue;
+    if (!J.gunner && !J.playerGun) { J.gunner = u; u.aboard = J; u.crouch = false; FX.driveSound("hatch", J.pos, 0.7); B.toast(`${u.name} ON THE GUN`); }
+    else if (J.riders.length < 3) { J.riders.push(u); u.aboard = J; show(u, false); FX.driveSound("door_close", J.pos, 0.6); }
   }
 }
 function blockedJeep(x, z, yaw, y) {

@@ -277,6 +277,10 @@ const firstTouch = () => { startMusic(); removeEventListener("pointerdown", firs
 addEventListener("pointerdown", firstTouch); addEventListener("keydown", firstTouch);
 window.__music = { renderMusic };
 $("optShadows").addEventListener("change", e => setShadows(+e.target.value));
+// (the battle's lighting: CINEMATIC bakes how much sky and bounced sun every corner of the village gets, and adds the
+//  sun's shafts through the haze; STANDARD is the plain light, for slower machines. Read by battle.js as it loads)
+{ const g = $("optGfx"); try { g.value = localStorage.getItem("peacekeeper.gfx") === "standard" ? "standard" : "cinematic"; } catch {}
+  g.addEventListener("change", () => { try { localStorage.setItem("peacekeeper.gfx", g.value); } catch {} }); }
 $("optFov").addEventListener("input", e => setFov(+e.target.value));
 
 
