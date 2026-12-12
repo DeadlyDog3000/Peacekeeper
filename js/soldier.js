@@ -10,7 +10,7 @@ import { setRenderer } from "./rk/core.js";
 import { post, renderFrame } from "./rk/post.js";
 import { fitHead } from "./face.js";
 import { makeGlove, wearGlove, wrap, meshDist, seatPalm } from "./hands.js";
-import { buildGun } from "./arms.js";
+import { buildGun, WEAPONS } from "./arms.js";
 import { M, initMats, mesh, helmet, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse } from "./kit.js";
 
 const Q = new URLSearchParams(location.search);
@@ -167,7 +167,7 @@ async function loadSoldier() {
   earsUnderCups();
   model.updateMatrixWorld(true);
   progress(0.62, "CHECKING WEAPONS");
-  guns = await loadGuns(loader, ["m4", "akm", "g3", "l85", "svd", "pistol"]);
+  guns = await loadGuns(loader, Object.keys(WEAPONS));   // (every gun: the armoury, the gunsmith and the squad's rifles show them all)
   progress(0.8, "ISSUING KIT");
   buildGear();
 }

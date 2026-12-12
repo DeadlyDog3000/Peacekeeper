@@ -28,8 +28,17 @@ A modern war game on the eastern front, by DeadlyDog Productions. Plain HTML + t
 Run: serve the folder (e.g. `python3 -m http.server`) and open it. Drag the soldier to turn him; scroll to zoom in.
 In battle: WASD, Shift run, C crouch (hold C to go prone), mouse aim, left button fire, right button sights, R reload,
 Q / E shoulder (lean while aiming), U fly an FPV drone (one must be in the pack, $250 at the armoury), K the squad clears
-the village house by house, F at the armoury (the pack only: guns and kit are chosen before you deploy), F at the helipad
-or the motor pool to call in and take the helicopter or the tank, Esc pause. Every house and the barn can be entered.
+the village house by house, F at the armoury (the pack only: guns and kit are chosen before you deploy), M the war map,
+N the recon drone, Esc pause. Every house and the barn can be entered.
+
+Vehicles: hold F at the helipad or the motor pool for the vehicle request tablet. ORDER buys one (once: the Humvee
+$3,500, the armoured Humvee $5,500, the Little Bird $7,000, the Black Hawk $18,000, the tank $30,000; lost, bought again),
+CALL IN sends one you own. Flying is assisted: mouse turns, W/S forward and back, A/D sideways, Space up, Ctrl down; J
+flying puts the squad out (fast-rope under 35 m in a hover, parachutes over 110 m; then they clear the village). In a
+Humvee the nearest man takes the roof .50 and fires on what he sees; G swaps you between the wheel and the gun.
+
+The squad: each man's rifles are his own, bought for him in the barracks (SQUAD tab, the WEAPON button on his row); the
+M4 is issued free.
 
 The war map is shared: `server/pkserver.cjs` (on the game server, behind Caddy at `/pk/*`) keeps each sector's hold,
 moved by every battle's result, and the count of who's in the theatre. Co-op: HOST CO-OP on the war map gives a

@@ -15,7 +15,7 @@ import { initMats, M, mesh, cyl } from "./kit.js";
 // handguard's middle (y) and where the left hand holds it (z); butt: the end of the stock (z)
 export const WEAPONS = {
   m4: { vel: 910, mass: 3.1, railLen: [-0.07, 0.06], cls: "CARBINE", name: "M4A1", cal: "5.56×45mm NATO", kind: "rifle", rpm: 800, modes: ["auto", "semi"], dmg: 34, mag: 30, spare: 180, spread: 0.0035, hip: 0.03, recoil: 1, snd: "ar", vol: 1,
-    muzzle: [0, 0.08, 0.61], sight: [0.138, -0.16], irons: [[0.129, -0.01], [0.143, 0.41]], rail: [0.105, 0.04], side: [0.075, 0.33], butt: -0.248, reload: 2.2,
+    muzzle: [0, 0.08, 0.61], sight: [0.138, -0.16], irons: [[0.1325, 0.007], [0.138, 0.42]], rail: [0.105, 0.04], side: [0.075, 0.33], butt: -0.248, reload: 2.2,
     att: { muzzle: ["flash", "comp", "supp", "supp2"], optic: ["iron", "dot", "holo", "acog", "scope"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "The squad's carbine: light, quick, controllable on automatic." },
   akm: { vel: 715, mass: 3.6, railLen: [-0.06, 0.03], cls: "ASSAULT RIFLE", name: "AKM", cal: "7.62×39mm", kind: "rifle", rpm: 600, modes: ["auto", "semi"], dmg: 41, mag: 30, spare: 150, spread: 0.0055, hip: 0.034, recoil: 1.35, snd: "ak", vol: 1.05,
@@ -23,10 +23,10 @@ export const WEAPONS = {
     att: { muzzle: ["flash", "comp", "supp", "supp2"], optic: ["iron", "dot", "holo", "acog", "scope"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "Heavier round, heavier kick. Hits hard through cover." },
   g3: { vel: 800, mass: 4.4, railLen: [-0.06, 0.05], cls: "BATTLE RIFLE", name: "G3A3", cal: "7.62×51mm NATO", kind: "rifle", rpm: 550, modes: ["auto", "semi"], dmg: 56, mag: 20, spare: 120, spread: 0.003, hip: 0.037, recoil: 1.75, snd: "g3", vol: 1.15,
-    muzzle: [0, 0.103, 0.701], sight: [0.158, -0.13], irons: [[0.148, -0.01], [0.15, 0.55]], rail: [0.14, 0.08], side: [0.095, 0.35], butt: -0.322, hg: [0.101, 0.25], reload: 2.6,
+    muzzle: [0, 0.103, 0.701], sight: [0.158, -0.13], irons: [[0.151, -0.01], [0.157, 0.55]], rail: [0.14, 0.08], side: [0.095, 0.35], butt: -0.322, hg: [0.101, 0.25], reload: 2.6,
     att: { muzzle: ["flash", "comp", "supp", "supp2"], optic: ["iron", "dot", "holo", "acog", "scope"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "A battle rifle. Two shots where a carbine needs three; hard to hold on automatic." },
-  l85: { vel: 940, mass: 4.1, railLen: [-0.05, 0.07], cls: "BULLPUP RIFLE", name: "L85A1", cal: "5.56×45mm NATO", kind: "rifle", rpm: 700, modes: ["auto", "semi"], dmg: 34, mag: 30, spare: 180, spread: 0.0028, hip: 0.031, recoil: 0.9, snd: "ar", vol: 0.95,
+  l85: { vel: 940, mass: 4.1, railLen: [-0.05, 0.07], cls: "BULLPUP RIFLE", name: "L85A1", cal: "5.56×45mm NATO", kind: "rifle", rpm: 700, modes: ["auto", "semi"], dmg: 34, mag: 30, spare: 180, spread: 0.0028, hip: 0.031, recoil: 0.9, snd: "l85", vol: 0.95,
     muzzle: [0, 0.099, 0.434], sight: [0.195, -0.2], irons: [[0.194, -0.12], [0.197, 0.22]], rail: [0.2, -0.06], side: [0.1, 0.24], butt: -0.354, hg: [0.1, 0.19], reload: 2.6,
     att: { muzzle: ["flash", "comp", "supp", "supp2"], optic: ["iron", "dot", "holo", "acog", "scope"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "A bullpup: a full-length barrel in a short gun. Accurate, steady." },
@@ -34,12 +34,38 @@ export const WEAPONS = {
     muzzle: [0, 0.079, 0.955], sight: [0.149, -0.15], rail: [0.148, 0.0], side: [0.08, 0.4], butt: -0.267, hg: [0.084, 0.27], reload: 2.8, builtin: "pso",
     att: { muzzle: ["flash", "supp2"], optic: ["pso"], laser: ["none"], mag: ["std"] },
     desc: "Marksman's rifle with its own 4× PSO-1. Semi-automatic, one round in the chest is enough." },
+  // (the newer guns, from "CC0 Flat Guns East", the Mosin from "Various Small Arms", the RPG-7 from "low poly rpg7":
+  //  tools/blender/arms.py. eyeBack: how far behind the rear sight the eye sits, where that isn't a hand's breadth)
+  ak12: { vel: 900, mass: 3.5, railLen: [-0.08, 0.06], cls: "ASSAULT RIFLE", name: "AK-12", cal: "5.45×39mm", kind: "rifle", rpm: 700, modes: ["auto", "semi"], dmg: 33, mag: 30, spare: 180, spread: 0.003, hip: 0.032, recoil: 0.95, snd: "ak12", vol: 1,
+    muzzle: [0, 0.095, 0.61], sight: [0.18, -0.16], irons: [[0.18, -0.005], [0.175, 0.51]], rail: [0.165, 0.08], side: [0.095, 0.34], butt: -0.33, hg: [0.1, 0.34], reload: 2.4,
+    att: { muzzle: ["flash", "comp", "supp", "supp2"], optic: ["iron", "dot", "holo", "acog", "scope"], laser: ["none", "peq"], mag: ["std", "ext"] },
+    desc: "The new Kalashnikov: the lighter 5.45 round and a rail on top. Steady on automatic." },
+  vityaz: { vel: 400, mass: 2.9, railLen: [-0.05, 0.05], cls: "SUBMACHINE GUN", name: "PP-19-01 VITYAZ", cal: "9×19mm", kind: "rifle", rpm: 750, modes: ["auto", "semi"], dmg: 25, mag: 30, spare: 210, spread: 0.0055, hip: 0.022, recoil: 0.55, snd: "smg", vol: 0.85,
+    muzzle: [0, 0.09, 0.455], sight: [0.17, -0.15], irons: [[0.17, 0.025], [0.165, 0.39]], rail: [0.145, 0.1], side: [0.09, 0.3], butt: -0.245, hg: [0.1, 0.31], reload: 2.0,
+    att: { muzzle: ["flash", "supp", "supp2"], optic: ["iron", "dot", "holo", "acog"], laser: ["none", "peq"], mag: ["std", "ext"] },
+    desc: "A 9 mm submachine gun on the AK's pattern. Quick in a house, weak past fifty metres." },
+  mp133: { vel: 400, mass: 3.4, railLen: [-0.04, 0.04], cls: "PUMP SHOTGUN", name: "MP-133", cal: "12 gauge buckshot", kind: "shotgun", rpm: 70, modes: ["semi"], dmg: 16, pellets: 9, choke: 0.035, mag: 6, spare: 30, spread: 0.004, hip: 0.03, recoil: 2.2, snd: "shotgun", vol: 1.2,
+    muzzle: [0, 0.072, 0.845], sight: [0.095, -0.16], irons: [[0.093, 0.25], [0.103, 0.835]], eyeBack: 0.42, rail: [0.093, 0.2], side: [0.04, 0.55], butt: -0.25, hg: [0.03, 0.45], reload: 3.4,
+    att: { muzzle: ["none"], optic: ["iron", "dot", "holo"], laser: ["none", "peq"], mag: ["std"] },
+    desc: "Nine pellets of buckshot a shot. In a room nothing puts a man down faster; across the street, little." },
+  saiga: { vel: 400, mass: 3.8, railLen: [-0.05, 0.05], cls: "SEMI-AUTOMATIC SHOTGUN", name: "SAIGA-12", cal: "12 gauge buckshot", kind: "shotgun", rpm: 240, modes: ["semi"], dmg: 15, pellets: 9, choke: 0.04, mag: 8, spare: 32, spread: 0.004, hip: 0.032, recoil: 2.0, snd: "saiga", vol: 1.2,
+    muzzle: [0, 0.12, 0.665], sight: [0.215, -0.15], irons: [[0.215, 0.045], [0.21, 0.555]], rail: [0.19, 0.1], side: [0.11, 0.42], butt: -0.325, hg: [0.11, 0.42], reload: 2.8,
+    att: { muzzle: ["none"], optic: ["iron", "dot", "holo"], laser: ["none", "peq"], mag: ["std", "ext"] },
+    desc: "A shotgun built on the Kalashnikov: a box magazine, and a shot as fast as you pull." },
+  mosin: { vel: 865, mass: 4.0, railLen: [0, 0], cls: "BOLT-ACTION RIFLE", name: "MOSIN-NAGANT 91/30", cal: "7.62×54mmR", kind: "rifle", rpm: 40, modes: ["semi"], dmg: 95, mag: 5, spare: 40, spread: 0.0012, hip: 0.05, recoil: 2.4, snd: "mosin", vol: 1.25,
+    muzzle: [0, 0.035, 0.915], sight: [0.065, -0.16], irons: [[0.0705, 0.3], [0.0748, 0.9]], eyeBack: 0.42, rail: [0.07, 0.3], side: [0.04, 0.5], butt: -0.295, hg: [0.005, 0.3], reload: 3.6,
+    att: { muzzle: ["none"], optic: ["iron"], laser: ["none"], mag: ["std"] },
+    desc: "A hundred years old and still in the line. The bolt to work after every shot; one is enough." },
+  rpg7: { vel: 115, mass: 6.3, railLen: [0, 0], cls: "ROCKET LAUNCHER", name: "RPG-7", cal: "PG-7V rocket", kind: "launcher", rpm: 30, modes: ["semi"], dmg: 0, mag: 1, spare: 0, spread: 0.004, hip: 0.04, recoil: 1.2, snd: "rpg", vol: 1.4,
+    muzzle: [0, 0.09, 0.21], sight: [0.04, -0.3], irons: [[0.138, -0.14], [0.15, 0.15]], rail: [0.1, -0.1], side: [0.05, 0.1], butt: -0.3, hg: [0.07, 0.14], reload: 4.2,
+    att: { muzzle: ["none"], optic: ["iron"], laser: ["none"], mag: ["std"] },
+    desc: "The PG-7V: through a tank's side, or in at a window. Each rocket bought at the armoury." },
   pistol: { vel: 253, mass: 1.1, railLen: [0, 0], cls: "PISTOL", name: "M1911", cal: ".45 ACP", kind: "pistol", rpm: 420, modes: ["semi"], dmg: 38, mag: 8, spare: 40, spread: 0.008, hip: 0.02, recoil: 1.6, snd: "pistol", vol: 0.85,
     muzzle: [0, 0.068, 0.19], sight: [0.096, -0.3], irons: [[0.095, -0.01], [0.096, 0.17]], rail: [0.09, -0.03], side: [0.058, 0.115], butt: 0, reload: 1.7,
     att: { muzzle: ["none", "supp"], optic: ["iron", "rmr"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "Sidearm. When the rifle runs dry, it's faster to draw than to reload." },
 };
-export const PRIMARIES = ["m4", "akm", "g3", "l85", "svd"], SECONDARIES = ["pistol"];
+export const PRIMARIES = ["m4", "akm", "ak12", "g3", "l85", "vityaz", "mp133", "saiga", "mosin", "svd", "rpg7"], SECONDARIES = ["pistol"];
 
 // ---------------------------------------------------------------------------------------------------- attachments
 // quiet: the report's loudness left by a suppressor; hear: how far off the hostiles hear it (m); flash: what's left of
@@ -216,7 +242,7 @@ export function buildGun(guns, key, att = defaultAtt(key)) {
   //  the rear sight and the front post's tip; info.tilt, how far that line climbs from the bore's, for the hold to
   //  take out, so it's the sights that point where he looks)
   else if (w.irons && (!op || att.optic === "iron")) {
-    const [[yr, zr], [yf, zf]] = w.irons, t = Math.atan2(yf - yr, zf - zr), back = w.kind === "pistol" ? -w.sight[1] : 0.1;
+    const [[yr, zr], [yf, zf]] = w.irons, t = Math.atan2(yf - yr, zf - zr), back = w.kind === "pistol" ? -w.sight[1] : w.eyeBack || 0.1;
     info.eye.set(0, yr - Math.sin(t) * back, zr - Math.cos(t) * back); info.tilt = t;
   }
   if (op && op.builtin) info.opticObj = null;

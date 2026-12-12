@@ -11,6 +11,10 @@
 - **g3.glb, l85.glb, svd.glb** — from "Various Small Arms (assault rifles, sniper, pistol)", public domain, OpenGameArt
   (https://opengameart.org/content/various-small-arms-assault-rifles-sniper-pistol); untextured, given steel, wood and
   polymer materials by tools/blender/arms.py.
+- **mosin.glb** — the Mosin-Nagant from the same "Various Small Arms" pack (public domain), materials by tools/blender/arms.py.
+- **ak12.glb, vityaz.glb, mp133.glb, saiga.glb** — from "CC0 Flat Guns East" by Pichuliru, CC0, OpenGameArt
+  (https://opengameart.org/sites/default/files/flat_guns_east.zip).
+- **rpg7.glb** — "low poly rpg7" by Lucian Pavel, CC0, OpenGameArt (https://opengameart.org/content/low-poly-rpg7).
 - **pistol.glb** — "Pistol" by Loafbrr (https://loafbrr.itch.io/), OpenGameArt (https://opengameart.org/content/pistol-5),
   credited by name as its page asks; its maps repainted by tools/pistolpaint.py.
 - **heads/** — MakeHuman heads built with MPFB (tools/blender/mpfb_head.py), MakeHuman assets CC0.
@@ -20,7 +24,22 @@
 - **vehicles/fpv.glb** — "Combat FPV drone" by Amaranthus_retroflexus
   (https://sketchfab.com/3d-models/combat-fpv-drone-df640a20c2af49a6af7c371b2d49d51f), licensed under CC BY 4.0
   (http://creativecommons.org/licenses/by/4.0/). Decimated and its textures brought down to 512 px by tools/blender/fpv.py.
-- **vehicles/mi8.glb** — "Russian Transport Heli" (a Mil Mi-8T) by Mateusz Woliński, jeandiz on Sketchfab
+- **vehicles/mh6.glb** — the MH-6 Little Bird, DeadlyDog Productions' own, modelled to its real dimensions by
+  tools/blender/mh6.py.
+- **vehicles/uh60.glb** — the UH-60 Black Hawk, DeadlyDog Productions' own, modelled to its real dimensions by
+  tools/blender/uh60.py.
+- **vehicles/humvee.glb, vehicles/humvee_armoured.glb** — the M1151 Humvee with its roof .50 (open, and with the gunner's
+  shield), DeadlyDog Productions' own, modelled to its real dimensions by tools/blender/humvee.py.
+- **vehicles/mi8.glb** (the enemy's helicopter) — "Russian Transport Heli" (a Mil Mi-8T) by Mateusz Woliński, jeandiz on Sketchfab
   (https://sketchfab.com/3d-models/russian-transport-heli-ab981d28f7124a489cd1b1992b2e467b), licensed under CC BY 4.0
   (http://creativecommons.org/licenses/by/4.0/). Repainted from its airline silver to olive drab and its textures brought
   down by tools/blender/mi8.py.
+
+# Sounds
+
+- **sounds/guns/** — the gunshots are from "The Free Firearm Sound Library" (CC0), OpenGameArt
+  (https://opengameart.org/content/the-free-firearm-sound-library): each gun its own takes, near and mid-distance (the L85
+  from its AR-15, the AK-12 from its AK-47 pitched a touch higher, the Saiga from its Winchester Model 12, the Mosin, the
+  Mossberg 500 and Benelli Nova, the Carl Gustav M/45), cut and levelled with ffmpeg.
+- **sounds/guns/rpg_near_*.ogg** — the RPG's launch, cut from "U.S. Paratroopers Fire Polish RPGs", US Army, public domain,
+  Wikimedia Commons (https://commons.wikimedia.org/wiki/File:U.S._Paratroopers_Fire_Polish_RPGs.ogv).

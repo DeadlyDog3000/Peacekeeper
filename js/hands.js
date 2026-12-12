@@ -28,7 +28,9 @@ function mats() {
 }
 const seg = (len, r, mat) => { const g = new THREE.CapsuleGeometry(r, Math.max(0.001, len - r * 0.6), 4, 10); g.translate(0, len / 2, 0); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m; };
 
-export function makeGlove(side) {
+// opts.thumb: { dir, axis } in the hand's frame (x across the knuckles toward the thumb's side for t = 1, y along the
+// fingers, z the back of the hand) — a support hand's thumb laid along the side of a handguard instead of across the palm
+export function makeGlove(side, opts = {}) {
   mats();
   const t = side === "R" ? -1 : 1;   // which way the thumb is
   const root = new THREE.Group(); root.matrixAutoUpdate = true;
@@ -57,12 +59,12 @@ export function makeGlove(side) {
   }
   // the thumb: from the ball of the hand, out and forward along the palm's side; it closes across the palm
   { const base = new THREE.Group(); base.position.set(t * 0.03, 0.03, -0.01); root.add(base);
-    const dir = new THREE.Vector3(t * 0.62, 0.72, -0.32).normalize(), back = new THREE.Vector3(0, 0, 1);
+    const T0 = opts.thumb, dir = (T0 ? new THREE.Vector3(t * T0.dir[0], T0.dir[1], T0.dir[2]) : new THREE.Vector3(t * 0.62, 0.72, -0.32)).normalize(), back = new THREE.Vector3(0, 0, 1);
     const z = back.clone().addScaledVector(dir, -back.dot(dir)).normalize(), x = new THREE.Vector3().crossVectors(dir, z);
     base.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, dir, z));
     const chain = []; let parent = base;
     // (its bend: down toward the palm and in toward the fingers)
-    const axis = new THREE.Vector3(-1, 0, -t * 0.55).normalize();
+    const axis = (T0 && T0.axis ? new THREE.Vector3(T0.axis[0], T0.axis[1], -t * T0.axis[2]) : new THREE.Vector3(-1, 0, -t * 0.55)).normalize();
     for (let i = 0; i < 3; i++) {
       const j = new THREE.Group(); if (i > 0) j.position.set(0, THUMB.len[i - 1], 0); parent.add(j);
       j.add(seg(THUMB.len[i], THUMB.r * (1 - i * 0.07), i === 2 ? PAD : MAT));

@@ -117,6 +117,64 @@ def bake(o, size=1024):
     nt.links.new(sep.outputs["Green"], b.inputs["Roughness"]); nt.links.new(sep.outputs["Blue"], b.inputs["Metallic"])
     o.data.materials.clear(); o.data.materials.append(m)
 
+if KIND == "east":
+    # "CC0 Flat Guns East" (Pichuliru, OpenGameArt, CC0): its glb, rigged, flat colours named by what they are
+    SRC = os.environ.get("GUN_SRC") or A[4]
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+    bpy.ops.import_scene.gltf(filepath=SRC)
+    for o in list(bpy.data.objects):
+        if o.type != "MESH" or o.name.startswith("Icosphere"): bpy.data.objects.remove(o)
+    for o in bpy.data.objects:
+        mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
+    def classify_name(n):
+        n = n.lower()
+        if "brown" in n or "red" in n: return "wood"
+        if "black" in n or "blue" in n: return "polymer"
+        if "light" in n or "white" in n: return "steel_bright"
+        return "steel"
+    for o in bpy.data.objects:
+        for i, m in enumerate(o.data.materials):
+            if m: o.data.materials[i] = mat(classify_name(m.name))
+    KIND = "small"
+if KIND == "rpg":
+    # "low poly rpg7" (Lucian Pavel, OpenGameArt, CC0): its fbx and its one texture. It lies tilted: the tube's axis
+    # found from its points and turned onto +Y, the warhead forward, the grips down; the grenade kept apart as <key>_mag
+    SRC = A[4]
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+    bpy.ops.import_scene.fbx(filepath=SRC)
+    for o in list(bpy.data.objects):
+        if o.type != "MESH": bpy.data.objects.remove(o)
+    objs = [o for o in bpy.data.objects]
+    for o in objs:
+        mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
+    apply_all(objs)
+    import numpy as np
+    P = np.array([list(v.co) for o in objs for v in o.data.vertices]); c = P.mean(0)
+    u, sv, vt = np.linalg.svd(P - c, full_matrices=False); ax = Vector(vt[0]).normalized()
+    rocket = [o for o in objs if "rocket" in o.name.lower()][0]; body = [o for o in objs if o is not rocket][0]
+    rc = Vector(np.array([list(v.co) for v in rocket.data.vertices]).mean(0))
+    if (rc - Vector(c)).dot(ax) < 0: ax = -ax
+    R = ax.rotation_difference(Vector((0, 1, 0))).to_matrix().to_4x4()
+    for o in objs: o.data.transform(Matrix.Translation(-Vector(c))); o.data.transform(R)
+    # (roll: the grips hang down, -Z)
+    gp = [v.co for v in body.data.vertices]; ys = [v.y for v in gp]; y0, y1 = min(ys), max(ys)
+    mid = [v for v in gp if abs(v.y - (y0 * 0.6 + y1 * 0.4)) < (y1 - y0) * 0.12]
+    far = max(mid, key=lambda v: v.x * v.x + v.z * v.z); ang = math.atan2(far.x, -far.z)
+    for o in objs: o.data.transform(Matrix.Rotation(ang, 4, "Y"))
+    if sum(v.co.z for v in body.data.vertices) / len(body.data.vertices) > 0: [o.data.transform(Matrix.Rotation(math.pi, 4, "Y")) for o in objs]   # (the grips below the tube)
+    vs = [v.co for o in objs for v in o.data.vertices]; L = max(v.y for v in vs) - min(v.y for v in vs)
+    for o in objs: o.data.transform(Matrix.Scale(LEN / L, 4))
+    vs = [v.co for o in objs for v in o.data.vertices]
+    cc = Vector(((min(v.x for v in vs) + max(v.x for v in vs)) / 2, (min(v.y for v in vs) + max(v.y for v in vs)) / 2, (min(v.z for v in vs) + max(v.z for v in vs)) / 2))
+    for o in objs: o.data.transform(Matrix.Translation(-cc)); o.data.update()
+    body.name = KEY; rocket.name = KEY + "_mag"
+    for o in objs:
+        for m in o.data.materials:
+            if m and m.use_nodes:
+                for n in m.node_tree.nodes:
+                    if n.type == "TEX_IMAGE" and n.image and n.image.size[0] > 1024: n.image.scale(1024, 1024)
+        bpy.context.view_layer.objects.active = o; o.select_set(True)
+        bpy.ops.object.shade_smooth_by_angle(angle=math.radians(40))
 if KIND == "small":
     for o in list(bpy.data.objects):
         if o.type != "MESH": bpy.data.objects.remove(o)
@@ -145,6 +203,7 @@ if KIND == "small":
     o.data.transform(Matrix.Translation(-c))
     # flat colours to materials
     for i, m in enumerate(o.data.materials):
+        if m.name in MATS: continue           # (already one of ours: the east pack's, by name)
         col = m.diffuse_color[:3]
         if m.use_nodes and m.node_tree.nodes.get("Principled BSDF"): col = m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value[:3]
         o.data.materials[i] = mat(classify(col))

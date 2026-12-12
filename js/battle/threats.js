@@ -361,7 +361,7 @@ const PILOT = { D: null, yaw: 0, pitch: 0, bat: 0, el: null };
 if (window.__th) window.__th.pilot = PILOT;
 export const pilotActive = () => !!PILOT.D;
 export function callStrike() {
-  if (PILOT.D) { pilotBoom(PILOT.D.pos.clone(), null); return; }
+  if (PILOT.D) { if (!PILOT.recon) pilotBoom(PILOT.D.pos.clone(), null); return; }
   const P = B.player(); if (!P || !P.alive) return;
   if (!B.fpvs()) { B.toast("NO FPV DRONE IN YOUR PACK · BUY ONE AT THE ARMOURY"); return; }
   B.useFpv(); FX.radioSound();
@@ -373,13 +373,43 @@ export function callStrike() {
   P.crouch = true;
   hud(true); B.toast(`FPV UP · ${B.fpvs()} MORE IN THE PACK · U TO DETONATE`);
 }
+// N: the recon drone ($100 a flight, one in the pack for each). Flown the same way but slower and higher, two minutes of
+// battery, no warhead: every enemy its camera has in view, with nothing between, is marked on the map (M). N again
+// brings it down where it is; into a wall or the ground, it's lost.
+export function callRecon() {
+  if (PILOT.D) { if (PILOT.recon) { B.toast("RECON DRONE · LANDED"); B.scene.remove(PILOT.D.g); pilotEnd(); } return; }
+  const P = B.player(); if (!P || !P.alive) return;
+  if (!B.recons || !B.recons()) { B.toast("NO RECON DRONE IN YOUR PACK · $100 AT THE ARMOURY"); return; }
+  B.useRecon(); FX.radioSound();
+  const { g, props, spinY } = droneModel(true);
+  const fwd = new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw));
+  g.position.copy(P.pos).addScaledVector(fwd, 0.8); g.position.y = Math.max(P.pos.y, height(g.position.x, g.position.z)) + 1.6; B.scene.add(g);
+  PILOT.D = { g, props, spinY, pos: g.position, vel: new THREE.Vector3(0, 5, 0), snd: FX.engineLoop("drone"), t: 0, spotT: 0, seen: 0 };
+  PILOT.yaw = P.yaw; PILOT.pitch = -0.3; PILOT.bat = 120; PILOT.recon = true; D_climb = 2.2;
+  P.crouch = true;
+  hud(true); B.toast("RECON DRONE UP · WHAT IT SEES GOES ON THE MAP (M) · N TO LAND");
+}
+let D_climb = 0;
+export const dronePos = () => PILOT.D ? PILOT.D.pos : null;
+// (its camera: every enemy in a cone ahead of it, within 320 m, with a clear line)
+function reconLook(D) {
+  D.spotT -= 1; if (D.spotT > 0) return; D.spotT = 8;
+  const look = new THREE.Vector3(Math.sin(PILOT.yaw) * Math.cos(PILOT.pitch), Math.sin(PILOT.pitch), Math.cos(PILOT.yaw) * Math.cos(PILOT.pitch)), cos = Math.cos(0.75);
+  for (const u of B.units) {
+    if (!u.alive || u.team !== "red") continue;
+    const to = u.chest.sub(D.pos), d = to.length(); if (d > 320) continue; to.normalize(); if (to.dot(look) < cos) continue;
+    const h = B.cast(D.pos, to, d - 0.6, B.player(), false); if (h.point && !h.unit) continue;
+    if (B.spot) { const was = u.spottedBy; B.spot(u, "drone"); if (!was) { u.spottedBy = "drone"; D.seen++; } }
+  }
+}
 // the mouse and keys, while you fly it (battle.js passes them on)
 export function pilotSteer(IN, dt) {
   const D = PILOT.D; if (!D) return;
   PILOT.yaw -= IN.dx * 0.0024; PILOT.pitch = Math.max(-1.45, Math.min(0.9, PILOT.pitch - IN.dy * 0.0024));
-  const k = IN.keys, spd = k.KeyW ? 32 : k.KeyS ? 7 : 19;
+  const k = IN.keys, spd = PILOT.recon ? (k.KeyW ? 20 : k.KeyS ? 3 : 10) : k.KeyW ? 32 : k.KeyS ? 7 : 19;
   const look = new THREE.Vector3(Math.sin(PILOT.yaw) * Math.cos(PILOT.pitch), Math.sin(PILOT.pitch), Math.cos(PILOT.yaw) * Math.cos(PILOT.pitch));
-  const want = look.multiplyScalar(spd); want.y += (k.Space ? 7 : 0) - (k.ControlLeft || k.ControlRight || k.KeyC ? 7 : 0);
+  const want = PILOT.recon ? new THREE.Vector3(Math.sin(PILOT.yaw) * spd, 0, Math.cos(PILOT.yaw) * spd) : look.multiplyScalar(spd);   // (the recon quad holds its height: the mouse only aims its camera)
+  want.y += (k.Space ? 7 : 0) - (k.ControlLeft || k.ControlRight || k.KeyC ? 7 : 0);
   D.vel.lerp(want, Math.min(1, dt * 2.2));
 }
 // the view: from its nose, rolled into its turns
@@ -403,6 +433,19 @@ function pilotUpdate(dt) {
   const h = step > 0.001 ? B.cast(D.pos, dir, step + 0.35, P, D.t > 0.8) : {};   // (clear of your own hands and the men by you as it goes up)
   const T = ST.tank;
   const nearTank = T && T.alive && D.pos.distanceTo(T.pos.clone().add(new THREE.Vector3(0, 1.2, 0))) < 3.6;
+  if (PILOT.recon) {
+    // (the recon drone: no warhead; it looks, and what it hits, it's lost on)
+    reconLook(D);
+    if (D_climb > 0) { D_climb -= dt; D.vel.y = Math.max(D.vel.y, 9); }
+    if (h.point || h.unit || h.target || D.pos.y < height(D.pos.x, D.pos.z) + 0.15) { B.toast("RECON DRONE DOWN"); FX.impact && h.point && FX.impact(h.point, h.normal, "dirt"); D.vel.set(0, -3, 0);
+      ST.drones.push({ g: D.g, props: D.props, spinY: D.spinY, recon: true, friendly: true, pos: D.pos, vel: D.vel, alive: false, state: "fall", t: 0, snd: { stop() {}, at() {} }, target: null }); pilotEnd(); return; }
+    D.pos.addScaledVector(D.vel, dt);
+    D.g.rotation.set(0, Math.atan2(D.vel.x, D.vel.z), 0); D.g.rotateX(Math.min(0.5, Math.hypot(D.vel.x, D.vel.z) * 0.02));
+    const far = D.pos.distanceTo(P.pos);
+    if (PILOT.bat <= 0 || far > 900) { B.toast(PILOT.bat <= 0 ? "RECON DRONE · BATTERY FLAT" : "RECON DRONE · SIGNAL LOST"); D.vel.y = -2;
+      ST.drones.push({ g: D.g, props: D.props, spinY: D.spinY, recon: true, friendly: true, pos: D.pos, vel: D.vel, alive: false, state: "fall", t: 0, snd: { stop() {}, at() {} }, target: null }); pilotEnd(); return; }
+    hud(false, far); return;
+  }
   if (nearTank || (h.target && h.target === T)) { pilotBoom(D.pos.clone(), T, dir); return; }
   if (h.point || h.unit || h.target) { pilotBoom(h.point ? h.point.clone() : D.pos.clone(), h.target || null, dir); return; }
   D.pos.addScaledVector(D.vel, dt);
@@ -433,7 +476,7 @@ function pilotBoom(at, target, dir = null) {
 }
 function pilotEnd() {
   const D = PILOT.D; if (!D) return;
-  D.snd.stop(); PILOT.D = null; hud(false, 0, true);
+  D.snd.stop(); PILOT.D = null; PILOT.recon = false; hud(false, 0, true);
 }
 // its picture: the camera's grain, the crosshair, the battery and the range; snow as the signal fades
 function hud(open, far = 0, close = false) {
@@ -447,6 +490,8 @@ function hud(open, far = 0, close = false) {
   if (close) { e.classList.remove("on"); return; }
   e.classList.add("on");
   e.querySelector("[data-bat]").textContent = `BATTERY ${Math.max(0, Math.ceil(PILOT.bat))}s`;
+  e.querySelector(".tl").firstChild.textContent = PILOT.recon ? "RECON · " : "FPV · ";
+  e.querySelector(".bl").textContent = PILOT.recon ? `MOUSE STEER · W/S SPEED · SPACE/CTRL UP/DOWN · N LAND · ${PILOT.D ? PILOT.D.seen : 0} SPOTTED` : "MOUSE STEER · W/S SPEED · SPACE/CTRL UP/DOWN · U DETONATE";
   const D = PILOT.D; if (!D) return;
   e.querySelector("[data-rng]").textContent = `${Math.round(far)} m · ${Math.round(D.vel.length() * 3.6)} km/h · ALT ${Math.round(D.pos.y - height(D.pos.x, D.pos.z))} m`;
   e.querySelector(".grain").style.opacity = (0.12 + Math.max(0, far - 350) / 350 * 0.7 + (PILOT.bat < 10 ? 0.2 : 0)).toFixed(2);
@@ -604,7 +649,47 @@ function heliUpdate(H, dt) {
   H.g.rotation.set(0, H.yaw, 0); H.body.rotation.z = H.state === "land" ? 0 : -turn / dt * 0.5;
   H.body.rotation.x = H.state === "land" ? 0 : H.state === "flare" ? -0.16 * Math.min(1, dLz / 60) : Math.min(0.14, sp * 0.0025);
 }
+// the RPG's rocket: off the launcher at 115 m/s on its booster, the sustainer burning and smoking behind it, the fins
+// spinning it; a little drop over a long way. What it hits gets the warhead: 85 mm shaped charge (a tank's side goes,
+// its front only hurt), the blast round about. Past 920 m it sets itself off, as the PG-7V does.
+const ROCKETS = [];
+let rocketGeo = null;
+const rocketMat = new THREE.MeshStandardMaterial({ color: 0x3f4632, roughness: 0.6, metalness: 0.2 });
+export function launchRocket(at, dir, by) {
+  // (the shape: the launcher's own rocket if it has one, centred; else a cone and a tube)
+  if (!rocketGeo) {
+    const src = by && by.op && by.op.mag;
+    if (src) { rocketGeo = src.geometry.clone(); rocketGeo.computeBoundingBox(); const c = rocketGeo.boundingBox.getCenter(new THREE.Vector3()); rocketGeo.translate(-c.x, -c.y, -c.z); }
+    else { rocketGeo = new THREE.CylinderGeometry(0.02, 0.042, 0.95, 10); rocketGeo.rotateX(Math.PI / 2); }
+  }
+  const g = new THREE.Mesh(rocketGeo, by && by.op && by.op.mag ? by.op.mag.material : rocketMat); g.castShadow = true;
+  g.position.copy(at).addScaledVector(dir, 0.5); B.scene.add(g);
+  const r = { g, v: dir.clone().multiplyScalar(115), by, t: 0, puff: 0, d: 0, snd: null };   // (its roar is in the launch recording)
+  ROCKETS.push(r); aimRocket(r);
+}
+function aimRocket(r) { r.g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), r.v.clone().normalize()); }
+function rocketUpdate(dt) {
+  for (let i = ROCKETS.length - 1; i >= 0; i--) { const r = ROCKETS[i]; r.t += dt;
+    r.v.y -= 2.2 * dt;
+    const step = r.v.length() * dt, dir = r.v.clone().normalize(), h = B.cast(r.g.position, dir, step + 0.3, r.by, true);
+    r.puff -= dt; if (r.puff <= 0) { r.puff = 0.016; FX.column(r.g.position.clone().addScaledVector(dir, -0.6), 0.16, 3, 0xd6d2c8); }
+    r.d += step;
+    if (h.point || h.target || r.d > 920 || r.g.position.y < height(r.g.position.x, r.g.position.z)) {
+      const p = h.point ? h.point.clone() : r.g.position.clone(); B.scene.remove(r.g); ROCKETS.splice(i, 1); if (r.snd) r.snd.stop();
+      if (h.target && h.target === ST.tank && ST.tank.alive) {
+        // (the hull's side and rear, or the turret's roof: through; the glacis and the turret's face: it shrugs it off, nearly)
+        const T = ST.tank, fwd = new THREE.Vector3(Math.sin(T.g.rotation.y), 0, Math.cos(T.g.rotation.y)), front = -dir.dot(fwd) > 0.75;
+        T.hp -= front ? 35 : 80; explode(p, 4, 160, r.by, 1.1);
+        if (T.hp <= 0) killTank(T); else B.toast(front ? "HIT ON ITS FRONT · TAKE IT IN THE SIDE" : "HIT · THE TANK IS STILL MOVING");
+      } else { if (h.target && h.target.onHit) h.target.onHit(h.target.air ? 600 : 120, r.by, p); explode(p, 6, 190, r.by, 1.15); }
+      continue;
+    }
+    r.g.position.addScaledVector(r.v, dt); r.g.rotateOnAxis(new THREE.Vector3(0, 0, 1), dt * 12); aimRocket(r);
+    if (r.snd) r.snd.at(r.g.position, 0, 0.6);
+  }
+}
 function projUpdate(dt) {
+  rocketUpdate(dt);
   for (let i = ST.proj.length - 1; i >= 0; i--) { const p = ST.proj[i]; p.t += dt;
     const step = p.v.length() * dt, dir = p.v.clone().normalize(), h = B.cast(p.g.position, dir, step, null, true);
     p.puff -= dt; if (p.puff <= 0) { p.puff = 0.03; FX.column(p.g.position.clone(), 0.12, 2.5, 0xaaa69e); }

@@ -310,15 +310,73 @@ function fence(parent, ax, az, bx, bz, gate = -1) {
   for (let i = 0; i < segs; i++) { const t = (i + 0.5) / segs; if (gate >= 0 && Math.abs(t - gate) < 1.6 / len) continue;
     const x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = height(x, z); COLLIDE.push({ min: new THREE.Vector3(x - 0.5, y, z - 0.5).addScaledVector(new THREE.Vector3(Math.abs(Math.cos(ang)), 0, Math.abs(Math.sin(ang))), 0.38), max: new THREE.Vector3(x + 0.5, y + 1.2, z + 0.5).addScaledVector(new THREE.Vector3(Math.abs(Math.cos(ang)), 0, Math.abs(Math.sin(ang))), -0.38), kind: "wood" }); }
 }
-// sandbags: a curved wall of them, three rows high
-let SANDBAG = null;
+// sandbags: a wall of filled bags, two deep, laid in a running bond like brickwork with a single row along the top.
+// Each bag is its own shape (a rounded pillow, slack at its tied end, its sides bulging) in woven burlap, each a
+// little different in colour and lie
+let SANDBAG = null, BAGS = null;
+function burlap() {
+  // (the weave: warp and weft threads over and under, uneven, some slub; a seam stitched along the bag's length)
+  const cv = document.createElement("canvas"); cv.width = cv.height = 256; const c = cv.getContext("2d");
+  c.fillStyle = "#b9a682"; c.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 4) for (let x = 0; x < 256; x += 4) {
+    const over = ((x >> 2) + (y >> 2)) % 2, v = 150 + rng() * 60 | 0;
+    c.fillStyle = over ? `rgb(${v + 30},${v + 14},${v - 22})` : `rgb(${v + 8},${v - 6},${v - 38})`;
+    if (over) c.fillRect(x, y + 0.5, 4, 3); else c.fillRect(x + 0.5, y, 3, 4);
+    c.fillStyle = "rgba(40,30,15,.35)"; c.fillRect(x + (over ? 0 : 3.5), y + (over ? 3.5 : 0), over ? 4 : 0.5, over ? 0.5 : 4);
+  }
+  for (let n = 0; n < 60; n++) { c.fillStyle = `rgba(${rng() < 0.5 ? "70,55,30" : "220,205,170"},${0.08 + rng() * 0.12})`; c.fillRect(rng() * 256, rng() * 256, 2 + rng() * 40, 1 + rng() * 2); }
+  c.strokeStyle = "rgba(60,45,25,.55)"; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(0, 128); c.lineTo(256, 128); c.stroke();
+  // (dirt, darker at the bottom where it has sat in the mud)
+  const gr = c.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, "rgba(60,45,25,0)"); gr.addColorStop(1, "rgba(60,45,25,.18)"); c.fillStyle = gr; c.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function bagShapes() {
+  // (a few shapes, each bag one of them, turned and tinted: a rounded box pinched to its tied end, the top settled)
+  const out = [];
+  for (let k = 0; k < 4; k++) {
+    const L = 0.31 + k * 0.012, H = 0.105, W = 0.17, g = new THREE.SphereGeometry(1, 22, 12), P = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) {
+      let nx = P.getX(i), ny = P.getY(i), nz = P.getZ(i);
+      const sp = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
+      // (squarish but soft: a superellipsoid)
+      nx = sp(nx, 0.45); ny = sp(ny, 0.6); nz = sp(nz, 0.5);
+      const u = nx, tied = Math.max(0, u - 0.72) / 0.28, open = Math.max(0, -u - 0.8) / 0.2;
+      // (the tied end gathered in, the folded end flatter; the sides bulging, the top settled in the middle)
+      let y = ny * H * (1 - 0.55 * Math.pow(Math.abs(u), 6)) * (1 - 0.6 * tied * tied) * (1 - 0.3 * open);
+      let z = nz * W * (1 - 0.35 * Math.pow(Math.abs(u), 6)) * (1 - 0.55 * tied * tied) * (1 + 0.06 * (1 - u * u));
+      if (ny > 0) y -= 0.012 * (1 - u * u) * (1 - nz * nz) * (1 + k * 0.3);
+      if (ny < 0) y *= 0.82;   // (flat underneath, where it sits)
+      P.setXYZ(i, u * L, y, z);
+      uv.setXY(i, u * 0.5 + 0.5, (Math.atan2(ny, nz) / Math.PI) * 0.5 + 0.5);
+    }
+    g.computeVertexNormals(); out.push(g);
+  }
+  return out;
+}
 function sandbags(parent, x, z, ry, len = 3.2, rows = 5) {
-  const g = []; const m = SANDBAG || (SANDBAG = new THREE.MeshStandardMaterial({ color: 0x9c8a66, roughness: 1, normalMap: tex("brown_mud_02", "nor"), normalScale: new THREE.Vector2(0.6, 0.6) }));
-  const base = new THREE.SphereGeometry(0.5, 10, 6); base.scale(0.62, 0.22, 0.36);
-  const y0 = height(x, z), c = Math.cos(ry), s = Math.sin(ry);
-  for (let r = 0; r < rows; r++) for (let i = 0; i < Math.floor(len / 0.6); i++) {
-    const lx = -len / 2 + (i + (r % 2) * 0.5) * 0.6 + 0.3; if (lx > len / 2) continue;
-    const b = base.clone(); b.rotateY(ry + R(-0.12, 0.12)); b.translate(x + lx * c + R(-0.02, 0.02), y0 + 0.1 + r * 0.19, z - lx * s + R(-0.02, 0.02)); g.push(b);
+  const m = SANDBAG || (SANDBAG = new THREE.MeshStandardMaterial({ map: burlap(), roughness: 0.97, vertexColors: true, normalMap: tex("brown_mud_02", "nor"), normalScale: new THREE.Vector2(0.35, 0.35) }));
+  BAGS = BAGS || bagShapes();
+  const g = [], y0 = height(x, z), c = Math.cos(ry), s = Math.sin(ry), step = 0.6, col = new THREE.Color();
+  // (the bags of a row overlap their neighbours a little, as they're pressed in; each row sits in the dips of the one under)
+  for (let r = 0; r < rows; r++) {
+    const top = r === rows - 1, deep = top ? [0] : [-0.155, 0.155];
+    for (const dz of deep) for (let i = 0; ; i++) {
+      const lx = -len / 2 + (i + (r % 2) * 0.5) * step * 0.98 + 0.3; if (lx > len / 2 - 0.05) break;
+      const b = BAGS[(rng() * BAGS.length) | 0].clone();
+      // (headers now and then in the back row: a bag laid across, binding the two rows)
+      const header = !top && dz > 0 && rng() < 0.18;
+      b.scale(1 + R(-0.05, 0.05), 1 + R(-0.08, 0.1), 1 + R(-0.05, 0.05));
+      if (rng() < 0.5) b.rotateY(Math.PI);
+      b.rotateZ(R(-0.04, 0.04)); b.rotateX(R(-0.05, 0.05)); b.rotateY((header ? Math.PI / 2 : 0) + R(-0.07, 0.07));
+      // (each its own shade: new bags pale, old ones greyed, a few muddy)
+      // (tan jute mostly, olive army bags among them, a few old ones bleached grey; some muddy)
+      const q = rng(), v = R(0.78, 0.95), mud = rng() < 0.18 ? 0.72 : 1;
+      if (q < 0.62) col.setRGB(0.86 * v, 0.76 * v, 0.6 * v); else if (q < 0.88) col.setRGB(0.6 * v, 0.6 * v, 0.44 * v); else col.setRGB(0.84 * v, 0.82 * v, 0.76 * v);
+      col.multiplyScalar(mud);
+      const n = b.attributes.position.count, cols = new Float32Array(n * 3); for (let k = 0; k < n; k++) { cols[k * 3] = col.r; cols[k * 3 + 1] = col.g; cols[k * 3 + 2] = col.b; } b.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+      const lz = dz + R(-0.015, 0.015) + (top ? R(-0.03, 0.03) : 0);
+      b.rotateY(ry); b.translate(x + lx * c + lz * s, y0 + 0.08 + r * 0.19 + R(-0.01, 0.01), z - lx * s + lz * c); g.push(b);
+    }
   }
   const ms = new THREE.Mesh(mergeGeometries(g), m); ms.castShadow = ms.receiveShadow = true; parent.add(ms);
   aabb(COLLIDE, x, z, len / 2, 0.3, y0 - 0.2, y0 + rows * 0.19 + 0.1, ry, "dirt"); aabb(BLOCK, x, z, len / 2, 0.3, y0 - 0.2, y0 + rows * 0.19 + 0.05, ry, "dirt");
@@ -557,7 +615,9 @@ function mergeStatic(stat, scene) {
   stat.traverse(o => {
     if (!o.isMesh) return;
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    for (const k of Object.keys(g.attributes)) if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
+    // (colours kept where the material uses them, as the sandbags' do; every other extra dropped, so all merge)
+    const keep = o.material.vertexColors ? ["position", "normal", "uv", "color"] : ["position", "normal", "uv"];
+    for (const k of Object.keys(g.attributes)) if (!keep.includes(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
     g.applyMatrix4(o.matrixWorld); g.morphAttributes = {};

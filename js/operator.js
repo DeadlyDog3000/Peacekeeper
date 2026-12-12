@@ -6,6 +6,7 @@
 // The kit is many small parts: on the template every piece hung on a bone is merged into one mesh per material, and
 // each glove, closed on its gun, into one more — a man is ~40 draws instead of ~400.
 import * as THREE from "three";
+import { flagCanvas } from "./flags.js";
 import { GLTFLoader } from "../lib/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "../lib/libs/meshopt_decoder.module.js";
 import * as SkeletonUtils from "../lib/utils/SkeletonUtils.js";
@@ -38,8 +39,10 @@ const HOLDS = (() => {
     akm: { R: grip([-0.009, -0.05, -0.02], [0, -0.86, -0.5], 0.012),
       L: { at: new THREE.Vector3(-0.009, 0.05, 0.3), fwd: new THREE.Vector3(-1, 0.4, 0.15).normalize(), up: new THREE.Vector3(0, -0.5, 0.2), turn: seatL } },
     // (the new rifles: the pivot is the middle of the pistol grip; the left hand under the handguard as on the M4)
-    ...Object.fromEntries([["g3", [0, -0.908, -0.419]], ["l85", [0, -0.97, -0.24]], ["svd", [0, -0.916, -0.401]]].map(([k, axis]) => [k, {
-      R: grip([0, 0, 0.008], axis, 0.013),
+    ...Object.fromEntries([["g3", [0, -0.908, -0.419]], ["l85", [0, -0.97, -0.24]], ["svd", [0, -0.916, -0.401]],
+      ["ak12", [0, -0.94, -0.35]], ["vityaz", [0, -0.94, -0.34]], ["saiga", [0, -0.95, -0.32]], ["mp133", [0, -0.97, -0.24]], ["mosin", [0, -0.97, -0.24], -0.025], ["rpg7", [0, -0.99, -0.1]]].map(([k, axis, dy = 0]) => [k, {
+      // (dy: lower on the wrist of a rifle whose sights sit low over its bore, so the thumb stays under the sight line)
+      R: grip([0, dy, 0.008], axis, 0.013),
       L: { at: new THREE.Vector3(-0.005, WEAPONS[k].hg[0] - 0.002, WEAPONS[k].hg[1]), fwd: new THREE.Vector3(-1, 0.4, 0.15).normalize(), up: new THREE.Vector3(0, -0.5, 0.2), turn: seatL } }])),
     // the pistol in both hands: the right round the grip; the left's palm on the grip's left side under the right, its
     // fingers wrapped over the right hand's, the thumb along the frame
@@ -49,8 +52,8 @@ const HOLDS = (() => {
 })();
 // for the reload: where the magazine goes in (the top of its well), and the charging handle or bolt the left hand works
 // after (null: none — the pistol's slide is released with the thumb)
-const MAGWELL = { m4: [0, -0.02, 0.07], akm: [0, -0.03, 0.1], g3: [0, -0.01, 0.13], l85: [0, -0.02, -0.11], svd: [0, -0.02, 0.05], pistol: [0, -0.07, -0.02] };
-const CHARGE = { m4: [0.0, 0.1, -0.11], akm: [-0.05, 0.075, 0.05], g3: [0.03, 0.12, 0.32], l85: [-0.05, 0.11, 0.0], svd: [-0.05, 0.07, -0.02], pistol: null };
+const MAGWELL = { ak12: [0, 0.05, 0.19], vityaz: [0, 0.02, 0.175], saiga: [0, 0.05, 0.225], mp133: [0, 0.02, 0.2], mosin: [0, 0.06, 0.3], rpg7: [0, 0.09, 0.21], m4: [0, -0.02, 0.07], akm: [0, -0.03, 0.1], g3: [0, -0.01, 0.13], l85: [0, -0.02, -0.11], svd: [0, -0.02, 0.05], pistol: [0, -0.07, -0.02] };
+const CHARGE = { ak12: [-0.05, 0.13, 0.15], vityaz: [-0.05, 0.12, 0.2], saiga: [-0.05, 0.14, 0.22], mp133: [0, 0.03, 0.45], mosin: [-0.05, 0.04, 0.23], rpg7: null, m4: [0.0, 0.1, -0.11], akm: [-0.05, 0.075, 0.05], g3: [0.03, 0.12, 0.32], l85: [-0.05, 0.11, 0.0], svd: [-0.05, 0.07, -0.02], pistol: null };
 // the hand's frame for a hold: the wrist (the hand bone's origin) 7.5 cm back from the palm, and its turn
 function handFrame(h) {
   const yA = h.fwd.clone().normalize(), xA = new THREE.Vector3().crossVectors(yA, h.up).normalize(), zA = new THREE.Vector3().crossVectors(xA, yA);
@@ -104,12 +107,9 @@ export const HEADS = ["soldier", "soldier2", "soldier3", "soldier4", "soldier5",
 const PATCH = new THREE.PlaneGeometry(0.072, 0.048), PATCHES = {};
 function flagPatch(k) {
   if (PATCHES[k]) return PATCHES[k];
-  const c = document.createElement("canvas"); c.width = 72; c.height = 48; const x = c.getContext("2d");
-  const bands = k === "ru" ? ["#f2f2f2", "#1c3f94", "#c8242b"] : ["#1f5aa6", "#f5cf2a"];
-  bands.forEach((col, i) => { x.fillStyle = col; x.fillRect(0, i * 48 / bands.length, 72, 48 / bands.length + 1); });
-  x.strokeStyle = "rgba(40,40,30,.8)"; x.lineWidth = 3; x.strokeRect(1.5, 1.5, 69, 45);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  return PATCHES[k] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 });
+  // (worn and dirty, its colours gone dull: js/flags.js)
+  const t = new THREE.CanvasTexture(flagCanvas(k, "patch", 108, 72)); t.colorSpace = THREE.SRGBColorSpace;
+  return PATCHES[k] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, metalness: 0, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
 }
 export async function operatorTemplate(key, { camo = "marpat", cover = null, gun = "m4", att = null, head = "soldier", gear = null } = {}) {
   const ck = key + ":" + head + ":" + gun + ":" + camo + (gear ? ":" + gear.pack + gear.radio + gear.helmet + gear.vest : "");
@@ -208,12 +208,14 @@ function sleeve(scene, bones, side, mat) {
 // both gloves closed on a gun: each set where its hold puts it on the gun (standing alone at the origin), its fingers
 // bent in until they lie on the gun's own surface, then merged into one mesh in the hand's frame
 // (a pistol's left hand closes over the right glove as well as the gun)
+export const SUPPORT_THUMB = { dir: [0.467, 0.103, -0.878], axis: [-0.068, 0, -0.998] };   // (up the near side, toward the muzzle; curling in)
 export function glovesFor(gun) {
   if (A.gloves[gun]) return A.gloves[gun];
   const src = A.guns[gun].pivot.clone(true); src.position.set(0, 0, 0); src.quaternion.identity(); src.updateMatrixWorld(true);
   let dist = meshDist(src); const out = {};
   for (const side of ["R", "L"]) {
-    const G = makeGlove(side), f = handFrame(HOLDS[gun][side]);
+    // (the support hand on a long gun: the thumb up the near side of the handguard, the fingers round the far side)
+    const G = makeGlove(side, side === "L" && WEAPONS[gun].kind !== "pistol" ? { thumb: SUPPORT_THUMB } : {}), f = handFrame(HOLDS[gun][side]);
     G.root.position.copy(f.wrist); G.root.quaternion.copy(f.q); G.root.updateMatrixWorld(true);
     wrap(G, dist, { most: 100, step: 1.5 });
     G.root.position.set(0, 0, 0); G.root.quaternion.identity();
@@ -357,14 +359,29 @@ export class Operator {
   // the gun along the aim (or lowered, running): a rifle's stock in the pocket of his right shoulder, its grip a stock's
   // length ahead and the sights at his cheek; a pistol out in both hands at arm's length, in front of his chest
   shoulder(dt) {
+    // (first aid: the rifle let down and in, the right forearm across his front for the left hand to work on)
+    const lowWas = this.lower, hk = this.hl ? Math.min(1, this.hl.p / 0.12) * Math.min(1, (1 - this.hl.p) / 0.12) : 0;
+    if (hk) this.lower = Math.max(this.lower, hk * 0.5);
+    // (through his eyes, running or lowered: his eye stays where it is when he aims — only the gun comes down)
+    let eye = null;
+    if (this.fpView && this.lower > 0.01) { const l = this.lower; this.lower = 0; this._shoulder(0); eye = [this.eyeW.clone(), this.eyeF.clone(), this.eyeU.clone(), this.eyeR.clone()]; this.lower = l; }
+    this._shoulder(dt);
+    if (eye) { this.eyeW.copy(eye[0]); this.eyeF = eye[1]; this.eyeU = eye[2]; this.eyeR = eye[3]; }
+    this.lower = lowWas;
+  }
+  _shoulder(dt) {
     const ch = this.bones.chest; ch.updateWorldMatrix(true, false); ch.getWorldPosition(_v);
-    const pitch = this.pitch * (1 - this.lower) - this.lower * 0.55;
+    const pitch = this.fpView ? this.pitch - this.lower * 0.3 : this.pitch * (1 - this.lower) - this.lower * 0.55;
     const fwd = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(this.yaw) * Math.cos(pitch));
     const right = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw)), up = new THREE.Vector3().crossVectors(fwd, right).multiplyScalar(-1);
     this.kick = Math.max(0, this.kick - dt * 9);
     let at;
     if (this.kind === "pistol") {
       at = _v.clone().addScaledVector(UP, 0.2 - this.lower * 0.25).addScaledVector(right, 0.05).addScaledVector(fwd, 0.44 - this.lower * 0.2 - this.kick * 0.03);
+      // (through his own eyes: brought up to eye height at arm's length, so his eye is at his face down the sights, not
+      //  sunk to the gun's height in his chest rig)
+      if (this.fpView) { const hd = this.bones.head.getWorldPosition(new THREE.Vector3());
+        at = hd.addScaledVector(UP, -0.01 - this.lower * 0.08).addScaledVector(right, 0.02).addScaledVector(fwd, 0.5 - this.lower * 0.15 - this.kick * 0.03); }
     } else {
       // (the butt in the pocket 11 cm ahead of the shoulder joint; the iron sights' line 9 cm over it, at his eye)
       const sh = this.bones.upper_armR.getWorldPosition(new THREE.Vector3()), w = this.w;
@@ -378,6 +395,7 @@ export class Operator {
       // (the gun tipped nose-down by the sights' own climb, so their line, not the bore's, runs along the look)
       const t = this.info.tilt || 0, e = this.info.eye, ey = e.y * Math.cos(t) - e.z * Math.sin(t), ez = e.y * Math.sin(t) + e.z * Math.cos(t);
       this.eyeW = (this.eyeW || new THREE.Vector3()).copy(a0).addScaledVector(right, -e.x).addScaledVector(u0, ey).addScaledVector(f0, ez);
+      if (this.kind === "pistol" && this.fpView) this.eyeW.addScaledVector(f0, -0.18);   // (his eye at his face, the pistol out at arm's length)
       this.eyeF = f0; this.eyeU = u0; this.eyeR = right;
     }
     this.gun.position.copy(at);
@@ -389,7 +407,9 @@ export class Operator {
     // (reloading: the gun canted over and dipped, brought in a little toward him so he can see the magazine well)
     if (this.rl) { const p = this.rl.t / this.rl.dur, k = Math.min(1, p / 0.1) * Math.min(1, (1 - p) / 0.1);
       this.gun.position.addScaledVector(fwd, -0.06 * k).addScaledVector(up, -0.04 * k);
-      this.gun.rotateZ(k * (this.kind === "pistol" ? 0.25 : 0.55)); this.gun.rotateX(k * 0.18); }
+      this.gun.rotateZ(k * (this.kind === "pistol" ? 0.25 : 0.55)); this.gun.rotateX(k * 0.18);
+      // (in first person: brought up and across into the middle of the view, so the change is seen, not done off-screen)
+      if (this.fpView) { this.gun.position.addScaledVector(right, -0.085 * k).addScaledVector(up, 0.075 * k).addScaledVector(fwd, 0.035 * k); this.gun.rotateY(-0.25 * k); } }
     this.gun.updateMatrixWorld(true);
   }
   arms() {
@@ -404,12 +424,13 @@ export class Operator {
       //  the handguard until it isn't — it hung in the air short of the gun before)
       if (sd === "L" && !this.rl) { const sh = this.bones.upper_armL.getWorldPosition(new THREE.Vector3()), reach = this._reachL ||= this.armLen("L"), fw = dirW(new THREE.Vector3(0, 0, 1));
         for (let k = 0; k < 20 && W.distanceTo(sh) > reach * 0.96; k++) W.addScaledVector(fw, -0.015); }
+      if (sd === "L" && this.hl && !this.rl) W = this.healHand(W);
       if (sd === "L" && this.rl) {
         this._lHome = W; const r = this.reloadHand(p); W = r.W;
-        if (this.mag) this.mag.visible = r.inGun;
+        if (this.mag) this.mag.visible = this.kind === "launcher" ? p > 0.71 : r.inGun;   // (a fired launcher is empty till the new rocket goes in)
         this._hasMag = r.hasMag;
       }
-      this.ik(sd, W, pole, _q.copy(this.gun.quaternion).multiply(f.q));
+      this.ik(sd, W, pole, this.gun.quaternion.clone().multiply(f.q));   // (its own: aim() below uses _q)
       // (the glove, closed already, on the hand)
       const ha = this.bones["hand" + sd]; ha.updateWorldMatrix(true, false); ha.matrixWorld.decompose(this.gloves[sd].position, this.gloves[sd].quaternion, _s);
       this.gloves[sd].updateMatrixWorld(true);
@@ -419,6 +440,38 @@ export class Operator {
     if (this.rl && this._hasMag) { hm.visible = true; const g = this.gloves.L; hm.position.copy(g.position).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion), 0.08);
       hm.quaternion.copy(this.gun.quaternion); if (this.mag) hm.position.sub(this.mag.position.clone().applyQuaternion(this.gun.quaternion).multiplyScalar(0)); hm.updateMatrixWorld(true); }
     else hm.visible = false;
+    this.healKitPose();
+  }
+  // first aid: the left wrist's place. A field dressing first torn out of its packet in front of his chest; then round
+  // and round the right forearm, the bandage roll in the hand, the wrapping growing on the arm as it goes
+  healHand(home) {
+    const H = this.hl, p = H.p, hk = Math.min(1, p / 0.12) * Math.min(1, (1 - p) / 0.12);
+    const fo = this.bones.forearmR.getWorldPosition(new THREE.Vector3()), ha = this.bones.handR.getWorldPosition(new THREE.Vector3());
+    const A = ha.clone().sub(fo).normalize(), C = fo.clone().lerp(ha, 0.5);
+    const u1 = new THREE.Vector3().crossVectors(A, UP).normalize(), u2 = new THREE.Vector3().crossVectors(A, u1).normalize();
+    const open = H.kind === "dressing" ? 0.3 : 0.08, wrap = Math.max(0, (p - open) / (0.92 - open));
+    let W;
+    if (p < open) { const ch = this.bones.chest.getWorldPosition(new THREE.Vector3()), fw = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+      W = ch.addScaledVector(fw, 0.32).addScaledVector(UP, -0.06 + Math.sin(p * 60) * 0.012); }
+    else { const th = H.t * Math.PI * 2 * 1.4; W = C.clone().addScaledVector(A, (wrap - 0.5) * 0.08).addScaledVector(u1, Math.cos(th) * 0.085).addScaledVector(u2, Math.sin(th) * 0.085); }
+    // (the things: the packet or the roll in the hand, the wrapping on the arm)
+    if (!this.healKit) {
+      const white = new THREE.MeshStandardMaterial({ color: 0xe9e5d8, roughness: 0.95 }), olive = new THREE.MeshStandardMaterial({ color: 0x5b6045, roughness: 0.8 });
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.055, 14), white), pack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.13, 0.025), olive);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.047, 0.044, 1, 16, 1, true), white); band.material = white.clone(); band.material.side = THREE.DoubleSide;
+      for (const m of [roll, pack, band]) { m.castShadow = true; m.visible = false; this.parent.add(m); }
+      this.healKit = { roll, pack, band };
+    }
+    this._healC = C; this._healA = A; this._healWrap = wrap; this._healOpen = p < open;
+    return home.clone().lerp(W, hk);
+  }
+  healKitPose() {
+    const K = this.healKit; if (!K) return;
+    const on = !!this.hl; K.roll.visible = on && !this._healOpen; K.pack.visible = on && this._healOpen && this.hl.kind === "dressing"; K.band.visible = on && this._healWrap > 0.02;
+    if (!on) return;
+    const g = this.gloves.L, gu = new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion);
+    for (const m of [K.roll, K.pack]) { m.position.copy(g.position).addScaledVector(gu, 0.085); m.quaternion.copy(g.quaternion); m.updateMatrixWorld(true); }
+    if (K.band.visible) { const L = 0.02 + this._healWrap * 0.09; K.band.scale.set(1, L, 1); K.band.position.copy(this._healC); K.band.quaternion.setFromUnitVectors(UP, this._healA); K.band.updateMatrixWorld(true); }
   }
   armLen(sd) { const up = this.bones["upper_arm" + sd], fo = this.bones["forearm" + sd], ha = this.bones["hand" + sd]; up.updateWorldMatrix(true, true);
     const S0 = up.getWorldPosition(new THREE.Vector3()), E0 = fo.getWorldPosition(new THREE.Vector3()), H0 = ha.getWorldPosition(new THREE.Vector3()); return S0.distanceTo(E0) + E0.distanceTo(H0); }
@@ -461,3 +514,6 @@ function aim(bone, dir) {
   const world = _q2.multiply(_q), parentQ = bone.parent.getWorldQuaternion(new THREE.Quaternion());
   bone.quaternion.copy(parentQ.invert().multiply(world)); bone.updateWorldMatrix(false, false);
 }
+// (tests: the gloves for a gun closed again, the support thumb set as given, put on a man's hands)
+if (typeof window !== "undefined") window.__refit = (op, thumb) => { if (thumb) Object.assign(SUPPORT_THUMB, thumb); const k = op.key || op.gunKey; delete A.gloves[k]; const gl = glovesFor(k);
+  for (const sd of ["R", "L"]) { const o = op.gloves[sd]; o.parent && o.parent.remove(o); const g = gl[sd].clone(true); op.parent.add(g); op.gloves[sd] = g; } return k; };

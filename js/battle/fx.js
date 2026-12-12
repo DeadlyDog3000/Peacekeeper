@@ -156,7 +156,13 @@ export function updateFx(dt) {
 // Firearm Sound Library); the rest — wind, the snap of a round going past, clicks — is made here from noise.
 // ?mute keeps it all silent (as on the menu).
 let ctx = null, master = null, noise = null, verb = null, verbIn = null;
-const SHOTS = { ar: { near: 2, mid: 1 }, ak: { near: 4, mid: 1 }, g3: { near: 2, mid: 2 }, svd: { near: 4, mid: 3 }, pistol: { near: 2, mid: 2 } };
+const SHOTS = { ar: { near: 2, mid: 1 }, ak: { near: 4, mid: 1 }, g3: { near: 2, mid: 2 }, svd: { near: 4, mid: 3 }, pistol: { near: 2, mid: 2 },
+  // (the Free Firearm Sound Library's Mosin-Nagant, Mossberg 500 and Benelli Nova, Carl Gustav M/45 (9 mm); the RPG's
+  //  launch cut from "U.S. Paratroopers Fire Polish RPGs", US Army, public domain, Wikimedia Commons)
+  mosin: { near: 3 }, shotgun: { near: 5 }, smg: { near: 4 }, rpg: { near: 2 },
+  // (each gun its own: the L85 from the library's AR-15, the AK-12 from its AK-47 (a touch higher, the 5.45's crack),
+  //  the Saiga from its Winchester Model 12)
+  l85: { near: 2, mid: 2 }, ak12: { near: 4, mid: 2 }, saiga: { near: 2 } };
 const BUF = {};
 function makeCtx() {
   if (ctx || Q.has("mute")) return ctx;
@@ -185,6 +191,7 @@ export async function loadSounds() {
 // animation); a soldier's own close and dry, another man's quieter with distance
 const RELOAD = {}, SEAT = { rifle: 1.048, pistol: 0.659 };
 export function reloadSound(at, kind, dur, own = false) {
+  if (kind === "shotgun") kind = "rifle";
   if (!ctx || !RELOAD[kind]) return;
   const d = own ? 0 : at.distanceTo(cam.position); if (d > 30) return;
   const src = ctx.createBufferSource(); src.buffer = RELOAD[kind];

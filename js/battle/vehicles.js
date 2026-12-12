@@ -3,8 +3,12 @@
 // one from them. Where a model didn't load, threats.js falls back to the one it builds itself.
 //   tank()   -> { g, hull, tur, mant, muzzle }        the T-80U: the turret on its ring, the gun in its mantlet
 //   fpv()    -> { g, props }                           the FPV with its RPG warhead strapped under it, nose to +z
-//   heli()   -> { g, rotor, tail, tailAxis }           the Mi-8: main rotor about y, tail rotor about tailAxis
+//   heli()   -> { g, rotor, tail, tailAxis }           the Mi-8 (the enemy's): main rotor about y, tail rotor about tailAxis
+//   hawk()   -> { g, rotor, tail, tailAxis, seats, doors, ropes }   the UH-60, yours
+//   jeep(a)  -> { g, wheels, mount, elev, muzzle, gunner, seats }  the M1151 Humvee, a: with the gunner's shield
 import * as THREE from "three";
+import { flagCanvas } from "../flags.js";
+import { FlagCloth, addFlag } from "./flagcloth.js";
 import { GLTFLoader } from "../../lib/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "../../lib/libs/meshopt_decoder.module.js";
 
@@ -14,8 +18,12 @@ const load = async (k, file) => { try { T[k] = (await loader.loadAsync(file)).sc
 export async function loadVehicles(threats = []) {
   const jobs = [];
   if (threats.includes("armour")) jobs.push(load("tank", "models/vehicles/t80u.glb"));
+  if (threats.includes("bird")) jobs.push(load("bird", "models/vehicles/mh6.glb"));
   if (threats.includes("drones")) jobs.push(load("fpv", "models/vehicles/fpv.glb"));
   if (threats.includes("heli")) jobs.push(load("heli", "models/vehicles/mi8.glb"));
+  // (your own: the Black Hawk and the Humvees, in the motor pool)
+  if (threats.includes("hawk")) jobs.push(load("hawk", "models/vehicles/uh60.glb"));
+  if (threats.includes("jeep")) jobs.push(load("jeep", "models/vehicles/humvee.glb"), load("jeepA", "models/vehicles/humvee_armoured.glb"));
   await Promise.all(jobs);
 }
 export const hasModel = k => !!T[k];
@@ -37,8 +45,9 @@ export function tank(flag = "ua") {
   // (the side's flag, flown from the whip antenna at the back of the turret)
   { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 2.1, 6), new THREE.MeshStandardMaterial({ color: 0x23251f, roughness: 0.7 }));
     pole.position.set(-0.95, 0.55 + 1.05, -1.45); tur.add(pole);
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.44), new THREE.MeshStandardMaterial({ map: flagTex(flag), roughness: 0.8, side: THREE.DoubleSide }));
-    fl.position.set(-0.95, 0.55 + 1.82, -1.45 - 0.34); fl.rotation.y = Math.PI / 2; tur.add(fl); }
+    // (real cloth, blowing in the wind and in the tank's own going: flagcloth.js)
+    const cloth = new FlagCloth({ w: 0.66, h: 0.44, nx: 12, ny: 8, material: new THREE.MeshStandardMaterial({ map: flagTex(flag, "cloth"), roughness: 0.95, side: THREE.DoubleSide, alphaTest: 0.5 }) });
+    cloth.mesh.position.set(-0.95, 0.55 + 1.82, -1.45); cloth.mesh.rotation.y = Math.PI / 2; cloth.mesh.castShadow = true; tur.add(cloth.mesh); addFlag(cloth); }
   shadows(g);
   return { g, hull, tur, mant, muzzle };
 }
@@ -84,15 +93,75 @@ export function heli(flag = "ru") {
   return { g, rotor, tail, tailAxis: new THREE.Vector3(1, 0, 0) };
 }
 
-// a flag as a texture: "ru" the white-blue-red tricolour, "ua" the blue over yellow
+// ---- the Little Bird: the MH-6 (DeadlyDog's own, tools/blender/mh6.py), in metres, nose to +z. The main rotor's hub
+// turns about y, the tail rotor about x; the benches' seats and the ropes' arms are named points in it
+export function bird(flag = "ua") {
+  if (!T.bird) return null;
+  const src = T.bird.clone(true), g = new THREE.Group(); g.add(src); g.updateMatrixWorld(true);
+  const find = name => { let o = null; src.traverse(n => { if (!o && n.name === name) o = n; }); return o; };
+  const hub = name => { const o = find(name); if (!o) return new THREE.Group(); const h = new THREE.Group(); h.position.copy(o.getWorldPosition(new THREE.Vector3())); g.add(h); g.updateMatrixWorld(true); h.attach(o); return h; };
+  const rotor = hub("Rotor_Hub"), tail = hub("Tail_Rotor");
+  const at = name => { const o = find(name); return o ? g.worldToLocal(o.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3(); };
+  // (the seats: left side first, then right; each with the way its rider faces, outboard)
+  const seats = ["L1", "L2", "L3", "R1", "R2", "R3"].map(n => ({ p: at("Seat_" + n), out: n[0] === "L" ? -1 : 1 }));
+  const ropes = [at("Rope_L"), at("Rope_R")];
+  g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.name === "Glass") { o.material.transparent = true; o.material.opacity = 0.62; o.material.depthWrite = false; } } });
+  const fm = new THREE.MeshStandardMaterial({ map: flagTex(flag), roughness: 0.75, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2 });
+  for (const sx of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.29), fm); f.position.set(0.215 * sx, 2.06, -2.7); f.rotation.y = sx * Math.PI / 2; g.add(f); }
+  shadows(g);
+  return { g, rotor, tail, tailAxis: new THREE.Vector3(1, 0, 0), seats, ropes };
+}
+
+// ---- the Black Hawk: the UH-60 (DeadlyDog's own, tools/blender/uh60.py), in metres, nose to +z. The main rotor's hub
+// turns about y; the tail rotor, canted 20 deg on the left of the fin, about its own shaft; troops sit on the benches
+// (Seat_L1..4, Seat_R1..4) facing out of the open doors (Door_L, Door_R), where the door guns are too
+export function hawk(flag = "ua") {
+  if (!T.hawk) return null;
+  const src = T.hawk.clone(true), g = new THREE.Group(); g.add(src); g.updateMatrixWorld(true);
+  const find = name => { let o = null; src.traverse(n => { if (!o && n.name === name) o = n; }); return o; };
+  const hub = name => { const o = find(name); if (!o) return new THREE.Group(); const h = new THREE.Group(); h.position.copy(o.getWorldPosition(new THREE.Vector3())); g.add(h); g.updateMatrixWorld(true); h.attach(o); return h; };
+  const rotor = hub("Rotor_Hub"), tail = hub("Tail_Rotor");
+  const at = name => { const o = find(name); return o ? g.worldToLocal(o.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3(); };
+  const seats = ["L1", "L2", "L3", "L4", "R1", "R2", "R3", "R4"].map(n => ({ p: at("Seat_" + n), out: n[0] === "L" ? -1 : 1 }));
+  const doors = [at("Door_L"), at("Door_R")];
+  g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.name === "Glass") { o.material.transparent = true; o.material.opacity = 0.62; o.material.depthWrite = false; } } });
+  const fm = new THREE.MeshStandardMaterial({ map: flagTex(flag), roughness: 0.75, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2 });
+  for (const sx of [1, -1]) {
+    const f = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.56), fm); f.position.set(0.5 * sx, 2.05, -5.2); f.rotation.y = sx * Math.PI / 2; g.add(f);
+    // (an M240 on its arm in each door's forward edge, out over the sill)
+    const gun = sideGun(sx); gun.position.set(1.22 * sx, 1.55, 1.75); gun.scale.setScalar(0.85); g.add(gun);
+  }
+  shadows(g);
+  return { g, rotor, tail, tailAxis: new THREE.Vector3(0.940, -0.342, 0), seats, doors, ropes: doors.map(d => d.clone().add(new THREE.Vector3(Math.sign(d.x) * 0.4, 1.2, 0))) };
+}
+
+// ---- the Humvee: the M1151 (DeadlyDog's own, tools/blender/humvee.py), in metres, nose to +z; "armoured" with the
+// gunner's shield round the ring. The gun turns on Gun_Mount (about y) and lifts on Gun_Elev (about x); the wheels spin
+// about x, the front two steer about y
+export function jeep(armoured = false, flag = "ua") {
+  const S = armoured ? T.jeepA : T.jeep; if (!S) return null;
+  const src = S.clone(true), g = new THREE.Group(); g.add(src); g.updateMatrixWorld(true);
+  const find = name => { let o = null; src.traverse(n => { if (!o && n.name === name) o = n; }); return o; };
+  const wheels = ["FL", "FR", "RL", "RR"].map(n => { const o = find("Wheel_" + n); if (!o) return null;
+    // (each wheel on a knuckle of its own, so it can steer and spin without the two turns mixing)
+    const k = new THREE.Group(); k.position.copy(o.position); o.parent.add(k); o.position.set(0, 0, 0); k.add(o); return { k, w: o, front: n[0] === "F" }; }).filter(Boolean);
+  const at = name => { const o = find(name); return o ? g.worldToLocal(o.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3(); };
+  g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.name === "Glass") { o.material.transparent = true; o.material.opacity = 0.62; o.material.depthWrite = false; } } });
+  const fm = new THREE.MeshStandardMaterial({ map: flagTex(flag), roughness: 0.75, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2 });
+  for (const sx of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26), fm); f.position.set(1.085 * sx, 1.3, -1.6); f.rotation.y = sx * Math.PI / 2; g.add(f); }
+  shadows(g);
+  // (the gunner up through the hatch: his chest at the gun, so his head and shoulders are over the roof)
+  const gp = at("Gunner"), ge = at("Gun_Elev"); gp.y = Math.max(gp.y, ge.y - 1.32);
+  return { g, wheels, mount: find("Gun_Mount"), elev: find("Gun_Elev"), muzzle: find("Muzzle"), gunner: gp,
+    seats: ["Driver", "FR", "RL", "RR"].map(n => at("Seat_" + n)), armoured };
+}
+
+// a flag as a texture (js/flags.js: faded, dirty, worn): "ru" the tricolour, "ua" the blue over yellow; kind "paint" for
+// one painted on a hull, "cloth" for one flown (ripped at the fly, holed: drawn with alphaTest)
 const flagCache = {};
-function flagTex(k) {
-  if (flagCache[k]) return flagCache[k];
-  const c = document.createElement("canvas"); c.width = 192; c.height = 120; const x = c.getContext("2d");
-  const bands = k === "ua" ? ["#0057b7", "#ffd700"] : ["#f2f2f2", "#1c3f94", "#d52b1e"];
-  bands.forEach((b, i) => { x.fillStyle = b; x.fillRect(0, i * 120 / bands.length, 192, 120 / bands.length + 1); });
-  x.strokeStyle = "rgba(0,0,0,.55)"; x.lineWidth = 6; x.strokeRect(3, 3, 186, 114);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (flagCache[k] = t);
+function flagTex(k, kind = "paint") {
+  const key = k + kind; if (flagCache[key]) return flagCache[key];
+  const t = new THREE.CanvasTexture(flagCanvas(k, kind)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return (flagCache[key] = t);
 }
 // a PKT-style gun on a pintle out of the cabin side: receiver, box, long barrel with its flash hider, pointing outboard
 const gunMat = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.45, metalness: 0.7 });

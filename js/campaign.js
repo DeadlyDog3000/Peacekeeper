@@ -13,10 +13,10 @@ import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt } from "./ar
 
 const KEY = "peacekeeper.profile";
 export const PRICE = {
-  gun: { m4: 0, pistol: 0, akm: 700, l85: 1100, g3: 1600, svd: 2600 },
+  gun: { m4: 0, pistol: 0, akm: 700, ak12: 1300, vityaz: 900, l85: 1100, g3: 1600, mp133: 800, saiga: 1500, mosin: 600, svd: 2600, rpg7: 3500 },
   att: { muzzle: { flash: 0, none: 0, comp: 250, supp: 600, supp2: 1100 }, optic: { iron: 0, pso: 0, dot: 300, holo: 450, rmr: 350, acog: 900, scope: 1400 },
     laser: { none: 0, peq: 350 }, mag: { std: 0, ext: 400 } },
-  fpv: 250, recruit: 900, aim: [500, 900, 1500], armour: [400, 800, 1300],
+  fpv: 250, recon: 100, recruit: 900, aim: [500, 900, 1500], armour: [400, 800, 1300],
 };
 export const PAY = { kill: 100, head: 60, survivor: 150, squad: 50 };
 export const SQUAD_MAX = 6;
@@ -32,15 +32,18 @@ export let PACK_W = 10, PACK_H = 5;
 const sizeUp = () => { [PACK_W, PACK_H] = packSize(); };
 // the room a thing takes, in cells (w across, h down)
 // (a gun is the biggest thing in the pack, as it is in life: a rifle three rows deep and most of the pack long)
-const GUN_CELLS = { m4: 8, akm: 8, g3: 9, l85: 7, svd: 10, pistol: 3 };
-export const MAG_TYPE = { m4: "stanag", l85: "stanag", akm: "ak", g3: "g3", svd: "svd", pistol: "m1911" };
-export const MAG_NAME = { stanag: "5.56 MAG", ak: "7.62×39 MAG", g3: "7.62×51 MAG", svd: "7.62×54R MAG", m1911: ".45 MAG" };
+const GUN_CELLS = { m4: 8, akm: 8, ak12: 8, vityaz: 6, mp133: 9, saiga: 9, mosin: 10, rpg7: 10, g3: 9, l85: 7, svd: 10, pistol: 3 };
+export const MAG_TYPE = { m4: "stanag", l85: "stanag", akm: "ak", g3: "g3", svd: "svd", pistol: "m1911", ak12: "ak545", vityaz: "9mm", mp133: "shells", saiga: "saiga", mosin: "clip", rpg7: "pg7" };
+export const MAG_NAME = { stanag: "5.56 MAG", ak: "7.62×39 MAG", g3: "7.62×51 MAG", svd: "7.62×54R MAG", m1911: ".45 MAG", ak545: "5.45×39 MAG", "9mm": "9MM MAG", shells: "12 GA SHELLS ×6", saiga: "12 GA BOX MAG", clip: "7.62×54R STRIPPER CLIP", pg7: "PG-7V ROCKET" };
+// (what costs money to take: rockets)
+export const MAG_PRICE = { pg7: 150 };
 export function itemSize(it) {
   if (it.kind === "gun") return it.gun === "pistol" ? [3, 2] : [GUN_CELLS[it.gun] || 8, 3];
-  if (it.kind === "mag") return it.type === "m1911" ? [1, 1] : [1, 2];
+  if (it.kind === "mag") return it.type === "m1911" || it.type === "clip" ? [1, 1] : it.type === "pg7" ? [4, 1] : it.type === "shells" ? [2, 1] : [1, 2];
   if (it.kind === "bandage") return [1, 1];
   if (it.kind === "dressing") return [2, 1];
   if (it.kind === "fpv") return [3, 2];
+  if (it.kind === "recon") return [2, 2];
   return [1, 1];
 }
 // the rounds a magazine of this type holds, as the gun that takes it is fitted (an extended one holds half again)
@@ -137,6 +140,8 @@ export function load() {
   Object.defineProperty(P, "loadout", { get() { return P.loadouts[P.cur] || P.loadouts[0]; }, configurable: true, enumerable: false });
   Object.defineProperty(P, "pack", { get() { return P.loadout.pack; }, configurable: true, enumerable: false });
   if (!P.loadouts[0]) { P.loadouts[0] = newLoadout("LOADOUT 1"); save(); }
+  // (from before each man owned his own guns: he keeps the one he was carrying)
+  for (const m of P.squad || []) if (!m.guns) m.guns = m.gun === "m4" ? ["m4"] : ["m4", m.gun];
   // (packed when guns took less room: each loadout's pack laid out again, guns first, what no longer fits left out)
   if ((P.packV || 1) < 2) { const was = P.cur;
     P.loadouts.forEach((lo, i) => { P.cur = i; const old = (lo.pack || []).slice().sort((a, b) => (b.kind === "gun") - (a.kind === "gun")); lo.pack = [];
@@ -159,7 +164,12 @@ export function swapGun(sl, k) {
     const small = items.filter(i => i.kind !== "gun").sort((a, b) => itemSize(a)[0] * itemSize(a)[1] - itemSize(b)[0] * itemSize(b)[1]);
     while (small.length && !place(items, n)) items.splice(items.indexOf(small.shift()), 1);
   }
-  if (MAG_TYPE[old] !== MAG_TYPE[k]) for (const it of items) if (it.kind === "mag" && it.type === MAG_TYPE[old]) { it.type = MAG_TYPE[k]; delete it.rounds; }
+  // (the old gun's magazines become the new one's; rockets aren't magazines: bought ones are paid back, and no magazine turns into one)
+  { const ot = MAG_TYPE[old], nt = MAG_TYPE[k];
+    if (ot !== nt) for (const it of [...items]) if (it.kind === "mag" && it.type === ot) {
+      if (MAG_PRICE[ot]) { P.money += MAG_PRICE[ot]; items.splice(items.indexOf(it), 1); }
+      else if (MAG_PRICE[nt]) items.splice(items.indexOf(it), 1);
+      else { it.type = nt; delete it.rounds; } } }
   // (magazines that no longer fit — a rifle's are taller than a pistol's — put back)
   for (const it of [...items]) if (it.kind === "mag" && !fits(items, it, it.x, it.y)) { items.splice(items.indexOf(it), 1); place(items, it); }
   save();
@@ -174,6 +184,12 @@ export function wear(slot, id) {
   if (slot === "radio") lo.orders = lo.orders.slice(0, GEAR.radio[id].slots);
   save(); return true;
 }
+// the vehicles: bought once, called in at the base each battle until they're lost (then bought again)
+export const VEHICLES = { bird: { name: "THE LITTLE BIRD", price: 7000 }, tank: { name: "THE TANK", price: 30000 }, heli: { name: "THE BLACK HAWK", price: 18000 },
+  jeep: { name: "THE HUMVEE", price: 3500 }, jeepA: { name: "THE ARMOURED HUMVEE", price: 5500 } };
+export const ownsVehicle = k => !!(load().vehicles || {})[k];
+export function buyVehicle(k) { const p = load(), c = VEHICLES[k].price; if (p.money < c) return false; p.money -= c; (p.vehicles = p.vehicles || {})[k] = true; save(); return true; }
+export function loseVehicle(k) { const p = load(); if (p.vehicles) { p.vehicles[k] = false; save(); } }
 export const ownsOrder = k => load().owned.orders.includes(k);
 export function buyOrder(k) { const p = load(), c = ORDERS[k].price; if (ownsOrder(k) || p.money < c) return false; p.money -= c; p.owned.orders.push(k); save(); return true; }
 export const radioSlots = (lo = load().loadout) => GEAR.radio[lo.gear.radio].slots;
@@ -204,8 +220,13 @@ export function upgrade(m, what) {
   const p = load(), lvl = m[what], c = PRICE[what][lvl]; if (c === undefined || p.money < c) return false;
   p.money -= c; m[what]++; save(); return true;
 }
-// a squad man's gun: any you own (they're issued from your armoury), with attachments you own
-export function equipMan(m, gun, att) { if (!ownsGun(gun)) return false; m.gun = gun; m.att = att; save(); return true; }
+// a squad man's guns: his own, each bought for him (the M4 he's issued free); he carries the one chosen, with
+// attachments you own
+export const SQUAD_GUNS = ["m4", "akm", "ak12", "vityaz", "l85", "g3", "mp133", "saiga", "mosin", "svd"];
+export const MAN_GUN = { m4: 0, akm: 450, ak12: 850, vityaz: 600, l85: 750, g3: 1100, mp133: 500, saiga: 950, mosin: 350, svd: 1800 };
+export const manOwns = (m, k) => k === "m4" || (m.guns || []).includes(k);
+export function equipMan(m, gun, att) { if (!manOwns(m, gun)) return false; m.gun = gun; m.att = att; save(); return true; }
+export function buyManGun(m, k) { const p = load(), c = MAN_GUN[k]; if (c === undefined || manOwns(m, k) || p.money < c) return false; p.money -= c; (m.guns = m.guns || ["m4"]).push(k); save(); return true; }
 
 // what a squad man is, in the fight: how fast he finds a target and how true he shoots, how much a hit takes off him
 export function manStats(m) { const g = (GRADES[m.grade] || GRADES.steady).k; return { react: (1 - m.aim * 0.18) / g, spread: (1 - m.aim * 0.2) / g, armour: 1 - m.armour * 0.15 }; }
@@ -263,8 +284,12 @@ export function settle({ won, kills, heads, squadKills = 0, bonus = 0, order, sq
   const p = load(); let pay = kills * PAY.kill + heads * PAY.head + squadKills * PAY.squad + bonus;
   const alive = squad.filter(s => s.alive);
   pay += alive.length * PAY.survivor;
-  if (won && order) pay += order.pay;
-  if (order && met) pay += Math.round(order.pay * HAZARD * met / 50) * 50;
+  // (the ledger, line by line, for the report)
+  const lines = [["HOSTILES KILLED", kills, PAY.kill], ["HEADSHOTS", heads, PAY.head], ["SQUAD KILLS", squadKills, PAY.squad], ["MEN BROUGHT HOME", alive.length, PAY.survivor]]
+    .filter(l => l[1]).map(([t, n, r]) => ({ t, n, r, v: n * r }));
+  if (bonus) lines.push({ t: "OBJECTIVES", v: bonus });
+  if (won && order) { pay += order.pay; lines.push({ t: "CONTRACT · " + (KINDS[order.kind] || { name: "ORDERS" }).name, v: order.pay }); }
+  if (order && met) { const h = Math.round(order.pay * HAZARD * met / 50) * 50; pay += h; lines.push({ t: `HAZARD PAY · ${met} THREAT${met > 1 ? "S" : ""} MET`, v: h }); }
   if (dead) pay = 0;
   p.money += pay; p.earned += pay; p.battles++; p.kills += kills; if (won) p.won++;
   for (const s of squad) { const m = p.squad.find(x => x.id === s.id); if (!m) continue; m.battles++; m.kills += s.kills || 0; }
@@ -272,6 +297,6 @@ export function settle({ won, kills, heads, squadKills = 0, bonus = 0, order, sq
   p.squad = p.squad.filter(m => !lost.includes(m.id));
   if (order) p.orders = (p.orders || []).filter(o => o.id !== order.id);
   if (!p.orders || p.orders.length < 2) p.orders = null;
-  save(); return { pay, lost: lost.length };
+  save(); return { pay, lost: lost.length, lines, money: p.money, forfeit: dead };
 }
 export { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt };

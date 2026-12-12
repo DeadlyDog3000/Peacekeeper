@@ -446,6 +446,12 @@ const GUNS = {
   l85: { file: "models/l85.glb", grip: [0, -0.052, 0.039], len: 0.785 },
   svd: { file: "models/svd.glb", grip: [0, -0.059, 0.345], len: 1.225 },
   pistol: { file: "models/pistol.glb", grip: [0, 0.066, 0.044], len: 0.24 },
+  ak12: { file: "models/ak12.glb", grip: [0, -0.01, 0.14], len: 0.94 },
+  vityaz: { file: "models/vityaz.glb", grip: [0, 0, 0.105], len: 0.7 },
+  mp133: { file: "models/mp133.glb", grip: [0, 0, 0.3], len: 1.1 },
+  saiga: { file: "models/saiga.glb", grip: [0, -0.01, 0.175], len: 1.0 },
+  mosin: { file: "models/mosin.glb", grip: [0, 0.01, 0.33], len: 1.232 },
+  rpg7: { file: "models/rpg7.glb", grip: [0, -0.04, -0.06], len: 1.3 },
 };
 export async function loadGuns(loader, keys = ["m4", "akm"]) {
   initMats();
