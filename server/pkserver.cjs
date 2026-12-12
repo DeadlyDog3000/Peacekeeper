@@ -13,6 +13,8 @@
 // minutes, the addresses for the minute between results.
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto");
+// (the caller's address, for the rate limit: behind Caddy on this machine, the last X-Forwarded-For — Caddy's own entry)
+const ipOf = req => { const a = req.socket.remoteAddress || "x"; if (/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(a)) { const f = String(req.headers["x-forwarded-for"] || "").split(",").map(s => s.trim()).filter(Boolean); if (f.length) return f[f.length - 1]; } return a; };
 const PORT = +process.env.PK_PORT || 47820, FILE = path.join(__dirname, "war.json");
 
 const START = { kharkiv: 72, kupiansk: 54, lyman: 48, bakhmut: 31, pokrovsk: 39, vuhledar: 44, zaporizhzhia: 58, dnipro: 63, kherson: 66 };
@@ -40,7 +42,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/pk/war" && req.method === "GET") return send(res, 200, war());
     if (p === "/pk/beat" && req.method === "POST") { const b = await body(req); if (ID.test(b.id || "")) BEATS.set(b.id, Date.now()); return send(res, 200, war()); }
     if (p === "/pk/result" && req.method === "POST") {
-      const b = await body(req), ip = req.headers["x-forwarded-for"] || req.socket.remoteAddress;
+      const b = await body(req), ip = ipOf(req);
       if (!START[b.sector] || typeof b.won !== "boolean") return send(res, 400, { error: "bad result" });
       if (RESULTS.has(ip)) return send(res, 429, war());
       RESULTS.set(ip, Date.now());

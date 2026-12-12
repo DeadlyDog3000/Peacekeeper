@@ -27,7 +27,7 @@ export const TARGETS = [];
 let B = null;
 const UP = new THREE.Vector3(0, 1, 0), R = Math.random;
 const Q = new URLSearchParams(location.search);
-const ST = { list: [], at: {}, mortar: null, mines: [], drones: [], tank: null, heli: null, proj: [], wrecks: [], reconT: 0, nextFpv: 0, fpvLeft: 0 };
+const ST = { oldT: [], oldH: [], list: [], at: {}, mortar: null, mines: [], drones: [], tank: null, heli: null, proj: [], wrecks: [], reconT: 0, nextFpv: 0, fpvLeft: 0 };
 if (/[?&](god|noai|threat)/.test(location.search)) window.__th = ST;
 
 export function initThreats(ctx) {
@@ -48,8 +48,10 @@ export function threatUpdate(dt) {
   const t = B.S.time, P = B.player();
   if (has("mortars") && t > ST.at.mortars) mortars(dt);
   if (has("drones") && t > ST.at.drones) drones(dt);
-  if (has("armour") && t > ST.at.armour && !ST.tank) ST.tank = tank();
-  if (has("heli") && t > ST.at.heli && !ST.heli) ST.heli = heli();
+  // (deeper into the war, more of them: each comes when the last is dead or gone, the wrecks still burning)
+  if (has("armour") && t > ST.at.armour && (ST.nT || 0) < (B.ORDER.tanks || 1) && (!ST.tank || !ST.tank.alive)) { if (ST.tank) ST.oldT.push(ST.tank); ST.tank = tank(); ST.nT = (ST.nT || 0) + 1; ST.at.armour = t + 50 + R() * 60; }
+  if (has("heli") && t > ST.at.heli && (ST.nH || 0) < (B.ORDER.helis || 1) && (!ST.heli || !ST.heli.alive || ST.heli.state === "gone" || ST.heli.state === "leave")) { if (ST.heli) ST.oldH.push(ST.heli); ST.heli = heli(); ST.nH = (ST.nH || 0) + 1; ST.at.heli = t + 60 + R() * 70; }
+  for (const h of ST.oldH) heliUpdate(h, dt);
   // the ambush: once the squad is well out of the base and on its way
   if (has("ambush") && !ST.ambushed && (t > ST.at.ambush || (P && P.pos.z > -130 && t > 30))) ambush();
   if (P && P.alive) checkMines();
@@ -288,7 +290,7 @@ function tankModel() {
   return { g, tur, mant, muzzle, hull };
 }
 function tank() {
-  const m = V.tank() || tankModel(), z = 230; m.g.position.set(roadX(z), height(roadX(z), z), z); m.g.rotation.y = Math.PI; B.scene.add(m.g);
+  const m = V.tank("ru") || tankModel(), z = 230; m.g.position.set(roadX(z), height(roadX(z), z), z); m.g.rotation.y = Math.PI; B.scene.add(m.g);
   const T = { ...m, pos: m.g.position, z, hp: 100, alive: true, air: false, armour: true, r: 3.2, speed: 0, stopZ: 70 + R() * 20, reload: 6, coax: 0, coaxN: 0, aim: null, seen: false,
     snd: FX.engineLoop("tank"), team: "red", name: "TANK", get chest() { return this.pos.clone().add(new THREE.Vector3(0, 1.6, 0)); }, crouch: false };
   T.top = () => T.tur.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.1, 0));

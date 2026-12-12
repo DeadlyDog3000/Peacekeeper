@@ -24,7 +24,7 @@ const shadows = g => g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.re
 const under = (o, name) => { for (let p = o; p; p = p.parent) if (p.name === name) return true; return false; };
 
 // ---- the tank: the T-80U at its real size (its hull 7 m), nose to +z
-export function tank() {
+export function tank(flag = "ua") {
   if (!T.tank) return null;
   const s = 0.885, src = T.tank.clone(true); src.scale.setScalar(s); src.updateMatrixWorld(true);
   const g = new THREE.Group(), hull = new THREE.Group(), tur = new THREE.Group(), mant = new THREE.Group(), muzzle = new THREE.Object3D();
@@ -34,6 +34,11 @@ export function tank() {
   g.updateMatrixWorld(true);
   const meshes = []; src.traverse(o => { if (o.isMesh) meshes.push(o); });
   for (const o of meshes) (under(o, "Object1101_22") ? mant : under(o, "Object09_24") ? tur : hull).attach(o);
+  // (the side's flag, flown from the whip antenna at the back of the turret)
+  { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 2.1, 6), new THREE.MeshStandardMaterial({ color: 0x23251f, roughness: 0.7 }));
+    pole.position.set(-0.95, 0.55 + 1.05, -1.45); tur.add(pole);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.44), new THREE.MeshStandardMaterial({ map: flagTex(flag), roughness: 0.8, side: THREE.DoubleSide }));
+    fl.position.set(-0.95, 0.55 + 1.82, -1.45 - 0.34); fl.rotation.y = Math.PI / 2; tur.add(fl); }
   shadows(g);
   return { g, hull, tur, mant, muzzle };
 }

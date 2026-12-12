@@ -100,6 +100,17 @@ export async function loadOperatorAssets(onStep = () => {}) {
 // a side's look: its camouflage, helmet cover and rifle
 // HEADS: every face there is (models/heads, from tools/blender/mpfb_head.py): each man drawn with one of them
 export const HEADS = ["soldier", "soldier2", "soldier3", "soldier4", "soldier5", "soldier6", "soldier7", "soldier8", "soldier9"];
+// a flag patch: a small sewn-on flag, one material for each side
+const PATCH = new THREE.PlaneGeometry(0.072, 0.048), PATCHES = {};
+function flagPatch(k) {
+  if (PATCHES[k]) return PATCHES[k];
+  const c = document.createElement("canvas"); c.width = 72; c.height = 48; const x = c.getContext("2d");
+  const bands = k === "ru" ? ["#f2f2f2", "#1c3f94", "#c8242b"] : ["#1f5aa6", "#f5cf2a"];
+  bands.forEach((col, i) => { x.fillStyle = col; x.fillRect(0, i * 48 / bands.length, 72, 48 / bands.length + 1); });
+  x.strokeStyle = "rgba(40,40,30,.8)"; x.lineWidth = 3; x.strokeRect(1.5, 1.5, 69, 45);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return PATCHES[k] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 });
+}
 export async function operatorTemplate(key, { camo = "marpat", cover = null, gun = "m4", att = null, head = "soldier", gear = null } = {}) {
   const ck = key + ":" + head + ":" + gun + ":" + camo + (gear ? ":" + gear.pack + gear.radio + gear.helmet + gear.vest : "");
   if (A.templates[ck]) return A.templates[ck];
@@ -134,6 +145,10 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
   const cam = camoGear(camoTexture(camo, 2.4));
   wear(helmet(helmetCover, gear ? gear.helmet : "fast"), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
   wear(carrier(cam, null, gear ? gear.vest : "plate3"), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
+  // (the side's flag on each shoulder: Ukraine's blue and yellow on ours, Russia's tricolour on theirs)
+  const flag = flagPatch(key === "red" ? "ru" : "ua");
+  wear(new THREE.Mesh(PATCH, flag), "upper_armL", [0.066, -0.075, 0.004], [0, Math.PI / 2, 0]);
+  wear(new THREE.Mesh(PATCH, flag), "upper_armR", [-0.066, -0.075, 0.004], [0, -Math.PI / 2, 0]);
   // (the pack as big as the loadout's, the radio on it)
   const PS = { assault: 0.88, patrol: 0.96, ruck: 1.08 }[gear ? gear.pack : "assault"] || 0.88;
   wear(backpack(cam, PS / 0.88), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
@@ -330,9 +345,12 @@ export class Operator {
     const roll = (this.tilt || 0) * 0.3, fwdAx = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     // (prone, the neck and head lifted to look ahead along the ground, not into it)
     const lift = { neck: 0.75, head: 0.55, chest: 0.12 }, pk = this.proneK || 0;
+    // (crouched, the back straightened out of the clip's hunch and the head up behind the sights: a tactical crouch,
+    // the weight low on the legs, not folded over the knees)
+    const W = this.weights || {}, ck = Math.min(1, (W.Crouch || 0) + (W.CrouchWalk || 0)) * (1 - pk), cl = { spine: 0.42, chest: 0.22, neck: 0.02, head: 0.1 };
     for (const [b, f, t] of [["spine", 0.25, 0.45], ["chest", 0.3, 0.55], ["neck", 0.25, -0.55], ["head", 0, -0.45]]) { const bn = this.bones[b]; if (!bn) continue;
       bn.updateWorldMatrix(true, false); bn.getWorldQuaternion(_q);
-      _q2.setFromAxisAngle(_a, -p * f - (lift[b] || 0) * pk).multiply(_q); _q2.premultiply(_qT.setFromAxisAngle(UP, -tw * t));
+      _q2.setFromAxisAngle(_a, -p * f - (lift[b] || 0) * pk - cl[b] * ck).multiply(_q); _q2.premultiply(_qT.setFromAxisAngle(UP, -tw * t));
       if (roll && (b === "spine" || b === "chest")) _q2.premultiply(_qT.setFromAxisAngle(fwdAx, roll * (b === "spine" ? 0.55 : 0.45)));
       bn.parent.getWorldQuaternion(_q); bn.quaternion.copy(_q.invert().multiply(_q2)); bn.updateWorldMatrix(false, true); }
   }
