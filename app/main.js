@@ -11,7 +11,8 @@ let ROOT = BUNDLED, GAME = { version: app.getVersion(), update: false };
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
 ]);
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-src 'none'; form-action 'none'";
+// (the game's own files, and its one server: the war map, the deploys and the co-op rooms)
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' data: blob: https://45-76-245-44.sslip.io wss://45-76-245-44.sslip.io; object-src 'none'; base-uri 'self'; frame-src 'none'; form-action 'none'";
 
 function serve() {
   protocol.handle("app", req => {
