@@ -34,6 +34,9 @@ let B = null;
 const UP = new THREE.Vector3(0, 1, 0), R = Math.random, G = 9.81;
 const DV = { heli: null, bird: null, tank: null, jeep: null, jeepA: null, in: null, posts: [], cool: { heli: 0, bird: 0, tank: 0, jeep: 0, jeepA: 0 }, el: null, warn: 0, look: 0, drops: [], ask: null };
 const KINDS = ["heli", "bird", "tank"];
+// what each of yours can take before it's a wreck (an RPG: 60 to a helicopter, 70–110 to a Humvee, 35–55 to the tank)
+const HP = { jeep: 200, jeepA: 280, bird: 220, heli: 300, tank: 320 };
+const hpPart = v => Math.max(0, v.hp / v.max);
 // each aircraft's measure: its rotor tips and its ends (for what it strikes), where it sits on its pad, its guns, how
 // lively it is on the stick, how many ride, and where a man goes out of it
 const SPEC = {
@@ -141,7 +144,7 @@ function spawn(kind) {
     const m = V.bird("ua"); if (!m) { B.toast("NO LITTLE BIRD ON THIS FRONT"); return; }
     const { x, z } = DV.small, y = height(x, z) + 0.17;
     m.g.position.set(x, y, z); B.scene.add(m.g);
-    DV.bird = vehicle({ kind, m, hp: 100, frail: 1.7, r: 3, air: true, centre: new THREE.Vector3(0, 1.5, 0),
+    DV.bird = vehicle({ kind, m, frail: 1.3, r: 3, air: true, centre: new THREE.Vector3(0, 1.5, 0),
       vel: new THREE.Vector3(), w: new THREE.Vector3(), q: m.g.quaternion, coll: 0, rpm: 0, stick: new THREE.Vector2(), ground: true, crew: [0, 0], crewN: [0, 0], gunT: 0,
       snd: FX.engineLoop("heli"), aboard: [] });
     B.toast("THE LITTLE BIRD IS ON ITS PAD · HOLD F BESIDE IT TO GET IN");
@@ -149,20 +152,20 @@ function spawn(kind) {
     const m = V.hawk("ua"); if (!m) { B.toast("NO HELICOPTER ON THIS FRONT"); return; }
     const { x, z } = MOTOR.pad, y = height(x, z) + 0.17;
     m.g.position.set(x, y, z); B.scene.add(m.g);
-    DV.heli = vehicle({ kind, m, hp: 100, r: 4.2, air: true, centre: new THREE.Vector3(0, 1.6, -0.5),
+    DV.heli = vehicle({ kind, m, r: 4.2, air: true, centre: new THREE.Vector3(0, 1.6, -0.5),
       vel: new THREE.Vector3(), w: new THREE.Vector3(), q: m.g.quaternion, coll: 0, rpm: 0, stick: new THREE.Vector2(), ground: true, crew: [0, 0], crewN: [0, 0], gunT: 0,
       snd: FX.engineLoop("heli"), aboard: [] });
     B.toast("THE HELICOPTER IS ON THE PAD · HOLD F BESIDE HER TO GET IN");
   } else if (kind === "jeep" || kind === "jeepA") {
     const m = V.jeep(kind === "jeepA"); if (!m) { B.toast("NO HUMVEE ON THIS FRONT"); return; }
     const { x, z } = spot(kind); m.g.position.set(x, height(x, z), z); m.g.rotation.y = EAST; B.scene.add(m.g);
-    DV[kind] = vehicle({ kind, m, hp: 100, r: 2.6, air: false, centre: new THREE.Vector3(0, 1.1, 0), jeep: true,
+    DV[kind] = vehicle({ kind, m, r: 2.6, air: false, centre: new THREE.Vector3(0, 1.1, 0), jeep: true,
       yaw: EAST, speed: 0, steer: 0, tur: 0, gun: 0, fireT: 0, burst: 0, gunner: null, riders: [], playerGun: false, snd: FX.engineLoop("humvee") });
     B.toast(`${C.VEHICLES[kind].name} IS ON THE LOT · HOLD F BESIDE IT TO GET IN`);
   } else {
     const m = V.tank(); if (!m) { B.toast("NO TANK ON THIS FRONT"); return; }
     const { x, z } = spot("tank"); m.g.position.set(x, height(x, z), z); m.g.rotation.y = EAST; B.scene.add(m.g);
-    DV.tank = vehicle({ kind, m, hp: 100, r: 3.4, air: false, centre: new THREE.Vector3(0, 1.3, 0), armour: true,
+    DV.tank = vehicle({ kind, m, r: 3.4, air: false, centre: new THREE.Vector3(0, 1.3, 0), armour: true,
       yaw: EAST, speed: 0, tur: 0, gun: 0, reload: 0, coax: 0, snd: FX.engineLoop("tank") });
     B.toast("THE TANK IS ON THE LOT · HOLD F BESIDE IT TO GET IN");
   }
@@ -170,7 +173,7 @@ function spawn(kind) {
 }
 // what every vehicle of yours is, to the rest of the battle: a target the enemy can hit (rounds, blasts), on your side
 function vehicle(o) {
-  const v = Object.assign(o, { alive: true, team: "blue", name: o.kind === "heli" ? "YOUR BLACK HAWK" : o.kind === "bird" ? "YOUR LITTLE BIRD" : o.jeep ? "YOUR HUMVEE" : "YOUR TANK", pos: new THREE.Vector3(), crouch: false, speedNow: 0,
+  const v = Object.assign(o, { hp: HP[o.kind], max: HP[o.kind], alive: true, team: "blue", name: o.kind === "heli" ? "YOUR BLACK HAWK" : o.kind === "bird" ? "YOUR LITTLE BIRD" : o.jeep ? "YOUR HUMVEE" : "YOUR TANK", pos: new THREE.Vector3(), crouch: false, speedNow: 0,
     get chest() { return this.pos.clone(); } });
   v.top = () => v.pos.clone().add(new THREE.Vector3(0, 1.2, 0));
   // (rifle rounds: nothing to a tank, a little to a helicopter, some to a Humvee's armour; less to the armoured one)
@@ -192,7 +195,7 @@ function hurtV(v, dmg, by) {
   if (dmg <= 0) return; v.hp -= dmg * (v.frail || 1);
   if (DV.in === v) { B.VIEW.shake = Math.max(B.VIEW.shake, Math.min(1.5, dmg * 0.05)); if (B.damageFlash && by) B.damageFlash(by.pos); }
   if (v.hp <= 0) wreck(v, by);
-  else if (v.hp < 35 && !v.smoking) { v.smoking = true; if (DV.in === v) B.toast(v.air ? "WARNING · SHE'S HIT BAD · PUT HER DOWN" : "THE TANK IS BADLY HIT"); }
+  else if (hpPart(v) < 0.35 && !v.smoking) { v.smoking = true; if (DV.in === v) B.toast(v.air ? "WARNING · SHE'S HIT BAD · PUT HER DOWN" : `THE ${v.jeep ? "HUMVEE" : "TANK"} IS BADLY HIT`); }
 }
 function wreck(v, by) {
   if (!v.alive) return;
@@ -870,12 +873,15 @@ export function driveCamera(cam, dt, IN) {
 // ---------------------------------------------------------------------------------------------------- the instruments
 function hud() {
   if (!DV.el) { const e = document.createElement("div"); e.id = "drive"; document.body.appendChild(e); DV.el = e;
-    e.innerHTML = `<div class="pip"></div><div class="gauges"></div><div class="keys"></div><div class="warn"></div>`; }
+    e.innerHTML = `<div class="pip"></div><div class="hp"><span></span><i><u></u></i><b></b></div><div class="gauges"></div><div class="keys"></div><div class="warn"></div>`; }
   const e = DV.el, v = DV.in;
   document.body.classList.toggle("driving", !!v); e.classList.toggle("on", !!v); if (!v) return;
   e.classList.toggle("air", v.air);
   const G2 = e.querySelector(".gauges"), K = e.querySelector(".keys"), W = e.querySelector(".warn");
-  const hpc = v.hp < 35 ? "low" : "";
+  // (her hit points: a bar over the gauges, green, amber under two thirds, red when she's nearly gone)
+  const HB = e.querySelector(".hp"), part = v.nest ? 1 : hpPart(v); HB.style.display = v.nest ? "none" : "";
+  if (!v.nest) { HB.className = "hp " + (part < 0.35 ? "low" : part < 0.67 ? "mid" : ""); HB.children[0].textContent = C.VEHICLES[v.kind].name.replace("THE ", "");
+    HB.querySelector("u").style.width = (part * 100).toFixed(1) + "%"; HB.children[2].textContent = `${Math.ceil(Math.max(0, v.hp))} / ${v.max} HP`; }
   if (v.nest) {
     G2.innerHTML = `<span>M2 .50 <b>YOU</b></span><span>ARC <b>${Math.round(Math.abs(v.g.gun.pivot.rotation.y) / NEST_ARC * 100)}</b>%</span>`;
     K.textContent = "MOUSE AIM · LEFT BUTTON FIRE · RIGHT BUTTON SIGHTS · F OFF THE GUN"; W.textContent = ""; return;
@@ -883,15 +889,15 @@ function hud() {
   if (v.air) {
     const g = v.m.g, agl = g.position.y - height(g.position.x, g.position.z), up = new THREE.Vector3(0, 1, 0).applyQuaternion(v.q);
     G2.innerHTML = `<span>SPEED <b>${Math.round(Math.hypot(v.vel.x, v.vel.z) * 3.6)}</b> km/h</span><span>ALT <b>${Math.round(agl)}</b> m</span><span>V/S <b>${v.vel.y >= 0 ? "+" : ""}${v.vel.y.toFixed(1)}</b></span>`
-      + `<span>ROTOR <b>${Math.round(v.rpm * 100)}</b>%</span><span class="${hpc}">HULL <b>${Math.max(0, Math.round(v.hp))}</b>%</span>${v.aboard && v.aboard.length ? `<span>ABOARD <b>${v.aboard.length}</b></span>` : ""}`;
+      + `<span>ROTOR <b>${Math.round(v.rpm * 100)}</b>%</span>${v.aboard && v.aboard.length ? `<span>ABOARD <b>${v.aboard.length}</b></span>` : ""}`;
     K.textContent = "MOUSE TURN · W/S FORWARD/BACK · A/D SIDEWAYS · SPACE UP · CTRL DOWN · " + (v.kind === "bird" ? "" : "LEFT BUTTON GUNS · ") + (v.aboard && v.aboard.length ? "J OR TAB PUT THE SQUAD OUT · " : "") + "WHEEL CAMERA · F GET OUT (LANDED)";
     W.textContent = v.falling ? "AUTOROTATE · LEVEL HER" : (agl < 25 && v.vel.y < -5) ? "SINK RATE · PULL UP" : up.y < 0.6 ? "BANK ANGLE" : v.rpm < 0.95 && !v.ground ? "ROTOR LOW" : outside(g.position) ? "RETURN TO THE AREA OF OPERATIONS" : "";
   } else if (v.jeep) {
-    G2.innerHTML = `<span>SPEED <b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h</span><span>.50 CAL <b>${v.playerGun ? "YOU" : v.gunner ? v.gunner.name : "NO ONE"}</b></span><span class="${hpc}">ARMOUR <b>${Math.max(0, Math.round(v.hp))}</b>%</span>${v.riders.length ? `<span>IN THE BACK <b>${v.riders.length}</b></span>` : ""}`;
+    G2.innerHTML = `<span>SPEED <b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h</span><span>.50 CAL <b>${v.playerGun ? "YOU" : v.gunner ? v.gunner.name : "NO ONE"}</b></span>${v.riders.length ? `<span>IN THE BACK <b>${v.riders.length}</b></span>` : ""}`;
     K.textContent = v.playerGun ? "MOUSE AIM · LEFT BUTTON FIRE · RIGHT BUTTON CLOSER · G BACK TO THE WHEEL" : "W/S DRIVE · A/D STEER · MOUSE LOOK · G TAKE THE GUN · F GET OUT";
     W.textContent = outside(v.m.g.position) ? "RETURN TO THE AREA OF OPERATIONS" : "";
   } else {
-    G2.innerHTML = `<span>SPEED <b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h</span><span>GUN <b>${v.reload > 0 ? "LOADING " + v.reload.toFixed(1) : "READY"}</b></span><span class="${hpc}">HULL <b>${Math.max(0, Math.round(v.hp))}</b>%</span>`;
+    G2.innerHTML = `<span>SPEED <b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h</span><span>GUN <b>${v.reload > 0 ? "LOADING " + v.reload.toFixed(1) : "READY"}</b></span>`;
     K.textContent = "W/S DRIVE · A/D TURN · MOUSE TURRET · LEFT BUTTON GUN · SPACE MG · RIGHT BUTTON SIGHT · F GET OUT";
     W.textContent = outside(v.m.g.position) ? "RETURN TO THE AREA OF OPERATIONS" : "";
   }
@@ -912,7 +918,7 @@ const PIC = {};
 // a repair at the motor pool: brought back near her pad or bay and stopped, the damage put right for money — about a
 // third of her price for a wreck's worth, less for less
 const home = k => spot(k);
-const repairCost = v => Math.max(50, Math.round(C.VEHICLES[v.kind].price * 0.3 * (100 - v.hp) / 100 / 50) * 50);
+const repairCost = v => Math.max(50, Math.round(C.VEHICLES[v.kind].price * 0.3 * (1 - hpPart(v)) / 50) * 50);
 const atHome = v => { const h = home(v.kind); return h && Math.hypot(v.m.g.position.x - h.x, v.m.g.position.z - h.z) < 45 && (v.air ? v.ground : Math.abs(v.speed) < 1); };
 function pictures() {
   // (each drawn once: the model in three-quarter view on its own small canvas, lit from above)
@@ -946,8 +952,8 @@ function drawPortal() {
     const V0 = C.VEHICLES[c.k], here = !!MOTOR[c.need], owned = C.ownsVehicle(c.k), out = DV[c.k], cool = DV.cool[c.k];
     let btn, cls = "";
     if (!here) { btn = "NOT ON THIS FRONT"; cls = "off"; }
-    else if (out && out.alive && out.hp < 99.5 && atHome(out)) { const rc = repairCost(out); btn = money >= rc ? `REPAIR ${fmt(rc)}` : `REPAIR: NEED ${fmt(rc - money)} MORE`; cls = money >= rc ? "own rep" : "off poor"; }
-    else if (out && out.alive && out.hp < 99.5) { btn = "BRING HER BACK HERE TO REPAIR"; cls = "off"; }
+    else if (out && out.alive && hpPart(out) < 0.995 && atHome(out)) { const rc = repairCost(out); btn = money >= rc ? `REPAIR ${fmt(rc)}` : `REPAIR: NEED ${fmt(rc - money)} MORE`; cls = money >= rc ? "own rep" : "off poor"; }
+    else if (out && out.alive && hpPart(out) < 0.995) { btn = "BRING HER BACK HERE TO REPAIR"; cls = "off"; }
     else if (out) { btn = "ON THE FIELD"; cls = "off"; }
     else if (cool > 0) { btn = `READY IN ${Math.ceil(cool)} s`; cls = "off"; }
     else if (owned && C.vehicleWrecked(c.k)) { const rc = C.wreckRepairPrice(c.k); btn = money >= rc ? `REPAIR THE WRECK ${fmt(rc)}` : `REPAIR: NEED ${fmt(rc - money)} MORE`; cls = money >= rc ? "own fix" : "off poor"; }
@@ -967,7 +973,7 @@ function drawPortal() {
   for (const b of portalEl.querySelectorAll(".pc-go")) b.onclick = () => {
     const k = b.dataset.k, V0 = C.VEHICLES[k], out = DV[k];
     if (out && out.alive && b.classList.contains("rep")) { const rc = repairCost(out); if (!C.spend(rc)) return;
-      out.hp = 100; out.smoking = false; FX.driveSound("hatch", out.m.g.position, 0.8); B.toast(`${V0.name} REPAIRED · ${fmt(rc)}`); if (B.updateMoney) B.updateMoney(); drawPortal(); return; }
+      out.hp = out.max; out.smoking = false; FX.driveSound("hatch", out.m.g.position, 0.8); B.toast(`${V0.name} REPAIRED · ${fmt(rc)}`); if (B.updateMoney) B.updateMoney(); drawPortal(); return; }
     { const bl = onSpot(k); if (bl) { B.toast(`${bl.name} IS ON THE ${k === "heli" || k === "bird" ? "PAD" : "BAY"} · MOVE IT OFF FIRST`); return; } }
     if (b.classList.contains("fix")) { const rc = C.wreckRepairPrice(k); if (!C.repairWreck(k)) return; FX.driveSound("hatch", B.player().pos, 0.6); B.toast(`${V0.name} REPAIRED · ${fmt(rc)} · CALL HER IN`); if (B.updateMoney) B.updateMoney(); drawPortal(); return; }
     if (!C.ownsVehicle(k)) { const pr = C.vehiclePrice(k); if (!C.buyVehicle(k)) return; B.toast(`ORDERED ${V0.name} · ${fmt(pr)}`); if (B.updateMoney) B.updateMoney(); }

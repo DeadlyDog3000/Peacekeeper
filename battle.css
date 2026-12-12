@@ -302,3 +302,8 @@ body.ended > *:not(#end):not(#view):not(script) { opacity: 0 !important; transit
 #talk { position: fixed; left: 28px; bottom: 182px; font-size: 11px; letter-spacing: .24em; color: #ff6a55; opacity: 0; transition: opacity .15s; pointer-events: none; text-shadow: 0 1px 2px #000; }
 #talk.on { opacity: 1; }
 #end .ep-xp.up b { color: #ffb74a; }
+#drive .hp { position: absolute; left: 50%; bottom: 108px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+#drive .hp span { opacity: .8; } #drive .hp b { min-width: 92px; font-size: 14px; font-weight: 500; letter-spacing: .08em; color: #fff; }
+#drive .hp i { display: block; width: min(280px, 34vw); height: 10px; padding: 1px; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.4); }
+#drive .hp u { display: block; height: 100%; background: #8fd16a; transition: width .25s, background .25s; }
+#drive .hp.mid u { background: #ffb74a; } #drive .hp.low u { background: #ff5b4a; } #drive .hp.low b { color: #ff6b5b; }

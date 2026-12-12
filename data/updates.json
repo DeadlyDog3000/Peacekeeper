@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.26",
+  "date": "2026-12-12",
+  "title": "Tougher vehicles, with an HP bar",
+  "notes": [
+   "Your vehicles take two to three times the punishment: Humvee 200 HP, armoured Humvee 280, Little Bird 220, Black Hawk 300, tank 320 (each was 100). Most now live through several RPGs rather than one or two",
+   "An HP bar over the gauges of whatever you're driving or flying: green, amber under two thirds, red when she's nearly gone"
+  ]
+ },
+ {
   "v": "0.3.25",
   "date": "2026-12-12",
   "title": "The base's gunners guard the base",
