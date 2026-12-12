@@ -429,6 +429,7 @@ function kill(v, by, head = false) {
   v.alive = false; v.op.ground = v.pos.y; v.op.groundAt = (x, z) => height(x, z) + 0.06; v.op.onRest = p => FX.pool(p);
   const lh = v.lastHit && performance.now() - v.lastHit.t < 400 ? v.lastHit : null; v.lastHit = null;
   v.op.die(by ? by.pos : null, lh);
+  if (v.man) C.fallen(v.man.id);
   feed(by, v);
   // (paid by the kill: yours and a headshot's more, the squad's less)
   if (by && by.isPlayer && v.team === "red") { S.kills++; by.kills = (by.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); }
@@ -1132,8 +1133,9 @@ let lastHud = 0;
 let STEP_DT = 0;   // (tests: __bt.step(n) runs n frames of 1/30 s each, whatever the page's own frame rate)
 function frame() {
   const dt = STEP_DT || Math.min(clock.getDelta(), 0.05);
-  // (in co-op the war doesn't wait: a man in the pause menu or at the armoury stands where he is while it goes on)
-  const run = COOP ? true : !S.paused && !S.armoury;
+  // (in co-op the war doesn't wait: a man in the pause menu or at the armoury stands where he is while it goes on. It
+  //  starts only when the host deploys, though, not behind the battle's opening card; a guest's war is the host's)
+  const run = COOP ? (GUEST || S.started) : !S.paused && !S.armoury;
   if (run) {
     S.time += dt; if (S.sq.fireT > 0) S.sq.fireT -= dt;
     driveUpdate(dt, IN); clearStep(dt); coopUpdate(dt); stepFlags(dt); intelUpdate(dt); navFrame();
@@ -1147,7 +1149,7 @@ function frame() {
       if (!u.aboard) think(u, dt);
     }
     threatUpdate(dt);
-  }
+  } else if (COOP) coopUpdate(dt);   // (before the host deploys: still in touch, each other's men where they stand)
   for (const u of units) { if (u.alive || u.isPlayer) { u.op.yaw = u.yaw; u.op.pitch = u.pitch; } if (u.alive) u.op.update(run ? dt : 0); }
   if (player) { placeCamera(dt); updateLaser(); scopeView(dt); if (pilotActive()) { pilotCamera(camera); player.op.hideHead = false; } if (driving()) driveCamera(camera, dt, IN); }
   // (the battle over: the camera pulls away from you and drifts round, slowly, over the field)

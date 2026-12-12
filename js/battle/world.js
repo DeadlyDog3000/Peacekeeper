@@ -12,6 +12,7 @@ import { GLTFLoader } from "../../lib/loaders/GLTFLoader.js";
 import { mergeGeometries } from "../../lib/utils/BufferGeometryUtils.js";
 import { flagCanvas } from "../flags.js";
 import { GFX } from "../gfx.js";
+import { m2Gun } from "./mg.js";
 
 export const SIZE = 1200;
 // the ground the fight may cover: past LIMIT the radio calls you back, past EDGE nothing goes on (no man, tank or aircraft)
@@ -173,6 +174,7 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   step(0.4, "PLACING COVER");
   await props(scene, stat);
   mergeStatic(stat, scene);
+  scene.add(LIVE);
   step(0.5, "PLANTING TREES");
   await trees(scene);
   grass(scene);
@@ -522,10 +524,13 @@ function compound(stat) {
   for (const [dx, dz] of [[-8, -4], [9, -5], [-18, -2]]) { const x = cx + dx, z = cz + dz, y = height(x, z); add(stat, boxGeo(1.4, 1, 1, 1), pbr("weathered_planks"), x, y + 0.5, z, rng()); for (const L of [COLLIDE, BLOCK]) aabb(L, x, z, 0.75, 0.55, y, y + 1, 0, "wood"); COVER.push({ p: new THREE.Vector3(x, 0, z + 1.1), low: true }); }
 }
 // a PKM on its tripod: the receiver and its long barrel, the box of belted rounds hung on its side, the legs spread
+// the machine guns' moving parts are kept out of the merged village (merged, a gun never turned): in LIVE, added to
+// the scene whole once the village is built
+const LIVE = new THREE.Group(); LIVE.name = "guns";
 function mgModel(stat, p, yaw) {
-  const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); g.rotation.y = yaw; stat.add(g);
+  const g = new THREE.Group(); g.position.set(p.x, p.y, p.z); g.rotation.y = yaw; LIVE.add(g);
   const steel = new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.55, metalness: 0.7 }), wood = new THREE.MeshStandardMaterial({ color: 0x4a2f1c, roughness: 0.8 });
-  const pivot = new THREE.Group(); pivot.position.y = 1.05; g.add(pivot);
+  const pivot = new THREE.Group(); pivot.position.y = 1.05; pivot.rotation.order = "YXZ"; g.add(pivot);
   add(pivot, boxGeo(0.09, 0.12, 0.42), steel, 0, 0, 0.05);
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.62, 10), steel); bar.rotation.x = Math.PI / 2; bar.position.set(0, 0.02, 0.55); pivot.add(bar);
   const hider = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.08, 10), steel); hider.rotation.x = Math.PI / 2; hider.position.set(0, 0.02, 0.88); pivot.add(hider);
@@ -533,6 +538,12 @@ function mgModel(stat, p, yaw) {
   for (const a of [0, 2.2, -2.2]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.15, 6), steel); leg.position.set(Math.sin(a) * 0.32, 0.5, Math.cos(a) * 0.32 - 0.05); leg.rotation.set(Math.cos(a) * -0.3, 0, Math.sin(a) * 0.3); g.add(leg); }
   for (const L of [COLLIDE, BLOCK]) aabb(L, p.x, p.z, 0.25, 0.25, p.y, p.y + 1.15, 0, "metal");
   return { g, pivot, muzzle: hider };
+}
+// the base's guns: an M2HB .50 on its post (mg.js)
+function m2(p, yaw) {
+  const gun = m2Gun(); gun.g.position.copy(p); gun.g.rotation.y = yaw; LIVE.add(gun.g);
+  for (const L of [COLLIDE, BLOCK]) aabb(L, p.x, p.z, 0.25, 0.25, p.y, p.y + 1.15, 0, "metal");
+  return gun;
 }
 export const PLANT = [];                       // trees the layout plants itself: [x, z, kind, height]
 export const BELTS = [];                       // tree lines across the fields: z, and the gaps in them (x)
@@ -761,7 +772,7 @@ async function base(stat, place) {
     sandbags(stat, gx, gz + 1.3, 0, 3.6, 4); sandbags(stat, gx + sx * 1.9, gz + 0.1, Math.PI / 2, 2.8, 4);
     const gp = new THREE.Vector3(gx, 0, gz); gp.y = height(gx, gz);
     const yaw = sx * 0.35;   // (out over the corner: ahead, and the flank its side)
-    B.mgs.push({ p: gp, yaw, gun: mgModel(stat, gp, yaw), man: new THREE.Vector3(gx - Math.sin(yaw) * 0.95, 0, gz - Math.cos(yaw) * 0.95) });
+    B.mgs.push({ p: gp, yaw, gun: m2(gp, yaw), man: new THREE.Vector3(gx - Math.sin(yaw) * 0.95, 0, gz - Math.cos(yaw) * 0.95) });
   }
   // the tents (olive canvas, a little sun-faded)
   const cloth = new THREE.MeshStandardMaterial({ color: 0x5d5f47, roughness: 0.96, side: THREE.DoubleSide, normalMap: tex("brown_mud_02", "nor"), normalScale: new THREE.Vector2(0.25, 0.25) });

@@ -314,6 +314,12 @@ export function freeBattle(kind = "secure") { const diff = 1 + Math.floor(Math.r
 // the battle's end: pay, the dead struck off, the orders renewed
 // (killed, he's paid nothing at all: not for his kills, the squad's, the survivors or the contract)
 // (a battle won pays back every drone flown in it, as kit the contract covers)
+// a man of your squad killed in a battle: off the roll and saved at once, as he falls (so leaving the battle before
+// its end doesn't bring him back; settle() at the end finds him already gone)
+export function fallen(id) {
+  const p = load(), n = p.squad.length; p.squad = p.squad.filter(m => m.id !== id);
+  if (p.squad.length !== n) save();
+}
 export function settle({ won, banked = false, kills, heads, squadKills = 0, bonus = 0, drones = 0, order, squad, dead = false, met = 0, town = false, coop = false }) {
   const p = load(); let pay = kills * PAY.kill + heads * PAY.head + squadKills * PAY.squad + bonus;
   // (the kills and the objectives were paid as they came, in the battle (banked): counted in the ledger, not paid twice)

@@ -48,19 +48,17 @@ body.battle { background: #0c0d0e; cursor: default; }
 #hp i { display: block; height: 100%; width: 100%; background: var(--accent); box-shadow: 0 0 8px rgba(255,255,255,.5); transition: width .2s; }
 #hp.low i { background: #ff6a5a; box-shadow: 0 0 10px rgba(255,80,60,.7); }
 
-#cross { --s: 16px; position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
-#cross i { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.55); }
-#cross i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-9px - var(--s)); }
-#cross i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--s); }
-#cross i:nth-child(3) { width: 9px; height: 2px; top: -1px; left: calc(-9px - var(--s)); }
-#cross i:nth-child(4) { width: 9px; height: 2px; top: -1px; left: var(--s); }
-#cross b { position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.55); }
-/* aiming: the cross drawn in close and small — short ticks tight round the dot, the spread no longer shown */
-#cross.aim { --s: 3px !important; }
-#cross.aim i:nth-child(1), #cross.aim i:nth-child(2) { height: 4px; } #cross.aim i:nth-child(1) { top: calc(-4px - var(--s)); }
-#cross.aim i:nth-child(3), #cross.aim i:nth-child(4) { width: 4px; } #cross.aim i:nth-child(3) { left: calc(-4px - var(--s)); }
-#cross.aim i { width: 1px; } #cross.aim i:nth-child(3), #cross.aim i:nth-child(4) { height: 1px; }
-#cross.aim i:nth-child(1), #cross.aim i:nth-child(2) { width: 1px; left: 0; } #cross.aim i:nth-child(3), #cross.aim i:nth-child(4) { top: 0; }
+#cross { --s: 16px; --l: 9px; --w: 2px; position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+/* the ticks plain white, no outline; each one's gap, length and thickness eased, so aiming draws the cross in small
+   (and the spread opening and closing as you fire and move is smooth, not a jump a frame) */
+#cross i, #cross b { position: absolute; background: #fff; transition: top .14s ease-out, left .14s ease-out, width .14s ease-out, height .14s ease-out, opacity .14s; }
+#cross i:nth-child(1) { width: var(--w); height: var(--l); left: calc(var(--w) / -2); top: calc(-1 * var(--l) - var(--s)); }
+#cross i:nth-child(2) { width: var(--w); height: var(--l); left: calc(var(--w) / -2); top: var(--s); }
+#cross i:nth-child(3) { width: var(--l); height: var(--w); top: calc(var(--w) / -2); left: calc(-1 * var(--l) - var(--s)); }
+#cross i:nth-child(4) { width: var(--l); height: var(--w); top: calc(var(--w) / -2); left: var(--s); }
+#cross b { width: var(--w); height: var(--w); left: calc(var(--w) / -2); top: calc(var(--w) / -2); }
+/* aiming: a small cross, short ticks tight round the dot */
+#cross.aim { --s: 3px !important; --l: 4px; --w: 1.5px; }
 #hitmark { position: fixed; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; pointer-events: none; }
 #hitmark.on { opacity: 1; } #hitmark.kill i { background: #ff7a6a; }
 #hitmark i { position: absolute; width: 10px; height: 2px; background: #fff; left: -5px; top: -1px; }

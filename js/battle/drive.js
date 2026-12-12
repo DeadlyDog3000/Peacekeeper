@@ -688,6 +688,18 @@ function cannon(T, mz, dir) {
 // takes it back when you go). On it the bags in front take what comes at you from ahead; a round that finds you still
 // hurts (most of it: the gunner's head and shoulders are over the bags).
 const NEST_ST = { snd: "m1917", vol: 1.2, suppressed: false }, NEST_ARC = 1.25, NEST_DMG = 32;
+// (the gun turns on its pintle (pivot) and lifts on its trunnion (elev): world.js / mg.js; down to -0.3, up to 0.45)
+const NEST_LO = -0.3, NEST_HI = 0.45;
+const lift = n => n.g.gun.elev || n.g.gun.pivot;
+// the way the rounds go: along the bore, laid up a touch so they cross the sight line at 250 m (the sights sit
+// above the bore)
+const _gd = new THREE.Vector3();
+function boreDir(n) {
+  const e = lift(n); e.updateWorldMatrix(true, false); _gd.set(0, 0, 1).transformDirection(e.matrixWorld);
+  const eye = n.g.gun.eye; if (!eye) return _gd.clone();
+  const to = eye.getWorldPosition(new THREE.Vector3()).addScaledVector(_gd, 250).sub(n.g.gun.muzzle.getWorldPosition(new THREE.Vector3()));
+  return to.normalize();
+}
 function nests() {
   if (DV.nests) return DV.nests;
   DV.nests = (BASE.mgs || []).map(g => {
@@ -709,7 +721,7 @@ function manGun(n) {
   const c = n.g.crew; if (c && c.alive) { const sx = Math.sign(n.yaw) || 1; c.pos.set(n.seat.x - sx * 1.3, n.seat.y, n.seat.z - 0.4); c.ai.off = true; }
   B.VIEW.yaw = n.yaw + n.g.gun.pivot.rotation.y; B.VIEW.pitch = -0.04;
   FX.driveSound("hatch", n.seat, 0.5);
-  B.toast("ON THE GUN · MOUSE AIM · LEFT BUTTON FIRE · F OFF THE GUN"); hud();
+  B.toast("ON THE GUN · MOUSE AIM · LEFT BUTTON FIRE · RIGHT BUTTON SIGHTS · F OFF THE GUN"); hud();
 }
 function offGun(n, dead) {
   const P = B.player();
@@ -726,7 +738,8 @@ function nestStep(n, dt, IN) {
     // (the gun laid where you look, inside its arc: the view kept to the arc with it)
     let off = B.VIEW.yaw - n.yaw; while (off > Math.PI) off -= Math.PI * 2; while (off < -Math.PI) off += Math.PI * 2;
     off = THREE.MathUtils.clamp(off, -NEST_ARC, NEST_ARC); B.VIEW.yaw = n.yaw + off;
-    piv.rotation.y = off; piv.rotation.x = -B.VIEW.pitch;
+    B.VIEW.pitch = THREE.MathUtils.clamp(B.VIEW.pitch, NEST_LO, NEST_HI);
+    piv.rotation.y = off; lift(n).rotation.x = -B.VIEW.pitch;
     if (IN && IN.fire && n.fireT <= 0) { n.fireT = 0.085; nestRound(n, P, 0.006 + (IN.aim ? 0 : 0.004), true); }
     return;
   }
@@ -743,7 +756,7 @@ function nestStep(n, dt, IN) {
       bd = d; n.aim = u; } }
   if (!n.aim || !n.aim.alive) { n.burst = 0; return; }
   const to = n.aim.chest.sub(from); let dd = Math.atan2(to.x, to.z) - n.yaw - piv.rotation.y; while (dd > Math.PI) dd -= Math.PI * 2; while (dd < -Math.PI) dd += Math.PI * 2;
-  piv.rotation.y += Math.sign(dd) * Math.min(Math.abs(dd), dt * 1.6); piv.rotation.x = -Math.atan2(to.y, Math.hypot(to.x, to.z));
+  piv.rotation.y += Math.sign(dd) * Math.min(Math.abs(dd), dt * 1.6); lift(n).rotation.x = -THREE.MathUtils.clamp(Math.atan2(to.y, Math.hypot(to.x, to.z)), NEST_LO, NEST_HI);
   man.yaw = n.yaw + piv.rotation.y;
   if (Math.abs(dd) > 0.08 || n.fireT > 0) return;
   if (!n.burst) n.burst = 6 + Math.floor(R() * 6);
@@ -751,7 +764,7 @@ function nestStep(n, dt, IN) {
   nestRound(n, man, 0.012 + n.aim.pos.distanceTo(from) * 0.00016 + (n.aim.crouch ? 0.004 : 0), false);
 }
 function nestRound(n, by, spread, own) {
-  const piv = n.g.gun.pivot, from = n.g.gun.muzzle.getWorldPosition(new THREE.Vector3()), gd = new THREE.Vector3(0, 0, 1).transformDirection(piv.matrixWorld);
+  const from = n.g.gun.muzzle.getWorldPosition(new THREE.Vector3()), gd = boreDir(n);
   const d = gd.clone().add(new THREE.Vector3((R() - 0.5) * spread, (R() - 0.5) * spread, (R() - 0.5) * spread)).normalize();
   const h = B.cast(from.clone().addScaledVector(d, 0.3), d, 700, by, true), end = h.point || from.clone().addScaledVector(d, 700);
   FX.shotSound(from, NEST_ST, own); FX.flash(from, gd, 1.1, 1);
@@ -762,13 +775,18 @@ function nestRound(n, by, spread, own) {
   B.S.loud = true;
 }
 function nestCamera(n, cam, IN) {
-  // (from behind the gun, over its feed cover; the right button closer in)
-  const piv = n.g.gun.pivot; piv.updateWorldMatrix(true, false);
-  const at = piv.getWorldPosition(new THREE.Vector3()), gd = new THREE.Vector3(0, 0, 1).transformDirection(piv.matrixWorld);
-  cam.position.copy(at).addScaledVector(gd, -0.7).add(new THREE.Vector3(0, 0.3, 0)); cam.up.set(0, 1, 0); cam.lookAt(cam.position.clone().addScaledVector(gd, 10));
-  cam.fov = IN && IN.aim ? 32 : 62; cam.near = 0.05; cam.updateProjectionMatrix();
+  // (from behind the gun, over its feed cover, its grips in your hands; the right button down to the sights: your eye
+  //  behind the rear sight's aperture, the front sight's blade in the middle of it)
+  const e = lift(n); e.updateWorldMatrix(true, false);
+  const gd = new THREE.Vector3(0, 0, 1).transformDirection(e.matrixWorld), sights = IN && IN.aim && n.g.gun.eye;
+  if (sights) { n.g.gun.eye.getWorldPosition(cam.position); cam.up.set(0, 1, 0); cam.lookAt(cam.position.clone().addScaledVector(gd, 10)); cam.fov = 34; cam.near = 0.02; }
+  else { const at = e.getWorldPosition(new THREE.Vector3());
+    cam.position.copy(at).addScaledVector(gd, -0.95).add(new THREE.Vector3(0, 0.38, 0)); cam.up.set(0, 1, 0); cam.lookAt(cam.position.clone().addScaledVector(gd, 10));
+    cam.fov = IN && IN.aim ? 32 : 62; cam.near = 0.05; }
+  cam.updateProjectionMatrix();
   const pip = DV.el && DV.el.querySelector(".pip");
-  if (pip) { const s = n.g.gun.muzzle.getWorldPosition(new THREE.Vector3()).addScaledVector(gd, 200).project(cam); pip.style.display = s.z < 1 ? "" : "none"; pip.style.left = ((s.x + 1) / 2 * 100) + "%"; pip.style.top = ((1 - s.y) / 2 * 100) + "%"; }
+  if (pip && sights) pip.style.display = "none";
+  else if (pip) { const s = n.g.gun.muzzle.getWorldPosition(new THREE.Vector3()).addScaledVector(gd, 200).project(cam); pip.style.display = s.z < 1 ? "" : "none"; pip.style.left = ((s.x + 1) / 2 * 100) + "%"; pip.style.top = ((1 - s.y) / 2 * 100) + "%"; }
 }
 
 // ---------------------------------------------------------------------------------------------------- the camera
@@ -831,8 +849,8 @@ function hud() {
   const G2 = e.querySelector(".gauges"), K = e.querySelector(".keys"), W = e.querySelector(".warn");
   const hpc = v.hp < 35 ? "low" : "";
   if (v.nest) {
-    G2.innerHTML = `<span>PKM <b>YOU</b></span><span>ARC <b>${Math.round(Math.abs(v.g.gun.pivot.rotation.y) / NEST_ARC * 100)}</b>%</span>`;
-    K.textContent = "MOUSE AIM · LEFT BUTTON FIRE · RIGHT BUTTON CLOSER · F OFF THE GUN"; W.textContent = ""; return;
+    G2.innerHTML = `<span>M2 .50 <b>YOU</b></span><span>ARC <b>${Math.round(Math.abs(v.g.gun.pivot.rotation.y) / NEST_ARC * 100)}</b>%</span>`;
+    K.textContent = "MOUSE AIM · LEFT BUTTON FIRE · RIGHT BUTTON SIGHTS · F OFF THE GUN"; W.textContent = ""; return;
   }
   if (v.air) {
     const g = v.m.g, agl = g.position.y - height(g.position.x, g.position.z), up = new THREE.Vector3(0, 1, 0).applyQuaternion(v.q);

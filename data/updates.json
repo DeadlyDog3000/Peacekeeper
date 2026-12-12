@@ -1,5 +1,27 @@
 [
  {
+  "v": "0.3.23",
+  "date": "2026-12-12",
+  "title": "A cleaner crosshair; co-op waits for you to deploy; the fallen stay fallen",
+  "notes": [
+   "The crosshair is plain white ticks with no dark outline, and draws in to a small, tight cross as you aim (it eases in and out rather than jumping)",
+   "Co-op: the battle no longer starts behind the opening card. Nothing moves until the host deploys; after that it goes on as before, a pause menu or the armoury not stopping it",
+   "A man of your squad killed in a battle is gone from that moment: leaving the battle before its end no longer brings him back",
+   "The M2's rear sight is one piece: its top bar and the aperture's ring joined to the posts (they hung in the air)"
+  ]
+ },
+ {
+  "v": "0.3.22",
+  "date": "2026-12-12",
+  "title": "The base's machine guns: a real M2, laid where you aim, with sights",
+  "notes": [
+   "The guns in the base's nests are now M2 .50s on a pintle post: the receiver, the perforated barrel sleeve, the heavy barrel with its carrying handle, the spade grips, an ammunition can on the tray and the belt going in",
+   "The gun turns and lifts with your aim (it used to stay put while your view moved)",
+   "Right button: down to the sights, your eye behind the rear sight's aperture and the front blade in it. The rounds meet the sight line at 250 m",
+   "The enemy compound's machine guns turn to follow their targets too"
+  ]
+ },
+ {
   "v": "0.3.21",
   "date": "2026-12-12",
   "title": "Windows and Linux; faster battles; a Performance setting",
