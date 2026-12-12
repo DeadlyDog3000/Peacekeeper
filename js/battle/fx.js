@@ -134,8 +134,60 @@ export function impact(at, normal, kind = "dirt") {
     live.push({ o: s, t: 0, life: 0.18, kind: "spark", v: normal.clone().multiplyScalar(3).add(new THREE.Vector3((Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4)) });
   }
 }
+// ---------------------------------------------------------------------------------------------------- blood
+// a hit: a mist where the round goes in, droplets thrown on along its line that fall and spatter where they land;
+// the dead: a pool that spreads under them, slowly, and stays. Ground marks are flat, irregular, darkening as they dry
+const bloodTex = (() => {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128; const c = cv.getContext("2d");
+  const blob = (x, y, r, a) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.7, `rgba(255,255,255,${a})`); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+  blob(64, 64, 34, 1); for (let i = 0; i < 14; i++) { const a = Math.random() * 7, d = 18 + Math.random() * 22; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 6 + Math.random() * 14, 1); }
+  for (let i = 0; i < 26; i++) { const a = Math.random() * 7, d = 40 + Math.random() * 22; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 1.5 + Math.random() * 3, 1); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const BLOODC = new THREE.Color(0x480604), BLOOD_FLAT = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const MARKS = []; const MAX_MARKS = 160;
+function mark(at, r, grow = 0) {
+  const m = new THREE.MeshStandardMaterial({ map: bloodTex, color: BLOODC, transparent: true, depthWrite: false, roughness: 0.35, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, opacity: 0.9 });
+  const o = new THREE.Mesh(BLOOD_FLAT, m); o.position.set(at.x, surface(at.x, at.z, at.y) + 0.012 + (MARKS.length % 40) * 2e-4, at.z); o.rotation.y = Math.random() * 7; o.receiveShadow = true;
+  o.scale.setScalar(grow ? 0.1 : r * 2); scene.add(o);   // (r: the mark's radius; the plane is a metre across)
+  const M = { o, r, grow, t: 0 }; MARKS.push(M);
+  if (MARKS.length > MAX_MARKS) { const old = MARKS.shift(); scene.remove(old.o); old.o.material.dispose(); }
+  return M;
+}
+// (the drawn ground under a point: the baked terrain and floors, which sit a few centimetres off the height field)
+let SURF = null; const _rc = new THREE.Raycaster(), _down = new THREE.Vector3(0, -1, 0);
+function surface(x, z, near) {
+  if (!SURF || !SURF.length) { SURF = []; scene.traverse(o => { if (o.isMesh && o.name === "baked") SURF.push(o); }); }
+  const g = ground(x, z); _rc.set(new THREE.Vector3(x, Math.max(g, near ?? g) + 1.2, z), _down); _rc.far = 3;
+  const h = _rc.intersectObjects(SURF, false)[0]; return h ? h.point.y : g + 0.06;
+}
+const drops = [];
+export function blood(at, dir, k = 1) {
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.SpriteMaterial({ map: puffTex, color: 0x6e0b08, transparent: true, opacity: 0.85, depthWrite: false });
+    const s = new THREE.Sprite(m); s.position.copy(at); s.scale.setScalar(0.08); scene.add(s);
+    const v = dir.clone().multiplyScalar(0.8 + Math.random() * 1.4).add(new THREE.Vector3((Math.random() - 0.5) * 0.5, Math.random() * 0.4, (Math.random() - 0.5) * 0.5));
+    live.push({ o: s, t: 0, life: 0.35 + Math.random() * 0.3, kind: "puff", v, grow: 0.35 * k * (0.7 + Math.random() * 0.6) });
+  }
+  const dm = new THREE.SpriteMaterial({ color: 0x4a0604, depthWrite: false });
+  for (let i = 0; i < 9 * k; i++) {
+    const s = new THREE.Sprite(dm); s.position.copy(at); s.scale.setScalar(0.012 + Math.random() * 0.014); scene.add(s);
+    const v = dir.clone().multiplyScalar(1.5 + Math.random() * 3.5).add(new THREE.Vector3((Math.random() - 0.5) * 1.6, Math.random() * 1.2, (Math.random() - 0.5) * 1.6));
+    drops.push({ o: s, v, t: 0 });
+  }
+}
+// (a pool under the dead: from where they lie, growing to its size over half a minute)
+export function pool(at, r = 0.55) { return mark(at, r * (0.8 + Math.random() * 0.5), 1); }
+function updateBlood(dt) {
+  for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.t += dt; d.v.y -= 9.8 * dt; d.o.position.addScaledVector(d.v, dt);
+    const g = ground(d.o.position.x, d.o.position.z); if (d.o.position.y <= g || d.t > 3) { if (d.o.position.y <= g + 0.05 && Math.random() < 0.7) mark(d.o.position, 0.05 + Math.random() * 0.09); scene.remove(d.o); drops.splice(i, 1); } }
+  for (const M of MARKS) { if (M.t > 60) continue; M.t += dt;
+    if (M.grow) M.o.scale.setScalar(2 * M.r * Math.min(1, 0.08 + Math.sqrt(M.t / 30)));
+    M.o.material.color.copy(BLOODC).multiplyScalar(1 - Math.min(0.45, M.t / 120)); }
+}
 export function updateFx(dt) {
   updateBrass(dt);
+  updateBlood(dt);
   for (let i = live.length - 1; i >= 0; i--) {
     const f = live[i]; f.t += dt; const k = f.t / f.life;
     if (k >= 1) { if (f.o) { scene.remove(f.o); if (f.kind === "puff" || f.kind === "smoke" || f.kind === "clod" || f.kind === "column") f.o.material.dispose(); } if (f.l) f.l.intensity = 0; live.splice(i, 1); continue; }
@@ -185,12 +237,16 @@ export async function loadSounds() {
   for (const [k, sets] of Object.entries(SHOTS)) { BUF[k] = { near: [], mid: [] };
     for (const [d, n] of Object.entries(sets)) for (let i = 0; i < n; i++) jobs.push(fetch(`sounds/guns/${k}_${d}_${i}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => BUF[k][d].push(b)).catch(e => console.warn("sound", k, d, i, e))); }
   for (const k of ["rifle", "pistol"]) jobs.push(fetch(`sounds/guns/reload_${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { RELOAD[k] = b; }).catch(e => console.warn("sound reload", k, e)));
+  for (const k of HEAL_SET) jobs.push(fetch(`sounds/heal/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["heal_" + k] = b; }).catch(e => console.warn("sound heal", k, e)));
   for (const k of DRIVE_SET) jobs.push(fetch(`sounds/drive/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE[k] = b; }).catch(e => console.warn("sound drive", k, e)));
   await Promise.all(jobs);
 }
 // the vehicles' recordings (sounds/drive, made with ElevenLabs sound generation): each engine's idle and its run under
 // load as loops, crossfaded by speed and pitched by the throttle; and the doors, the roof hatch, the starter, a skid
 const DRIVE = {}, DRIVE_SET = ["hmv_idle", "hmv_drive", "tank_idle", "tank_drive", "door_open", "door_close", "hatch", "start", "skid"];
+// first aid heard: the wrapper torn, the gauze wound on, the tape or the strap (sounds/heal, made with ElevenLabs)
+const HEAL_SET = ["tear", "wrap", "tape", "velcro"];
+export function healSound(name, at, vol = 1) { driveSound("heal_" + name, at, vol); }
 export function driveSound(name, at, vol = 1) {
   if (!ctx || !DRIVE[name]) return;
   const d = at ? cam.position.distanceTo(at) : 0; if (d > 60) return;
@@ -208,7 +264,7 @@ function recordedEngine(pre) {
   return {
     at(pos, speed = 0, load = 0, k = 1) {
       if (!make()) return;
-      const d = cam.position.distanceTo(pos), t = ctx.currentTime, R = 40, v = Math.min(0.75, R / (d + R * 0.4)) * k;
+      const d = cam.position.distanceTo(pos), t = ctx.currentTime, R = 40 * Math.max(1, k), v = Math.min(0.75, R / (d + R * 0.4)) * k;   // (k > 1: louder, and heard further off)
       out.gain.setTargetAtTime(v, t, 0.1); p.pan.setTargetAtTime(pan3(pos), t, 0.1);
       const run = Math.min(1, speed / 9 + load * 0.5);
       L[0].g.gain.setTargetAtTime(Math.cos(run * Math.PI / 2), t, 0.25); L[1].g.gain.setTargetAtTime(Math.sin(run * Math.PI / 2), t, 0.25);

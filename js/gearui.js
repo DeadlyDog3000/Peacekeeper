@@ -77,7 +77,7 @@ export function openGear(root, opt = {}) {
     $(".gr-body").innerHTML = `<div class="gr-radio"><img src="${gearIcon("radio", l.gear.radio, camo())}" alt=""><div><b>${r.name}</b><span>${l.orders.length} OF ${n} ORDERS ON THE RADIO</span><button class="ghost" data-upgrade>CHANGE RADIO</button></div></div>
       <div class="gr-slots">${Array.from({ length: 6 }, (_, i) => { const k = l.orders[i]; return i >= n ? `<div class="gr-slot locked"><span>LOCKED</span></div>` : k ? `<button class="gr-slot full" data-off="${k}"><b>${C.ORDERS[k].key}</b><span>${C.ORDERS[k].name}</span></button>` : `<div class="gr-slot"><span>EMPTY</span></div>`; }).join("")}</div>
       <div class="gr-list">${Object.entries(C.ORDERS).map(([k, o]) => { const own = C.ownsOrder(k), on = l.orders.includes(k);
-        return `<button class="gs-card wide gr-order ${on ? "on" : ""}" data-order="${k}"><kbd>${o.key}</kbd><b>${o.name}</b>${on ? "<em class='eq'>ON THE RADIO</em>" : own ? "<em class='eq'>OWNED</em>" : `<em>${money(o.price)}</em>`}<p>${o.desc}</p></button>`; }).join("")}</div>
+        return `<button class="gs-card wide gr-order ${on ? "on" : ""}" data-order="${k}"><b>${o.name}</b>${on ? "<em class='eq'>ON THE RADIO</em>" : own ? "<em class='eq'>OWNED</em>" : `<em>${money(o.price)}</em>`}<p>${o.desc}</p></button>`; }).join("")}</div>
       <p class="gr-note">In battle, press an order's key with the crosshair on the place you mean.</p>`;
     root.querySelectorAll("[data-off]").forEach(b => b.onclick = () => { C.toggleOrder(b.dataset.off); changed(); });
     root.querySelectorAll("[data-order]").forEach(b => b.onclick = () => { const k = b.dataset.order;

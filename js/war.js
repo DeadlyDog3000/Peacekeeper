@@ -103,8 +103,8 @@ export function intensity(S, id) {
 }
 
 // ---------------------------------------------------------------------------------------------------- the solo war
-// Kept on this machine. Its clock runs only while the game's menu is open: time away (or in a battle) is not time the
-// enemy gets
+// Kept on this machine. Its clock runs only while the game's menu is open on the solo war: time away, in a battle, or
+// on the global war is not time the enemy gets
 const KEY = "peacekeeper.solowar";
 let SOLO = null;
 export function solo() {
@@ -120,5 +120,8 @@ export function solo() {
 }
 export function saveSolo() { if (!SOLO) return; SOLO.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(SOLO)); } catch {} }
 export function soloTick() { const n = tick(solo()); saveSolo(); return n; }
+// (while the global war is on the screen the solo war waits: every clock in it pushed on by the time that passed)
+export function soloPause() { const S = solo(), now = Date.now(), gap = now - (S.last || now);
+  if (gap > 0) { S.next += gap; for (const id in S.ops) S.ops[id].end += gap; } saveSolo(); }
 export function soloDeploy(id) { const k = deploy(solo(), id); saveSolo(); return k; }
 export function soloResult(id, won) { const n = result(solo(), id, won); saveSolo(); return n; }

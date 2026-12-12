@@ -64,6 +64,27 @@ export function place(items, it) {
   for (let y = 0; y < PACK_H; y++) for (let x = 0; x < PACK_W; x++) if (fits(items, it, x, y)) { it.x = x; it.y = y; items.push(it); return true; }
   return false;
 }
+// after a battle: the pack as it went in (start, a copy of it), so it needn't be packed again — magazines full, the
+// bandages and dressings back, and what costs money (drones, rockets) bought again if there's the money for it;
+// anything picked up on the way that's still there stays, where there's room
+const restockKey = it => it.kind === "mag" ? "mag:" + it.type : it.kind === "gun" ? "gun:" + it.gun : it.kind;
+const restockPrice = it => it.kind === "fpv" || it.kind === "recon" ? PRICE[it.kind] || 0 : it.kind === "mag" ? MAG_PRICE[it.type] || 0 : 0;
+export function restock(start) {
+  const p = load(); sizeUp(); if (!Array.isArray(start) || !start.length) return { cost: 0, bought: 0, short: 0 };
+  const left = {}; for (const it of p.pack) { const k = restockKey(it); left[k] = (left[k] || 0) + 1; }
+  const out = []; let cost = 0, bought = 0, short = 0;
+  for (const it0 of start) {
+    const it = { ...it0 }; if (it.kind === "mag") delete it.rounds;
+    const k = restockKey(it);
+    if (left[k] > 0) left[k]--;
+    else { const pr = restockPrice(it); if (pr) { if (p.money - cost < pr) { short++; continue; } cost += pr; bought++; } }
+    out.push(it);
+  }
+  // (whatever else is still in it, picked up or landed back: kept where it fits)
+  for (const it of p.pack) { const k = restockKey(it); if (left[k] > 0) { left[k]--; const c = { ...it }; delete c.x; delete c.y; place(out, c); } }
+  p.loadout.pack = out; p.money -= cost; save();
+  return { cost, bought, short };
+}
 export function defaultPack(lo) {
   const items = [];
   place(items, { kind: "gun", gun: lo.primary, slot: "p" }); place(items, { kind: "gun", gun: lo.secondary, slot: "s" });
@@ -185,15 +206,21 @@ export function wear(slot, id) {
   if (slot === "radio") lo.orders = lo.orders.slice(0, GEAR.radio[id].slots);
   save(); return true;
 }
-// the vehicles: bought once, called in at the base each battle until they're lost (then bought again)
+// the vehicles: bought once and yours for good. One destroyed is a wreck at the motor pool, put right for money (a
+// third of its price) before it can be called in again
 export const VEHICLES = { bird: { name: "THE LITTLE BIRD", price: 7000 }, tank: { name: "THE TANK", price: 30000 }, heli: { name: "THE BLACK HAWK", price: 18000 },
   jeep: { name: "THE HUMVEE", price: 3500 }, jeepA: { name: "THE ARMOURED HUMVEE", price: 5500 } };
-export const ownsVehicle = k => !!(load().vehicles || {})[k];
-// (one you'd bought at full price and lost: its replacement 40% off — the army's write-off, the rest on you)
-export const vehiclePrice = k => { const lost = (load().lostVehicles || {})[k]; return lost ? Math.round(VEHICLES[k].price * 0.6 / 50) * 50 : VEHICLES[k].price; };
-export const vehicleDiscounted = k => !!(load().lostVehicles || {})[k];
-export function buyVehicle(k) { const p = load(), c = vehiclePrice(k); if (p.money < c) return false; p.money -= c; (p.vehicles = p.vehicles || {})[k] = true; if (p.lostVehicles) delete p.lostVehicles[k]; save(); return true; }
-export function loseVehicle(k) { const p = load(); if (p.vehicles) { const had = p.vehicles[k]; p.vehicles[k] = false; if (had) (p.lostVehicles = p.lostVehicles || {})[k] = true; save(); } }
+// (saves from before: one lost then is still yours, wrecked)
+function vehicleBook() { const p = load(); p.vehicles = p.vehicles || {}; p.wrecked = p.wrecked || {};
+  if (p.lostVehicles) { for (const k in p.lostVehicles) if (p.lostVehicles[k]) { p.vehicles[k] = true; p.wrecked[k] = true; } delete p.lostVehicles; save(); }
+  return p; }
+export const ownsVehicle = k => !!vehicleBook().vehicles[k];
+export const vehicleWrecked = k => !!vehicleBook().wrecked[k];
+export const vehiclePrice = k => VEHICLES[k].price;
+export const wreckRepairPrice = k => Math.round(VEHICLES[k].price * 0.3 / 50) * 50;
+export function buyVehicle(k) { const p = vehicleBook(), c = vehiclePrice(k); if (p.money < c) return false; p.money -= c; p.vehicles[k] = true; delete p.wrecked[k]; save(); return true; }
+export function repairWreck(k) { const p = vehicleBook(), c = wreckRepairPrice(k); if (!p.wrecked[k] || p.money < c) return false; p.money -= c; delete p.wrecked[k]; save(); return true; }
+export function loseVehicle(k) { const p = vehicleBook(); if (p.vehicles[k]) { p.wrecked[k] = true; save(); } }
 // money spent in the field (a repair at the motor pool): false if there isn't enough
 export function spend(n) { const p = load(); if (p.money < n) return false; p.money -= n; save(); return true; }
 export const ownsOrder = k => load().owned.orders.includes(k);

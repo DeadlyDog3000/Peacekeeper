@@ -147,8 +147,20 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
   wear(carrier(cam, null, gear ? gear.vest : "plate3"), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
   // (the side's flag on each shoulder: Ukraine's blue and yellow on ours, Russia's tricolour on theirs)
   const flag = flagPatch(key === "red" ? "ru" : "ua");
-  wear(new THREE.Mesh(PATCH, flag), "upper_armL", [0.066, -0.075, 0.004], [0, Math.PI / 2, 0]);
-  wear(new THREE.Mesh(PATCH, flag), "upper_armR", [-0.066, -0.075, 0.004], [0, -Math.PI / 2, 0]);
+  //  sewn onto the sleeve: where the sleeve's cloth is (found from outside, on the man himself) and bent round the arm,
+  //  so there's no gap under it — a flat card at a set distance stood off thin arms and at its own edges
+  model.traverse(o => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.update(); });
+  for (const [bone, sx] of [["upper_armL", 1], ["upper_armR", -1]]) {
+    const b = bones[bone]; b.updateWorldMatrix(true, false); const B = b.getWorldPosition(new THREE.Vector3());
+    const from = B.clone().add(new THREE.Vector3(sx * 0.25, -0.075, 0.004));
+    const hit = new THREE.Raycaster(from, new THREE.Vector3(-sx, 0, 0), 0, 0.3).intersectObject(model, true).find(h => h.object.isSkinnedMesh && h.object.visible && h.object.material && h.object.material.visible !== false);
+    const out = hit ? Math.max(0.03, Math.min(0.09, (from.x - sx * hit.distance - B.x) * sx)) : 0.066;
+    // (the patch bent to the arm's round: its width laid along a circle of the arm's radius)
+    const r = Math.max(0.035, Math.min(0.075, out)), geo = new THREE.PlaneGeometry(0.072, 0.048, 12, 1), P = geo.attributes.position;
+    for (let i = 0; i < P.count; i++) { const a = P.getX(i) / r; P.setX(i, Math.sin(a) * r); P.setZ(i, Math.cos(a) * r - r); }
+    geo.computeVertexNormals();
+    wear(new THREE.Mesh(geo, flag), bone, [sx * (out + 0.0012), -0.075, 0.004], [0, sx * Math.PI / 2, 0]);
+  }
   // (the pack as big as the loadout's, the radio on it)
   const PS = { assault: 0.88, patrol: 0.96, ruck: 1.08 }[gear ? gear.pack : "assault"] || 0.88;
   wear(backpack(cam, PS / 0.88), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
@@ -489,23 +501,91 @@ export class Operator {
     ha.updateWorldMatrix(true, false); ha.parent.getWorldQuaternion(_q2);
     ha.quaternion.copy(_q2.invert().multiply(q)); ha.updateWorldMatrix(false, true);
   }
-  // shot dead: he goes down backwards and lies there, the rifle dropped beside him
-  die(from) {
+  // shot dead: a ragdoll. His joints become weighted points held at their bones' lengths (the trunk braced stiff,
+  // knees and elbows kept from folding flat), pushed by the round that killed him (or the blast), falling under gravity
+  // onto the ground and sliding to rest there; each frame the bones are laid along the points. The rifle drops.
+  die(from, hit) {
     if (this.dead) return; this.dead = 1e-3;
-    this.fallAxis = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)); if (from && Math.random() < 0.5) this.fallAxis.negate();
-    this.fallQ = this.root.quaternion.clone(); this.gunV = new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.4, (Math.random() - 0.5) * 0.6);
     for (const sd in this.gloves) this.bones["hand" + sd].attach(this.gloves[sd]);
-    this.play("HitChest", 1);
+    this.gunV = new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.4, (Math.random() - 0.5) * 0.6);
+    this.root.updateMatrixWorld(true);
+    const B = this.bones, P = {}, W = n => B[n].getWorldPosition(new THREE.Vector3());
+    for (const n of RAG) P[n] = W(n);
+    const fw = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    P.headTop = P.head.clone().add(P.head.clone().sub(P.neck).normalize().multiplyScalar(0.2));
+    for (const sd of ["L", "R"]) { P["tip" + sd] = P["hand" + sd].clone().add(P["hand" + sd].clone().sub(P["forearm" + sd]).normalize().multiplyScalar(0.1));
+      P["toe" + sd] = P["foot" + sd].clone().addScaledVector(fw, 0.16); P["toe" + sd].y = Math.min(P["toe" + sd].y, P["foot" + sd].y); }
+    // (the push: along the round's line, most where it struck, a little through all of him; a blast throws him up and out)
+    let dir = hit && hit.dir ? hit.dir.clone() : from ? P.chest.clone().sub(from).setY(0).normalize() : fw.clone().negate();
+    const k = hit && hit.k || 1, at = hit && hit.at || P.chest, blast = k > 2;
+    const R = this.rag = { P: {}, L: [], t: 0, still: 0, blast };
+    for (const n in P) {
+      const w = 0.35 + Math.exp(-P[n].distanceTo(at) / 0.3) * 1.2;
+      const v = dir.clone().multiplyScalar((blast ? 2.2 : 1.6) * k * w).add(new THREE.Vector3(0, blast ? 3 * k * 0.4 : 0, 0));
+      if (/thigh|shin|foot|toe/.test(n)) v.addScaledVector(fw, 0.5).y -= 0.4;   // (the legs go from under him)
+      R.P[n] = { p: P[n].clone(), o: P[n].clone().addScaledVector(v, -1 / 60), r: /hips|spine|chest|head(?!Top)/.test(n) ? 0.13 : 0.06 };
+    }
+    const link = (a, b, min = 1, max = 1) => { const d = P[a].distanceTo(P[b]); R.L.push([R.P[a], R.P[b], d * min, d * max]); };
+    for (const [a, b] of [["hips", "spine"], ["spine", "chest"], ["chest", "neck"], ["neck", "head"], ["head", "headTop"],
+      ["hips", "chest"], ["hips", "neck"], ["spine", "neck"], ["chest", "head", 0.92, 1]]) link(a, b, b === "head" && a === "chest" ? 0.92 : 1, 1);
+    for (const sd of ["L", "R"]) {
+      for (const [a, b] of [["chest", "shoulder"], ["shoulder", "upper_arm"], ["upper_arm", "forearm"], ["forearm", "hand"], ["hand", "tip"],
+        ["hips", "thigh"], ["thigh", "shin"], ["shin", "foot"], ["foot", "toe"]]) link(a === "chest" || a === "hips" ? a : a + sd, b + sd);
+      link("neck", "upper_arm" + sd); link("spine", "upper_arm" + sd); link("spine", "thigh" + sd); link("chest", "thigh" + sd); link("shin" + sd, "toe" + sd);
+      link("forearm" + sd, "tip" + sd);
+      // (joints: a knee and an elbow bend but don't fold shut; the thigh and the arm swing, not off the body)
+      const lim = (a, b, mn, mx) => { const d = P[a].distanceTo(P[b]); R.L.push([R.P[a], R.P[b], d * mn, d * mx, true]); };
+      lim("thigh" + sd, "foot" + sd, 0.72, 1.02); lim("upper_arm" + sd, "hand" + sd, 0.4, 1.02);
+      lim("chest", "shin" + sd, 0.85, 1.15); lim("chest", "foot" + sd, 0.85, 1.12); lim("spine", "foot" + sd, 0.82, 1.12); lim("headTop", "foot" + sd, 0.88, 1.1); lim("neck", "forearm" + sd, 0.25, 1.6);
+    }
+    link("shoulderL", "shoulderR"); link("upper_armL", "upper_armR"); link("thighL", "thighR");
+    // (each bone's line to the next point, in its own frame; the hips and chest by two lines, so they turn whole)
+    const q = new THREE.Quaternion();
+    R.aim = AIM.map(([b, c]) => { B[b].getWorldQuaternion(q); return [B[b], c, P[c].clone().sub(P[b]).normalize().applyQuaternion(q.clone().invert())]; });
+    R.frame = [["hips", "spine", "thighL", "thighR"], ["chest", "neck", "upper_armL", "upper_armR"]].map(([b, u, l, r]) => {
+      const q0 = B[b].getWorldQuaternion(new THREE.Quaternion()); return { bone: B[b], u, l, r, inv: frameQ(P[u].clone().sub(P[b]), P[r].clone().sub(P[l])).invert(), q0 }; });
   }
   fall(dt) {
-    const t0 = this.dead; this.dead = Math.min(1, this.dead + dt * 1.6);
-    const e = this.dead * this.dead;
-    this.root.quaternion.copy(this.fallQ).premultiply(_q.setFromAxisAngle(this.fallAxis, -e * Math.PI / 2 * 0.96));
-    this.root.position.y = this.ground + 0.12 * e;
-    if (t0 < 1) this.mixer.update(dt * 0.7);
+    this.dead = Math.min(1, this.dead + dt * 1.6);
     if (this.gun.position.y > this.ground + 0.05) { this.gunV.y -= 9.8 * dt; this.gun.position.addScaledVector(this.gunV, dt); this.gun.rotateZ(dt * 3); }
+    const R = this.rag; if (!R) return;
+    if (!R.asleep) {
+      const h = Math.min(dt, 1 / 30) / 2, gnd = this.groundAt || (() => this.ground);
+      for (let sub = 0; sub < 2; sub++) {
+        let move = 0;
+        for (const n in R.P) { const q = R.P[n], vx = (q.p.x - q.o.x) * 0.995, vy = (q.p.y - q.o.y) * 0.995, vz = (q.p.z - q.o.z) * 0.995; q.o.copy(q.p); q.p.x += vx; q.p.y += vy - 9.8 * h * h; q.p.z += vz; move += Math.abs(vx) + Math.abs(vy) + Math.abs(vz); }
+        for (let it = 0; it < 8; it++) {
+          for (const [a, b, mn, mx] of R.L) { _a.subVectors(b.p, a.p); const d = _a.length() || 1e-6; const want = d < mn ? mn : d > mx ? mx : d; if (want === d) continue; _a.multiplyScalar((d - want) / d * 0.5); a.p.add(_a); b.p.sub(_a); }
+          for (const n in R.P) { const q = R.P[n], g = gnd(q.p.x, q.p.z) + q.r; if (q.p.y < g) { q.p.y = g; q.o.x = q.p.x - (q.p.x - q.o.x) * 0.55; q.o.z = q.p.z - (q.p.z - q.o.z) * 0.55; if (q.o.y < q.p.y) q.o.y = q.p.y; } }
+        }
+        R.still = move < 0.004 * Object.keys(R.P).length * h * 60 ? R.still + h : 0;
+      }
+      R.t += dt; if ((R.still > 0.8 && R.t > 1.2) || R.t > 14) R.asleep = true;
+    }
+    // (a pool under him, from the trunk, once he's down)
+    R.t2 = (R.t2 || 0) + dt; if (!R.pooled && R.t2 > 1.5) { R.pooled = true; if (this.onRest) this.onRest(R.P.chest.p.clone().lerp(R.P.hips.p, 0.4)); }
+    // the bones laid along the points: hips and chest turned whole by their two lines, the rest aimed down their limb
+    const pq = new THREE.Quaternion();
+    const place = (bone, wq) => { bone.parent.updateWorldMatrix(true, false); bone.parent.getWorldQuaternion(pq); bone.quaternion.copy(pq.invert().multiply(wq)); bone.updateWorldMatrix(false, false); };
+    { const H = this.bones.hips; H.parent.updateWorldMatrix(true, false); H.position.copy(H.parent.worldToLocal(R.P.hips.p.clone())); }
+    const f0 = R.frame[0]; place(f0.bone, frameQ(R.P[f0.u].p.clone().sub(R.P.hips.p), R.P[f0.r].p.clone().sub(R.P[f0.l].p)).multiply(f0.inv).multiply(f0.q0));
+    for (const [bone, c, loc] of R.aim) {
+      if (bone === this.bones.chest) { const f = R.frame[1]; place(f.bone, frameQ(R.P[f.u].p.clone().sub(R.P.chest.p), R.P[f.r].p.clone().sub(R.P[f.l].p)).multiply(f.inv).multiply(f.q0)); continue; }
+      bone.parent.updateWorldMatrix(true, false); bone.updateWorldMatrix(false, false); bone.getWorldQuaternion(pq);
+      const cur = loc.clone().applyQuaternion(pq), want = R.P[c].p.clone().sub(bone.getWorldPosition(_v)).normalize();
+      place(bone, _q2.setFromUnitVectors(cur, want).multiply(pq.clone()));
+    }
     this.root.updateMatrixWorld(true);
   }
+}
+// (the ragdoll's points: the joints, and the ends past the last bones)
+const RAG = ["hips", "spine", "chest", "neck", "head", "shoulderL", "upper_armL", "forearmL", "handL", "shoulderR", "upper_armR", "forearmR", "handR", "thighL", "shinL", "footL", "thighR", "shinR", "footR"];
+const AIM = [["spine", "chest"], ["chest", "neck"], ["neck", "head"], ["head", "headTop"],
+  ...["L", "R"].flatMap(s => [["shoulder" + s, "upper_arm" + s], ["upper_arm" + s, "forearm" + s], ["forearm" + s, "hand" + s], ["hand" + s, "tip" + s], ["thigh" + s, "shin" + s], ["shin" + s, "foot" + s], ["foot" + s, "toe" + s]])];
+// (a frame from an up line and a side line, as a rotation)
+function frameQ(up, side) {
+  const y = up.clone().normalize(), x = side.clone().addScaledVector(y, -side.dot(y)).normalize(), z = new THREE.Vector3().crossVectors(x, y);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
 function aim(bone, dir) {
   bone.updateWorldMatrix(true, false);

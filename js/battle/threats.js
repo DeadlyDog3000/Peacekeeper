@@ -36,7 +36,8 @@ export function initThreats(ctx) {
   const forced = Q.get("threat"); if (forced) B.ORDER.threats = forced.split(",").filter(t => C.THREATS[t]);
   ST.list = B.ORDER.threats || [];
   const soon = Q.has("threatnow"), when = (a, b) => soon ? 2 + R() * 3 : a + R() * (b - a);
-  ST.at = { mortars: when(45, 130), drones: when(25, 80), armour: when(70, 170), heli: when(90, 210), ambush: soon ? 3 : 1e9 };
+  // (drones, armour and the helicopter count from when they know you're there: the alarm raised, or at once in a defence)
+  ST.at = { mortars: when(45, 130), drones: when(15, 50), armour: when(35, 100), heli: when(45, 120), ambush: soon ? 3 : 1e9 };
   if (ST.list.includes("mines")) layMines();
   if (ST.list.includes("snipers")) for (let i = 0, n = 1 + (R() < 0.5 ? 1 : 0); i < n; i++) sniper(i);
   ST.fpvLeft = 2 + B.ORDER.diff;
@@ -46,11 +47,17 @@ const has = t => ST.list.includes(t);
 export function threatUpdate(dt) {
   if (!B) return;
   const t = B.S.time, P = B.player();
+  // (how long they've known: nothing sent up or driven in before the alarm)
+  if (ST.knownAt == null && (B.S.alarm || B.ORDER.kind === "defend" || Q.has("threatnow"))) ST.knownAt = t;
+  const tk = ST.knownAt == null ? -1 : t - ST.knownAt;
+  // (a tank or helicopter killed: the next one is a good while coming, counted from the kill, not from when the last arrived)
+  if (tk >= 0 && ST.tank && !ST.tank.alive && !ST.tank.restT) { ST.tank.restT = true; ST.at.armour = Math.max(ST.at.armour, tk + 120 + R() * 90); }
+  if (tk >= 0 && ST.heli && !ST.heli.alive && !ST.heli.restT) { ST.heli.restT = true; ST.at.heli = Math.max(ST.at.heli, tk + 100 + R() * 80); }
   if (has("mortars") && t > ST.at.mortars) mortars(dt);
-  if (has("drones") && t > ST.at.drones) drones(dt);
+  if (has("drones") && tk >= 0 && tk > ST.at.drones) drones(dt);
   // (deeper into the war, more of them: each comes when the last is dead or gone, the wrecks still burning)
-  if (has("armour") && t > ST.at.armour && (ST.nT || 0) < (B.ORDER.tanks || 1) && (!ST.tank || !ST.tank.alive)) { if (ST.tank) ST.oldT.push(ST.tank); ST.tank = tank(); ST.nT = (ST.nT || 0) + 1; ST.at.armour = t + 50 + R() * 60; }
-  if (has("heli") && t > ST.at.heli && (ST.nH || 0) < (B.ORDER.helis || 1) && (!ST.heli || !ST.heli.alive || ST.heli.state === "gone" || ST.heli.state === "leave")) { if (ST.heli) ST.oldH.push(ST.heli); ST.heli = heli(); ST.nH = (ST.nH || 0) + 1; ST.at.heli = t + 60 + R() * 70; }
+  if (has("armour") && tk >= 0 && tk > ST.at.armour && (ST.nT || 0) < (B.ORDER.tanks || 1) && (!ST.tank || !ST.tank.alive)) { if (ST.tank) ST.oldT.push(ST.tank); ST.tank = tank(); ST.nT = (ST.nT || 0) + 1; ST.at.armour = tk + 50 + R() * 60; }
+  if (has("heli") && tk >= 0 && tk > ST.at.heli && (ST.nH || 0) < (B.ORDER.helis || 1) && (!ST.heli || !ST.heli.alive || ST.heli.state === "gone" || ST.heli.state === "leave")) { if (ST.heli) ST.oldH.push(ST.heli); ST.heli = heli(); ST.nH = (ST.nH || 0) + 1; ST.at.heli = tk + 60 + R() * 70; }
   for (const h of ST.oldH) heliUpdate(h, dt);
   // the ambush: once the squad is well out of the base and on its way
   if (has("ambush") && !ST.ambushed && (t > ST.at.ambush || (P && P.pos.z > -130 && t > 30))) ambush();
@@ -71,7 +78,7 @@ export function explode(p, r, dmg, by, size = 1, frag = false) {
   for (const u of B.units) { if (!u.alive) continue; const c = u.chest, d = c.distanceTo(p); if (d > r) continue;
     const o = p.clone().add(new THREE.Vector3(0, 0.4, 0)), dir = c.clone().sub(o), L = dir.length(); dir.normalize();
     const h = B.cast(o, dir, L, null, false), shield = h.point && h.t < L - 0.4 ? (frag ? 0.6 : 0.25) : 1;
-    B.hurt(u, dmg * Math.pow(1 - d / r, frag ? 0.5 : 1.2) * shield, by); }
+    u.lastHit = { dir: dir.clone().setY(0).normalize(), at: c.clone(), k: 2.2 + 2 * (1 - d / r) * size, t: performance.now() }; B.hurt(u, dmg * Math.pow(1 - d / r, frag ? 0.5 : 1.2) * shield, by); }
   for (const tg of TARGETS) if (tg.alive && tg.pos.distanceTo(p) < r * 0.6 && tg.onBlast) tg.onBlast(p);
 }
 const shooter = (name, pos) => ({ team: "red", name, pos, isPlayer: false, ai: {}, man: null });
@@ -302,7 +309,7 @@ function tankModel() {
 }
 function tank() {
   const m = V.tank("ru") || tankModel(), z = 230; m.g.position.set(roadX(z), height(roadX(z), z), z); m.g.rotation.y = Math.PI; B.scene.add(m.g);
-  const T = { ...m, pos: m.g.position, z, hp: 100, alive: true, air: false, armour: true, r: 3.2, speed: 0, stopZ: 70 + R() * 20, reload: 6, coax: 0, coaxN: 0, aim: null, seen: false,
+  const T = { ...m, pos: m.g.position, z, hp: 100, alive: true, air: false, armour: true, r: 3.2, speed: 0, stopZ: -45 + R() * 15, reload: 6, coax: 0, coaxN: 0, aim: null, seen: false,
     snd: FX.engineLoop("tank"), team: "red", name: "TANK", get chest() { return this.pos.clone().add(new THREE.Vector3(0, 1.6, 0)); }, crouch: false };
   T.top = () => T.tur.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.1, 0));
   T.onHit = () => {};   // (rifle rounds spark off it)
@@ -323,18 +330,34 @@ function tankUpdate(T, dt) {
     const floor = Math.abs(tp.x) < 1.9 && Math.abs(tp.z) < 3.4 ? 1.5 : 0.35; if (T.flying.v.y < 0 && tp.y < floor) { tp.y = floor; T.flying = null; T.tur.rotation.z = (R() - 0.5) * 0.6; } }
   if (!T.alive) return;
   const P = B.player();
-  // down the road, slowing, to where it stops at the village's north edge; it stops sooner once it's in a fight
-  const go = T.z > T.stopZ && !(T.aim && T.z < 140);
+  // down the road and through the town in bounds, to its south edge: on a target it halts to fight (six to ten
+  // seconds), then rolls on at least another twenty metres before it halts again
+  T.halt = (T.halt || 0) - dt;
+  if (T.aim && T.halt <= 0 && T.z < 150 && T.z <= (T.nextHaltZ ?? 1e9)) { T.halt = 6 + R() * 4; T.nextHaltZ = T.z - (18 + R() * 12); }
+  const go = T.z > T.stopZ && T.halt <= 0;
   T.speed += ((go ? 6 : 0) - T.speed) * Math.min(1, dt * 0.6);
-  if (T.speed > 0.05) { T.z -= T.speed * dt; const x = roadX(T.z), x2 = roadX(T.z - 2); T.pos.set(x, height(x, T.z), T.z); T.g.rotation.y = Math.atan2(x2 - x, -2);
+  // (a dead tank on the road ahead or beside: it pulls out round it, the hulls kept apart, and back onto the road once past;
+  //  a wreck it can't get round it waits behind)
+  let wantX = 0, block = false;
+  for (const o of ST.oldT) { if (o === T || o.alive) continue; const dz = T.z - o.z;
+    if (dz > -9 && dz < 22) { const ox = o.pos.x - roadX(o.z); wantX = ox > 0 ? ox - 7.2 : ox + 7.2; if (dz < 8.5 && Math.abs((roadX(T.z) + (T.dx || 0)) - o.pos.x) < 6.4) block = true; } }
+  T.dx = (T.dx || 0) + Math.sign(wantX - (T.dx || 0)) * Math.min(Math.abs(wantX - (T.dx || 0)), dt * 1.6);
+  if (block && T.speed > 0) T.speed = Math.min(T.speed, 0.6);
+  if (T.speed > 0.05) { T.z -= T.speed * dt; const x = roadX(T.z) + T.dx, x2 = roadX(T.z - 2) + T.dx; T.pos.set(x, height(x, T.z), T.z); T.g.rotation.y = Math.atan2(x2 - x, -2);
     const nose = height(roadX(T.z - 3), T.z - 3), tail = height(roadX(T.z + 3), T.z + 3); T.g.rotation.x = Math.atan2(nose - tail, 6) * -1; }
-  T.snd.at(T.pos, T.speed, T.speed > 0.5 ? 0.6 : 0.1);
+  // (heard coming: its engine and tracks carry a long way, louder than our own vehicles; close by and moving, the ground shakes)
+  T.snd.at(T.pos, T.speed, T.speed > 0.5 ? 0.8 : 0.35, 1.8);
+  { const d = B.camera.position.distanceTo(T.pos); if (d < 35 && T.speed > 0.8) B.VIEW.shake = Math.max(B.VIEW.shake, 0.35 * (1 - d / 35)); }
   // the turret on the nearest man it can see; the main gun when it's on him, the coax in bursts between
   T.reload -= dt; T.look = (T.look || 0) - dt;
   if (T.look <= 0) { T.look = 0.6; T.aim = null; let bd = 420;
-    const eye = T.top(); for (const u of B.units) { if (!u.alive || u.team !== "blue") continue; const d = u.pos.distanceTo(T.pos); if (d > bd) continue;
-      const dir = u.chest.sub(eye), L = dir.length(); dir.normalize(); const h = B.cast(eye, dir, L, null, false); if (h.point && h.t < L - 0.6) continue; bd = d; T.aim = u; }
+    const eye = T.top(); for (const u0 of B.units) { if (!u0.alive || u0.team !== "blue") continue;
+      // (a man inside a vehicle: the vehicle, where he is, if it's yours you're driving; the others hidden in one, not at all — their bodies aren't where they're drawn)
+      const u = u0.aboard && u0.isPlayer ? u0.aboard : u0; if (u !== u0 && (!u.alive || u.air)) continue; if (u === u0 && u0.op && u0.op.root && u0.op.root.visible === false) continue; const d = u.pos.distanceTo(T.pos); if (d > bd) continue;
+      const dir = u.chest.sub(eye), L = dir.length(); dir.normalize(); const h = B.cast(eye, dir, L, null, false); if (h.point && h.t < L - 0.6 && h.target !== u) continue; bd = d; T.aim = u; }
     if (T.aim && !T.seen) { T.seen = true; B.meet("armour"); B.toast(B.fpvs() ? `ARMOUR · PRESS U TO FLY AN FPV INTO IT (${B.fpvs()} IN YOUR PACK)` : "ARMOUR · NO FPV IN YOUR PACK · THE ARMOURY HAS THEM"); } }
+  // (a man it was on, dead or gone into a vehicle since it last looked: it stops)
+  if (T.aim && (!T.aim.alive || (T.aim.op && T.aim.op.root && T.aim.op.root.visible === false))) { T.aim = null; T.look = 0; }
   if (!T.aim) return;
   const tp = T.tur.getWorldPosition(new THREE.Vector3()), to = T.aim.chest.sub(tp);
   const want = Math.atan2(to.x, to.z) - T.g.rotation.y, cur = T.tur.rotation.y; let dd = want - cur; while (dd > Math.PI) dd -= Math.PI * 2; while (dd < -Math.PI) dd += Math.PI * 2;
@@ -371,10 +394,19 @@ function mg(from, at, spread, by, dmg) {
 const PILOT = { D: null, yaw: 0, pitch: 0, bat: 0, el: null };
 if (window.__th) window.__th.pilot = PILOT;
 export const pilotActive = () => !!PILOT.D;
+// (a drone goes up only where there's sky over it: under a roof, a tent or a tree it would hit it straight away and be lost)
+function openSky(P) {
+  const o = P.pos.clone().add(new THREE.Vector3(Math.sin(P.yaw) * 0.8, 1.6, Math.cos(P.yaw) * 0.8));
+  if (o.y < height(o.x, o.z) + 0.3) o.y = height(o.x, o.z) + 0.3;
+  const h = B.cast(o, new THREE.Vector3(0, 1, 0), 24, P, false);
+  if (h.point) { B.toast("NO SKY OVER YOU · GET OUT IN THE OPEN TO PUT A DRONE UP"); return false; }
+  return true;
+}
 export function callStrike() {
   if (PILOT.D) { if (!PILOT.recon) pilotBoom(PILOT.D.pos.clone(), null); return; }
   const P = B.player(); if (!P || !P.alive) return;
   if (!B.fpvs()) { B.toast("NO FPV DRONE IN YOUR PACK · BUY ONE AT THE ARMOURY"); return; }
+  if (!openSky(P)) return;
   B.useFpv(); FX.radioSound();
   const { g, props, spinY } = V.fpv() || droneModel(false);
   const fwd = new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw));
@@ -388,9 +420,11 @@ export function callStrike() {
 // battery, no warhead: every enemy its camera has in view, with nothing between, is marked on the map (M). N again
 // brings it down where it is; into a wall or the ground, it's lost.
 export function callRecon() {
-  if (PILOT.D) { if (PILOT.recon) { B.toast("RECON DRONE · LANDED"); B.scene.remove(PILOT.D.g); pilotEnd(); } return; }
+  // (N again: it comes home and back into the pack, to fly again)
+  if (PILOT.D) { if (PILOT.recon) { const back = B.returnRecon ? B.returnRecon() : false; B.toast(back ? "RECON DRONE · LANDED · BACK IN YOUR PACK" : "RECON DRONE · LANDED"); B.scene.remove(PILOT.D.g); pilotEnd(); } return; }
   const P = B.player(); if (!P || !P.alive) return;
   if (!B.recons || !B.recons()) { B.toast("NO RECON DRONE IN YOUR PACK · $100 AT THE ARMOURY"); return; }
+  if (!openSky(P)) return;
   B.useRecon(); FX.radioSound();
   const { g, props, spinY } = droneModel(true);
   const fwd = new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw));
@@ -447,7 +481,8 @@ function pilotUpdate(dt) {
   if (PILOT.recon) {
     // (the recon drone: no warhead; it looks, and what it hits, it's lost on)
     reconLook(D);
-    if (D_climb > 0) { D_climb -= dt; D.vel.y = Math.max(D.vel.y, 9); }
+    // (straight up first, clear of the roofs and the trees, then off the way you look)
+    if (D_climb > 0) { D_climb -= dt; D.vel.y = Math.max(D.vel.y, 9); D.vel.x *= 0.2; D.vel.z *= 0.2; }
     if (h.point || h.unit || h.target || D.pos.y < height(D.pos.x, D.pos.z) + 0.15) { B.toast("RECON DRONE DOWN"); FX.impact && h.point && FX.impact(h.point, h.normal, "dirt"); D.vel.set(0, -3, 0);
       ST.drones.push({ g: D.g, props: D.props, spinY: D.spinY, recon: true, friendly: true, pos: D.pos, vel: D.vel, alive: false, state: "fall", t: 0, snd: { stop() {}, at() {} }, target: null }); pilotEnd(); return; }
     D.pos.addScaledVector(D.vel, dt);

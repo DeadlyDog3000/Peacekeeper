@@ -211,7 +211,7 @@ function wreck(v, by) {
   }
   DV.cool[v.kind] = 45; DV[v.kind] = null; (DV.wrecks = DV.wrecks || []).push(v);
   // (lost: it has to be bought again)
-  C.loseVehicle(v.kind); B.toast(`${C.VEHICLES[v.kind].name} IS LOST · A NEW ONE AT ITS POST FOR $${C.vehiclePrice(v.kind).toLocaleString("en-US")}${C.vehicleDiscounted(v.kind) ? " (40% OFF)" : ""}`);
+  C.loseVehicle(v.kind); B.toast(C.ownsVehicle(v.kind) ? `${C.VEHICLES[v.kind].name} IS A WRECK · STILL YOURS · REPAIRED AT THE MOTOR POOL FOR $${C.wreckRepairPrice(v.kind).toLocaleString("en-US")}` : `${C.VEHICLES[v.kind].name} IS LOST`);
 }
 
 // ---------------------------------------------------------------------------------------------------- F
@@ -806,12 +806,13 @@ function drawPortal() {
     else if (out && out.alive && out.hp < 99.5) { btn = "BRING HER BACK HERE TO REPAIR"; cls = "off"; }
     else if (out) { btn = "ON THE FIELD"; cls = "off"; }
     else if (cool > 0) { btn = `READY IN ${Math.ceil(cool)} s`; cls = "off"; }
+    else if (owned && C.vehicleWrecked(c.k)) { const rc = C.wreckRepairPrice(c.k); btn = money >= rc ? `REPAIR THE WRECK ${fmt(rc)}` : `REPAIR: NEED ${fmt(rc - money)} MORE`; cls = money >= rc ? "own fix" : "off poor"; }
     else if (owned) { btn = "CALL IN"; cls = "own"; }
     else if (money >= C.vehiclePrice(c.k)) btn = "ORDER";
     else { btn = `NEED ${fmt(C.vehiclePrice(c.k) - money)} MORE`; cls = "off poor"; }
     return `<div class="pc"><div class="pc-l"><b>${c.name}</b><em>${c.sub}</em>
         <dl><dt>ARMOUR</dt><dd>${c.armour}</dd><dt>SEATS</dt><dd>${c.seats}</dd><dt>SPEED</dt><dd>${c.speed} km/h</dd><dt>ARMED</dt><dd>${c.arm}</dd></dl>
-        <span class="pc-price">${owned ? "OWNED" : C.vehicleDiscounted(c.k) ? `<s>${fmt(V0.price)}</s> ${fmt(C.vehiclePrice(c.k))} · 40% OFF` : fmt(V0.price)}</span></div>
+        <span class="pc-price">${owned ? (C.vehicleWrecked(c.k) ? "OWNED · WRECKED" : "OWNED") : fmt(V0.price)}</span></div>
       <div class="pc-r">${PIC[c.k] ? `<img src="${PIC[c.k]}" alt="">` : ""}<button class="pc-go ${cls}" data-k="${c.k}" ${btn === "ORDER" ? "data-buy" : ""} ${cls.includes("off") ? "disabled" : ""}>${btn}</button></div></div>`; }).join("");
   portalEl.innerHTML = `<div class="pt"><div class="pt-scr">
     <header><div class="pt-band"><i></i><div><b>VEHICLE REQUEST</b><span>MOTOR POOL · ${B.VILLAGE ? B.VILLAGE + " · " : ""}FUNDS ${fmt(money)}</span></div></div><button class="pt-x">RETURN</button></header>
@@ -824,6 +825,7 @@ function drawPortal() {
     if (out && out.alive && b.classList.contains("rep")) { const rc = repairCost(out); if (!C.spend(rc)) return;
       out.hp = 100; out.smoking = false; FX.driveSound("hatch", out.m.g.position, 0.8); B.toast(`${V0.name} REPAIRED · ${fmt(rc)}`); if (B.updateMoney) B.updateMoney(); drawPortal(); return; }
     { const bl = onSpot(k); if (bl) { B.toast(`${bl.name} IS ON THE ${k === "heli" || k === "bird" ? "PAD" : "BAY"} · MOVE IT OFF FIRST`); return; } }
+    if (b.classList.contains("fix")) { const rc = C.wreckRepairPrice(k); if (!C.repairWreck(k)) return; FX.driveSound("hatch", B.player().pos, 0.6); B.toast(`${V0.name} REPAIRED · ${fmt(rc)} · CALL HER IN`); if (B.updateMoney) B.updateMoney(); drawPortal(); return; }
     if (!C.ownsVehicle(k)) { const pr = C.vehiclePrice(k); if (!C.buyVehicle(k)) return; B.toast(`ORDERED ${V0.name} · ${fmt(pr)}`); if (B.updateMoney) B.updateMoney(); }
     closePortal(); spawn(k);
   };

@@ -26,7 +26,7 @@ import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, d
 import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
 import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera } from "./threats.js";
-import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap } from "./intel.js";
+import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen } from "./intel.js";
 import { initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
 import { initCoop, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd } from "./coop.js";
@@ -42,6 +42,8 @@ const COOP = Q.get("host") ? { role: "host", code: Q.get("host").toUpperCase() }
 const KIT = (() => { try { return Object.assign({ camo: "marpat", helmet: "camo" }, JSON.parse(localStorage.getItem("peacekeeper.kit") || "{}")); } catch { return { camo: "marpat", helmet: "camo" }; } })();
 // the career: money, what you own and carry, the squad, the orders (campaign.js); the battle's order from ?order=
 const PRO = C.load(), LOADOUT = PRO.loadout, GEARK = C.gearStats(LOADOUT);
+// (the pack as it went into the battle, or as it left the armoury: what it's packed back to afterwards)
+let PACK0 = JSON.parse(JSON.stringify(PRO.pack));
 const ORDER = (PRO.orders || []).find(o => o.id === Q.get("order")) || C.freeBattle(Q.get("kind") || "secure");
 if (!ORDER.threats) Object.assign(ORDER, C.freeBattle(ORDER.kind), { id: ORDER.id, pay: ORDER.pay, diff: ORDER.diff });
 if (GUEST) { ORDER.threats = []; ORDER.kind = "secure"; }
@@ -113,6 +115,8 @@ async function start() {
   initThreats({ scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER,
     fpvs: () => PRO.pack.filter(i => i.kind === "fpv").length, useFpv: () => MED.use("fpv"),
     recons: () => PRO.pack.filter(i => i.kind === "recon").length, useRecon: () => MED.use("recon"), spot,
+    // (a recon drone landed: into the pack again, its place found anew; not paid back twice)
+    returnRecon: () => { if (!C.place(PRO.pack, { kind: "recon" })) return false; S.drones = Math.max(0, (S.drones || 0) - (C.PRICE.recon || 0)); C.save(); return true; },
     spawnRed: (at, yaw, o = {}) => new Unit(o.sniper && S.sniperT ? S.sniperT : S.reds[Math.floor(Math.random() * S.reds.length)], "red", o.sniper ? "SNIPER" : "HOSTILE", at, yaw) });
   initIntel({ S, units, player: () => player, camera, toast, visible, drone: dronePos });
   initDrive({ scene, units, player: () => player, hurt, kill, toast, cast, S, VIEW, IN, damageFlash, updateMoney, clearVillage, animate, VILLAGE: (Q.get("name") || "").toUpperCase() });
@@ -269,10 +273,14 @@ function animate(u, f, s, run, lowered = false) {
   // (crawling: the legs' side-step, laid flat, draws the knees up along the ground in turn)
   if (u.prone) { u.op.play(sp > 0.15 ? "Strafe" : "Idle", sp > 0.15 ? sp / 0.9 : 1); u.op.lower += (0 - u.op.lower) * 0.15; u.op.footfall = 0; u.step += sp * 0.01; if (u.step > 1.6) { u.step = 0; FX.stepSound(u.pos, false); } return; }
   if (u.crouch) u.op.play(sp > 0.3 ? "CrouchWalk" : "Crouch", sp > 0.3 ? Math.sign(f || 1) * sp / 1.3 : 1);
-  else if (sp < 0.3) u.op.play("Idle", 1);
-  else if (run) u.op.play("Run", sp / 5.2);
-  else if (Math.abs(f) >= Math.abs(s) * 0.8) u.op.play("Walk", Math.sign(f) * sp / 1.5);
-  else u.op.play("Strafe", -Math.sign(s) * sp / 1.6);
+  else if (sp < (u.gait === "Idle" ? 0.45 : 0.25)) { u.gait = "Idle"; u.op.play("Idle", 1); }
+  else if (run) { u.gait = "Run"; u.op.play("Run", sp / 5.2); }
+  else {
+    // (walking or side-stepping: changed over only when it's clearly the other, so it doesn't flicker between them)
+    const strafe = u.gait === "Strafe" ? Math.abs(s) > Math.abs(f) * 0.75 : Math.abs(s) > Math.abs(f) * 1.4;
+    u.gait = strafe ? "Strafe" : "Walk";
+    if (strafe) u.op.play("Strafe", -Math.sign(s) * sp / 1.6); else u.op.play("Walk", Math.sign(f || 1) * sp / 1.5);
+  }
   u.op.lower += (Math.max(run ? 1 : 0, +lowered) - u.op.lower) * 0.15;
   // (each footfall the clip makes, heard as it lands)
   if (u.op.footfall) { if (sp > 0.3 && !u.op.prone) FX.stepSound(u.pos, run); u.op.footfall = 0; }
@@ -359,6 +367,7 @@ function fire(u, aimPoint, spread) {
   if (!u.isPlayer && player.alive) { const c = camera.position, toC = c.clone().sub(m), along = toC.dot(dir); if (along > 0 && along < h.t) { const miss = toC.clone().addScaledVector(dir, -along).length(); if (miss < 2.5 && h.unit !== player) FX.snapSound(c); } }
   if (u.isPlayer) S.shots++;
   S.loud = true;
+  if (h.unit && h.unit.alive && !h.unit.aboard) { FX.blood(h.point, dir, h.head ? 1.6 : 1); h.unit.lastHit = { dir: dir.clone(), at: h.point.clone(), k: st.pellets ? 0.6 : 1, t: performance.now() }; }
   if (h.unit) hurt(h.unit, st.pellets ? st.dmgK * Math.max(0.1, 1 - h.t / 40) * (h.head ? 1.6 : 1) : h.head ? 100 : dmgAt(st, h.t) * (0.85 + Math.random() * 0.3), u, st.pellets ? false : h.head);
   if (h.target) h.target.onHit(dmgAt(st, h.t), u, h.point);
   if (u.ai.sniper) meet("snipers");
@@ -386,7 +395,10 @@ function hurt(v, dmg, by, head = false) {
 }
 function kill(v, by, head = false) {
   if (!v.alive) return;
-  v.alive = false; v.op.ground = v.pos.y; v.op.die(by ? by.pos : null);
+  // (a ragdoll: pushed by what killed him, if that was just now; down on the ground's own shape; a pool under him once he's still)
+  v.alive = false; v.op.ground = v.pos.y; v.op.groundAt = (x, z) => height(x, z) + 0.06; v.op.onRest = p => FX.pool(p);
+  const lh = v.lastHit && performance.now() - v.lastHit.t < 400 ? v.lastHit : null; v.lastHit = null;
+  v.op.die(by ? by.pos : null, lh);
   feed(by, v);
   // (paid by the kill: yours and a headshot's more, the squad's less)
   if (by && by.isPlayer && v.team === "red") { S.kills++; by.kills = (by.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); }
@@ -505,6 +517,9 @@ function think(u, dt) {
   if (goal) {
     const to = goal.clone().sub(u.pos).setY(0), d = to.length(); to.normalize();
     if (A.stuck > 0) { to.applyAxisAngle(UP, A.stuckDir * (A.path ? 0.5 : 1)); A.stuck -= dt; }
+    // (the way he's heading eased round, not jumped, when the route turns a corner or he works round something)
+    if (!A.dirS) A.dirS = to.clone(); else { A.dirS.lerp(to, Math.min(1, dt * 7)); if (A.dirS.lengthSq() < 1e-4) A.dirS.copy(to); A.dirS.normalize(); }
+    to.copy(A.dirS);
     const sp0 = A.pace || (run ? 4.6 : 2.2);
     if ((!T || run) && u.crouch && (A.postT || 0) <= 0) { u.crouch = false; A.postT = 0.8; }
     // (his speed eased up and down, not switched)
@@ -539,7 +554,8 @@ function think(u, dt) {
   } else { u.pitch *= 0.95; }
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
-function turnTo(u, want, k) { u.yaw += angDiff(u.yaw, want) * Math.min(1, k); }
+// (eased, and no faster than a man turns: about seven radians a second, so a new direction never snaps him round)
+function turnTo(u, want, k) { const d = angDiff(u.yaw, want) * Math.min(1, k), m = Math.max(0.02, k * 1.4); u.yaw += Math.max(-m, Math.min(m, d)); }
 // the base's walls: in or out by a gate (the north toward the village, the east onto the road)
 const inBase = p => Math.abs(p.x - BASE.x) < BASE.hw && Math.abs(p.z - BASE.z) < BASE.hd;
 let GATES = null;
@@ -596,7 +612,7 @@ function clearVillage() {
   const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive && !u.aboard); if (!mates.length) { toast("NO SQUAD TO SEND"); return; }
   S.sq.mode = "clear"; S.sq.flank = null; S.sq.at = null; S.sq.house = null; S.sq.cleared = S.sq.cleared || [];
   for (const u of mates) { u.ai.spot = null; u.ai.fcover = null; }
-  toast("SQUAD · CLEAR THE VILLAGE · HOUSE BY HOUSE"); FX.clickSound("empty"); FX.radioSound();
+  toast("SQUAD · CLEAR THE HOUSES · ONE BY ONE"); FX.clickSound("empty"); FX.radioSound();
 }
 function clearStep(dt) {
   const O = S.sq; if (O.mode !== "clear") return;
@@ -630,8 +646,9 @@ let WH = null;
 function wheelNodes() {
   const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive).length;
   const orders = Object.keys(C.ORDERS).map(k => { const o = C.ORDERS[k];
-    return { label: o.name, short: o.name.replace(" THERE", "").replace(" ME", ""), desc: o.desc, note: "KEY " + o.key, icon: ICON[k],
+    return { label: o.name, short: o.name.replace(" THERE", "").replace(" ME", ""), desc: o.desc, icon: ICON[k],
       off: !mates ? "NO ONE LEFT TO ORDER" : !LOADOUT.orders.includes(k) ? "NOT ON YOUR RADIO · THE BARRACKS SELL IT" : null, act: () => order(k) }; });
+  orders.push({ label: "CLEAR THE HOUSES", short: "CLEAR", desc: "The squad goes through the buildings one by one, clearing each.", icon: ICON.assault, off: !mates ? "NO ONE LEFT TO ORDER" : null, act: () => clearVillage() });
   const heal = [
     { label: "BANDAGE", desc: "Stops the bleeding. Two and a half seconds.", note: MED.bandage + " IN THE PACK", icon: ICON.bandage,
       off: !MED.bandage ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("bandage") },
@@ -648,7 +665,7 @@ function controls() {
   // (shut when the game stops, he's down, or he's in a vehicle)
   setInterval(() => { if (WH.on && (S.paused || S.over || S.armoury || !player.alive || driving())) WH.close(); }, 150);
   addEventListener("keydown", e => {
-    if (e.code === "Tab") { e.preventDefault(); if (!e.repeat && !S.paused && !S.over && !S.armoury && player.alive && !driving()) { if (WH.on) WH.close(); else { WH.open(wheelNodes()); IN.fire = false; IN.aim = false; } } return; }
+    if (e.code === "Tab") { e.preventDefault(); if (!e.repeat && !S.paused && !S.over && !S.armoury && player.alive && !driving()) { if (WH.on) WH.close(); else { WH.open(wheelNodes()); WH.t0 = performance.now(); IN.fire = false; IN.aim = false; } } return; }
     // (in the armoury or at the vehicle tablet: F, tapped, closes it — as Escape does)
     if (S.armoury) { if (e.code === "KeyF" && !e.repeat) { const b = $("armoury").querySelector("[data-close]"); if (b && $("armoury").classList.contains("on")) b.click(); else { const pt = document.querySelector("#portal.on .pt-x"); if (pt) pt.click(); } return; } if (e.code === "Escape") { const b = $("armoury").querySelector("[data-close]"); if (b) b.click(); } return; }
     if (!S.paused) IN.keys[e.code] = true; if (S.paused || S.over || !player.alive) return;
@@ -657,7 +674,6 @@ function controls() {
     // X: down flat to crawl, or up again from it
     if (e.code === "KeyX" && !e.repeat && !driving() && !player.vault) { player.prone = !player.prone; player.crouch = false; }
     if (e.code === "Space" && !e.repeat && !driving() && !player.vault) { if (player.prone || player.crouch) { player.prone = false; player.crouch = false; } else tryVault(player); }
-    if (e.code === "KeyK" && !driving()) clearVillage();
     if (e.code === "KeyR") reload(player);
     if (e.code === "KeyV") VIEW.side *= -1;
     // (Q and E: the camera over the left or the right shoulder; aiming, they lean instead)
@@ -670,9 +686,11 @@ function controls() {
     if (e.code === "KeyG" && driving()) driveSwap();
     if (e.code === "KeyM" && !e.repeat) toggleMap();
     if (e.code === "KeyN" && !driving() && !e.repeat) callRecon();
-    for (const k in C.ORDERS) if (e.code === "Key" + C.ORDERS[k].key) order(k);
+    // (squad orders and first aid: the TAB wheel only)
   });
-  addEventListener("keyup", e => { IN.keys[e.code] = false; if (e.code === "KeyC" && IN.proneT) { clearTimeout(IN.proneT); IN.proneT = null; IN.cTap && IN.cTap(); } });
+  addEventListener("keyup", e => { IN.keys[e.code] = false;
+    // (Tab held, then let go: the wheel takes the slice leaned into; tapped, it stays open for a click)
+    if (e.code === "Tab" && WH.on && WH.t0 && performance.now() - WH.t0 > 280) { WH.t0 = 0; WH.release(); return; } if (e.code === "KeyC" && IN.proneT) { clearTimeout(IN.proneT); IN.proneT = null; IN.cTap && IN.cTap(); } });
   cv.addEventListener("mousedown", e => { if (S.paused || S.over || S.armoury) return; if (document.pointerLockElement !== cv) { cv.requestPointerLock(); return; }
     if (WH.on) { if (e.button === 0) WH.click(); if (e.button === 2) WH.back(); return; }
     if (e.button === 0) { IN.fire = true; IN.pull = true; } if (e.button === 2) IN.aim = true; FX.startAudio(); });
@@ -680,7 +698,7 @@ function controls() {
   cv.addEventListener("contextmenu", e => e.preventDefault());
   addEventListener("mousemove", e => { if (document.pointerLockElement !== cv) return; if (WH.on) { WH.move(e.movementX, e.movementY); return; } IN.dx += e.movementX; IN.dy += e.movementY; });
   // the wheel: up into his eyes, down back over his shoulder
-  addEventListener("wheel", e => { if (S.paused || S.armoury) return; VIEW.fp = e.deltaY < 0; }, { passive: true });
+  addEventListener("wheel", e => { if (S.paused || S.armoury || WH.on || mapOpen() || Math.abs(e.deltaY) < 4) return; VIEW.fp = e.deltaY < 0; }, { passive: true });   // (not while the map is zoomed with it, or the orders wheel is open)
   document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement !== cv && !S.over && !S.paused && !S.armoury) pause(true); });
   $("resume").addEventListener("click", () => { pause(false); });
   $("leave").addEventListener("click", () => leave());
@@ -740,7 +758,13 @@ addEventListener("keyup", e => { if (e.code === "KeyF") stopHold(); });
 addEventListener("blur", stopHold);
 function updateHealing(u, dt) {
   const h = u.healing; if (!h) { u.op.hl = null; return; }
-  h.t += dt; u.op.hl = { p: Math.min(1, h.t / h.dur), t: h.t, kind: h.kind }; $("healBar").style.width = Math.min(100, h.t / h.dur * 100) + "%";
+  const t0 = h.t; h.t += dt; u.op.hl = { p: Math.min(1, h.t / h.dur), t: h.t, kind: h.kind }; $("healBar").style.width = Math.min(100, h.t / h.dur * 100) + "%";
+  // (heard as it's done: the packet torn open, the gauze wound on (twice for a dressing), then taped, or the strap pulled tight)
+  const at = k => t0 < h.dur * k && h.t >= h.dur * k, ear = u.chest;
+  if (t0 === 0) FX.healSound("tear", ear, 1.1);
+  if (at(0.22)) FX.healSound("wrap", ear, 1);
+  if (h.kind === "dressing" && at(0.55)) FX.healSound("wrap", ear, 0.9);
+  if (at(h.kind === "bandage" ? 0.78 : 0.84)) FX.healSound(h.kind === "bandage" ? "tape" : "velcro", ear, 1.1);
   if (h.t >= h.dur) { u.bleed = 0; u.hp = Math.min(100, u.hp + (h.kind === "bandage" ? 10 : 45)); u.healing = null; toast(h.kind === "bandage" ? "BLEEDING STOPPED" : "WOUND DRESSED"); updateHud(); }
 }
 // ---- over the cover: SPACE beside or in front of something low (a fence, sandbags, a concrete block, a crate, a wall
@@ -825,7 +849,8 @@ function playerUpdate(dt) {
   const moved = move(u, u.vel.x * dt, u.vel.z * dt); u.speed = moved / dt;
   u.yaw = VIEW.yaw; u.pitch = VIEW.pitch;
   // (the gun up only while he's aiming or shooting; otherwise at the low ready)
-  const ready = IN.aim || IN.fire || S.time - (u.lastFire ?? -9) < 1.2;
+  // (through his own eyes the rifle stays up, pointing where he looks: lowered only to run, heal or change guns)
+  const ready = IN.aim || IN.fire || S.time - (u.lastFire ?? -9) < 1.2 || VIEW.fpK > 0.5;
   animate(u, u.vel.dot(fw), u.vel.dot(rt), run, busy && (u.healing || (u.switching && u.switching.t < 0.45)) ? 1 : ready ? 0 : 0.55);
   plant(u, dt);
   VIEW.aimK += ((IN.aim && !busy && !run ? 1 : 0) - VIEW.aimK) * Math.min(1, dt * 12);
@@ -875,7 +900,15 @@ function placeCamera(dt) {
   const op = u.op;
   if (op.eyeW && u.alive) {
     const hip = op.eyeW.clone().addScaledVector(op.eyeU, st.kind === "pistol" ? 0.08 : 0.085).addScaledVector(op.eyeR, st.kind === "pistol" ? -0.05 : -0.1).addScaledVector(op.eyeF, -0.06);
-    _fp.copy(hip).lerp(op.eyeW, a);
+    // (down the sights: the eye a hand's width behind the rear sight, not pressed against it — the sight then frames the target instead of filling the screen)
+    const ads = st.scope ? op.eyeW : op.eyeW.clone().addScaledVector(op.eyeF, st.kind === "pistol" ? -0.12 : -0.09);
+    _fp.copy(hip).lerp(ads, a);
+    // (steadied: the head's walk and run animation lurched the view every step. The eye's place is kept in the body's
+    //  own frame, so turning is instant, and eased there; a still aim settles exactly on the sights)
+    const loc = _fp.clone().sub(u.pos).applyAxisAngle(UP, -u.yaw);
+    if (!VIEW.fpLoc || VIEW.fpLoc.distanceTo(loc) > 0.6) VIEW.fpLoc = loc.clone();
+    else VIEW.fpLoc.lerp(loc, Math.min(1, dt * (a > 0.5 ? 14 : 5)));
+    _fp.copy(VIEW.fpLoc).applyAxisAngle(UP, u.yaw).add(u.pos);
   } else _fp.copy(_tp);
   camera.position.lerpVectors(_tp, _fp, f);
   op.hideHead = f > 0.4 && u.alive;
@@ -942,9 +975,14 @@ function updateLaser() {
   const b = player.op.info.beam;
   if (!b || !player.alive || player.op.lower > 0.5 || !player.op.gun.visible) { laserDot.visible = false; if (b) b.visible = false; return; }
   b.visible = true; b.updateWorldMatrix(true, false);
-  const o = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld), d = new THREE.Vector3(0, 0, 1).transformDirection(b.matrixWorld);
+  // (the bore's line from the laser's housing, the beam's parent: the beam itself is turned each frame, below)
+  const o = new THREE.Vector3().setFromMatrixPosition(b.matrixWorld), d = new THREE.Vector3(0, 0, 1).transformDirection(b.parent.matrixWorld);
+  // (zeroed: the beam laid on the point the rounds go to, the crosshair's, not along the swaying bore — so the dot is
+  //  where you hit; the bore's own line only if that point is somewhere the gun isn't pointing at all)
+  const ap = crosshairPoint(), to = ap.clone().sub(o); if (to.lengthSq() > 1 && to.normalize().dot(d) > 0.8) d.copy(to);
   const h = cast(o, d, 200, player); const t = h.point ? h.t : 200;
   b.scale.z = t / (b.parent.getWorldScale(new THREE.Vector3()).z || 1);
+  b.lookAt(o.clone().add(d)); b.updateWorldMatrix(false, false);
   if (!laserDot.parent) scene.add(laserDot);
   laserDot.visible = !!h.point; if (h.point) { laserDot.position.copy(h.point).addScaledVector(d, -0.02); laserDot.scale.setScalar(0.05 + t * 0.002); }
 }
@@ -989,7 +1027,7 @@ async function openArmoury(fromDeploy = false) {
     onClose: () => { const now = JSON.stringify([LOADOUT.primary, LOADOUT.pAtt, LOADOUT.secondary, LOADOUT.sAtt]); if (now !== before) reissue(); closeArmoury(); } });
 }
 function closeArmoury() {
-  S.armoury = false; $("armoury").classList.remove("on"); C.save();
+  S.armoury = false; $("armoury").classList.remove("on"); C.save(); PACK0 = JSON.parse(JSON.stringify(PRO.pack));
   if (!S.over) { renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); } }
 }
 // the loadout changed at the armoury: the guns issued again, the one in his hands rebuilt
@@ -1046,8 +1084,8 @@ function hud() {
   updateMoney();
   // the radio: the orders this loadout carries, and their keys
   const ords = LOADOUT.orders.map(k => C.ORDERS[k]);
-  $("radioKeys").outerHTML = ords.map(o => `<span><b>${o.key}</b> ${o.name}</span>`).join("") + `<span><b>K</b> CLEAR THE VILLAGE</span>` + (MOTOR.heli ? `<span><b>J</b> SQUAD OUT (FLYING)</span>` : "");
-  $("radio").innerHTML = `<span class="tag">RADIO · ${C.GEAR.radio[LOADOUT.gear.radio].name}</span>` + ords.map(o => `<div><b>${o.key}</b>${o.name}</div>`).join("") + `<div><b>K</b>CLEAR THE VILLAGE</div>`;
+  $("radioKeys").outerHTML = `<span><b>TAB</b> SQUAD ORDERS · FIRST AID</span>` + (MOTOR.heli ? `<span><b>J</b> SQUAD OUT (FLYING)</span>` : "");
+  $("radio").innerHTML = `<span class="tag">RADIO · ${C.GEAR.radio[LOADOUT.gear.radio].name}</span>` + `<div><b>TAB</b>ORDERS</div>` + ords.map(o => `<div>${o.name}</div>`).join("") + `<div>CLEAR THE HOUSES</div>`;
   // (the compass strip: 4 px a degree, a tick every 15, the quarters named)
   const cv = document.createElement("canvas"); cv.width = 1440; cv.height = 22; const c = cv.getContext("2d");
   c.fillStyle = "#f4f5f7"; c.font = "500 12px Oswald, sans-serif"; c.textAlign = "center";
@@ -1122,6 +1160,8 @@ function end(won) {
   $("endTitle").textContent = won ? "SECTOR SECURED" : "KILLED IN ACTION"; $("end").classList.toggle("won", won);
   $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
   const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER, town: !!Q.get("point"), coop: !!COOP, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
+  // (back at the base the pack is made up again as it went in; what it cost comes off the pay shown)
+  const rs = C.restock(PACK0); if (rs.cost || rs.short) { res.lines.push({ t: `PACK RESTOCKED${rs.bought ? ` · ${rs.bought} BOUGHT AGAIN` : ""}${rs.short ? ` · ${rs.short} NOT AFFORDED` : ""}`, v: -rs.cost }); res.pay -= rs.cost; res.money -= rs.cost; }
   const blue = units.filter(u => u.team === "blue" && !u.proxy);
   // the report: who, where, what it was; the stamp; the numbers; the pay, line by line; the squad, each man
   const TOWN = Q.get("point") ? (Q.get("name") || "").toUpperCase() : null, DEF = Q.get("kind") === "defend";
@@ -1129,7 +1169,7 @@ function end(won) {
     : won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : player.alive ? `${VILLAGE} REMAINS IN HOSTILE HANDS.` : `YOU FELL AT ${VILLAGE}. IT REMAINS IN HOSTILE HANDS.`;
   if (TOWN && Q.get("war") === "global") sub += GUEST ? " THE HOST REPORTS IT TO THE WAR." : " THE WHOLE FRONT SEES IT.";
   if (S.met.length) sub += ` MET: ${S.met.map(t => C.THREATS[t].name).join(", ")}.`;
-  const fmt = n => "$" + n.toLocaleString("en-US"), day = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
+  const fmt = n => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US"), day = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
   const stats = [["KILLS", S.kills, ""], ["HEADSHOTS", S.heads, ""], ["ACCURACY", S.shots ? Math.round(S.hits / S.shots * 100) : 0, "%"], ["SQUAD HOME", blue.filter(u => u.alive).length, "/" + blue.length]];
   const roll = blue.map(u => `<div class="rl ${u.alive ? "" : "kia"}"><b>${u.isPlayer ? "YOU" : u.remote ? (u.tagName || u.name) : u.name}</b><span>${u.kills || 0} KILL${(u.kills || 0) === 1 ? "" : "S"}</span><em>${u.alive ? (u.isPlayer ? "COMMANDING" : u.remote ? "CO-OP" : "RETURNED") : "KILLED IN ACTION"}</em></div>`).join("");
   const ledger = res.lines.map((l, i) => `<div class="lg" style="animation-delay:${1.5 + i * 0.22}s"><span>${l.t}</span><i>${l.n ? `${l.n} × ${fmt(l.r)}` : ""}</i><b>${fmt(l.v)}</b></div>`).join("") || `<div class="lg" style="animation-delay:1.5s"><span>NOTHING EARNED</span><i></i><b>$0</b></div>`;

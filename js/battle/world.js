@@ -410,7 +410,7 @@ function village(stat) {
   const back = [[-48, -20], [-44, 22], [46, -36], [52, 44]].concat(TH.dense ? [[-64, -44], [-66, 2], [-62, 40], [68, -14], [70, 24], [-30, 64], [30, 66]] : []);
   for (const [x, z] of back) { house(stat, x, z, R(0, 2) < 1 ? 0 : Math.PI / 2, { ruined: rng() < TH.ruin }); HOUSES.push(new THREE.Vector3(x, 0, z)); }
   barn(stat, 46, 6);
-  sandbags(stat, roadX(0) + 3, 0, 0.2, 3.2); sandbags(stat, roadX(26) - 4, 26, -0.1, 3.6); sandbags(stat, 30, -20, 0.4, 3.2); sandbags(stat, -30, 4, -0.3, 3.2);
+  sandbags(stat, roadX(0) + 5.6, 0, 0.2, 3.2); sandbags(stat, roadX(26) - 5.8, 26, -0.1, 3.6);   // (off the road: the tank comes down it) sandbags(stat, 30, -20, 0.4, 3.2); sandbags(stat, -30, 4, -0.3, 3.2);
   checkpoint(stat);
 }
 // the checkpoint at the southern edge, sandbags either side of the road; and on the attackers' side a low wall of

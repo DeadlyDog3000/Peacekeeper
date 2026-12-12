@@ -121,7 +121,7 @@ function setMode(m) { mode = m; try { localStorage.setItem(MODE_KEY, m); } catch
 for (const b of document.querySelectorAll("[data-war]")) b.onclick = () => setMode(b.dataset.war);
 keepBeating(w => { fromServer(w); redraw(); });
 // (the solo war's clock, and every clock on the map, each second)
-setInterval(() => { for (const n of W.soloTick()) soloNews(n); redraw(); }, 1000);
+setInterval(() => { if (mode === "solo") { for (const n of W.soloTick()) soloNews(n); } else W.soloPause(); redraw(); }, 1000);
 const soloNews = n => { const p = W.BY[n.id]; if (!p && n.t !== "war") return;
   if (n.t === "lost" && mode === "solo") toast(`${p.name} HAS FALLEN`); if (n.t === "war") toast(n.winner === "ukraine" ? "THE WAR IS WON" : "THE WAR IS LOST"); };
 // (the loading screen fades once the soldier is in)

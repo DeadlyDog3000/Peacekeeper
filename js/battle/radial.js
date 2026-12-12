@@ -1,5 +1,6 @@
 // The action wheel (Tab): a ring of choices round the crosshair. The mouse, moved, leans into a slice; a left click takes
 // it (a slice with more behind it opens its own ring), a right click goes back a ring (out, from the first), Tab shuts it.
+// Held down instead, Tab let go takes the slice the mouse leans into (the wheel loose: a nudge picks, a flick swaps).
 // The battle stops turning the camera and firing while it's up; the legs still work.
 //   const W = wheel(el); W.open(nodes); W.move(dx, dy); W.click(); W.back(); W.close(); W.on
 // a node: { label, desc, icon (an SVG's inside, drawn in a 24×24 box), kids: () => nodes | act: () => void, off: why not }
@@ -11,7 +12,7 @@ export function wheel(root) {
   let stack = [], hover = -1, vx = 0, vy = 0;
   const W = { on: false };
   root.innerHTML = `<svg viewBox="-190 -190 380 380"></svg><div class="wh-mid"><b></b><p></p><em></em></div>
-    <div class="wh-keys"><span><i>LEFT CLICK</i> SELECT</span><span><i>RIGHT CLICK</i> BACK</span><span><i>TAB</i> CLOSE</span></div>`;
+    <div class="wh-keys"><span><i>LEFT CLICK</i> SELECT</span><span><i>RIGHT CLICK</i> BACK</span><span><i>HOLD TAB</i> POINT, LET GO</span><span><i>TAB</i> CLOSE</span></div>`;
   const svg = root.querySelector("svg"), mid = root.querySelector(".wh-mid");
   const arc = (a0, a1, r0, r1) => {
     const p = (a, r) => `${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`, big = a1 - a0 > Math.PI ? 1 : 0;
@@ -39,8 +40,9 @@ export function wheel(root) {
   W.close = () => { W.on = false; stack = []; root.classList.remove("on"); };
   W.move = (dx, dy) => {
     if (!W.on) return;
-    vx += dx * 0.7; vy += dy * 0.7; const L = Math.hypot(vx, vy); if (L > 90) { vx *= 90 / L; vy *= 90 / L; }
-    if (L < 22) return;
+    // (a short lever: a small move leans into a slice, and the other way swings straight round to the one opposite)
+    vx += dx * 1.3; vy += dy * 1.3; const L = Math.hypot(vx, vy); if (L > 50) { vx *= 50 / L; vy *= 50 / L; }
+    if (L < 9) return;
     const N = nodes(); let a = Math.atan2(vy, vx) + Math.PI / 2; a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     const i = Math.round(a / span()) % N.length;
     if (i !== hover) { hover = i; draw(); W.onHover && W.onHover(); }
@@ -51,6 +53,8 @@ export function wheel(root) {
     if (n.kids) { stack.push(n.kids()); hover = -1; vx = vy = 0; draw(); W.onHover && W.onHover(); return; }
     W.close(); n.act && n.act();
   };
+  // (Tab let go after holding it: the slice leaned into, if there is one; a slice with a ring behind it opens it)
+  W.release = () => { if (W.on && hover >= 0) W.click(); };
   W.back = () => { if (!W.on) return; if (stack.length > 1) { stack.pop(); hover = -1; vx = vy = 0; draw(); } else W.close(); };
   return W;
 }
