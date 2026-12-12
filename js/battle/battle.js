@@ -39,6 +39,16 @@ const PRO = C.load(), LOADOUT = PRO.loadout, GEARK = C.gearStats(LOADOUT);
 const ORDER = (PRO.orders || []).find(o => o.id === Q.get("order")) || C.freeBattle(Q.get("kind") || "secure");
 if (!ORDER.threats) Object.assign(ORDER, C.freeBattle(ORDER.kind), { id: ORDER.id, pay: ORDER.pay, diff: ORDER.diff });
 if (GUEST) { ORDER.threats = []; ORDER.kind = "secure"; }
+// how hard the fighting is in this sector (1–5, from the war map): the further the war has been pushed, the more men,
+// armour and helicopters — heavy fighting always brings a tank, fierce a helicopter too, and more of each after
+const INTENSITY = Math.max(1, Math.min(5, +Q.get("int") || 1));
+if (!GUEST && INTENSITY > 1) {
+  ORDER.threats = [...(ORDER.threats || [])];
+  if (INTENSITY >= 3 && !ORDER.threats.includes("armour")) ORDER.threats.push("armour");
+  if (INTENSITY >= 4 && !ORDER.threats.includes("heli")) ORDER.threats.push("heli");
+  ORDER.tanks = 1 + Math.floor((INTENSITY - 1) / 2); ORDER.helis = Math.max(1, INTENSITY - 2);
+  if (ORDER.hostiles) ORDER.hostiles = Math.round(ORDER.hostiles * (1 + (INTENSITY - 1) * 0.12));
+}
 const MISSION = C.KINDS[ORDER.kind];
 // first aid: what's in the pack
 const MED = { get bandage() { return PRO.pack.filter(i => i.kind === "bandage").length; }, get dressing() { return PRO.pack.filter(i => i.kind === "dressing").length; },

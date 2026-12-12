@@ -29,6 +29,15 @@ export const THEATRES = {
   kherson: { motor: { heli: true }, village: "ANTONIVKA", seed: 113, hills: 0.4, tint: [1.0, 0.98, 0.92], dry: 0.4, mud: 0.8, fog: [0xa4aaae, 0.0036], sun: [0xfff0e0, 1.9], sky: 0.7,
     trees: { belt: [["oak", 2], ["birch", 2]], k: 0.8, woods: 0 }, ruin: 0.4, craters: 12, river: { z: 118, flood: false }, dense: true },
 };
+// the rest of the front, and the ground beyond it the enemy holds: each like its neighbour, its own village and seed
+Object.assign(THEATRES, {
+  sumy: { ...THEATRES.kharkiv, village: "YUNAKIVKA", seed: 131 },
+  luhansk: { ...THEATRES.kupiansk, motor: { tank: true, heli: true }, village: "BILOHORIVKA", seed: 139, ruin: 0.55, craters: 26 },
+  donetsk: { ...THEATRES.bakhmut, motor: { tank: true, heli: true }, village: "PISKY", seed: 149, ruin: 0.7 },
+  mariupol: { ...THEATRES.zaporizhzhia, village: "SARTANA", seed: 157, ruin: 0.6, dense: true },
+  melitopol: { ...THEATRES.zaporizhzhia, village: "VASYLIVKA", seed: 163 },
+  crimea: { ...THEATRES.kherson, village: "CHONHAR", seed: 173, river: null, dense: false },
+});
 const Q = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 export const THEATRE_ID = THEATRES[Q.get("sector")] ? Q.get("sector") : "kharkiv";
 export const TH = THEATRES[THEATRE_ID];

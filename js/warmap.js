@@ -29,6 +29,7 @@ const FRONT = [[37.9, 50.36], [37.55, 49.95], [37.65, 49.7], [37.95, 49.25], [37
 const HELD = [...FRONT, [31.5, 46.1], [32.4, 45.3], [33.4, 44.3], [35.4, 44.5], [36.7, 45.3], [38.4, 46.8], [40.2, 47.2], [40.3, 48.6], [40.2, 49.6], [38.6, 50.1], [38.1, 50.45]];
 
 export const SECTORS = [
+  { id: "sumy", name: "SUMY", at: [34.9, 50.95], hold: 76, text: "The northern border. Glide bombs and raids across the line from Kursk; the villages along it emptied." },
   { id: "kharkiv", name: "KHARKIV", at: [36.6, 50.15], hold: 72, text: "The city holds. Drones overhead day and night; the border villages change hands by the week." },
   { id: "kupiansk", name: "KUPIANSK", at: [37.7, 49.72], hold: 54, text: "The river crossings at Oskil. Armour moves at night across the open fields." },
   { id: "lyman", name: "LYMAN", at: [38.0, 49.05], hold: 48, text: "Pine forest and ponds. Trench lines run through the burned woods north of the Siversky Donets." },
@@ -38,13 +39,25 @@ export const SECTORS = [
   { id: "zaporizhzhia", name: "ZAPORIZHZHIA", at: [35.8, 47.5], hold: 58, text: "Dragon's teeth and three lines of trenches across the farmland south of the city." },
   { id: "dnipro", name: "DNIPRO RIVER", at: [33.6, 47.0], hold: 63, text: "The river is the line. Boats, islands, the flooded shore at night." },
   { id: "kherson", name: "KHERSON", at: [32.6, 46.62], hold: 66, text: "The city on the right bank, shelled from the left. Snipers across the water." },
+  // (beyond the line: the ground the enemy holds, opened as the front beside it is pushed past 65)
+  { id: "luhansk", name: "LUHANSK", at: [39.1, 48.95], hold: 10, deep: ["kupiansk", "lyman"], text: "Occupied since 2014. Fortified towns on the Donets, and every road watched." },
+  { id: "donetsk", name: "DONETSK", at: [37.95, 47.95], hold: 8, deep: ["bakhmut", "pokrovsk"], text: "The city and its mining towns, ten years of trenches round them. The heaviest defences on the front." },
+  { id: "mariupol", name: "MARIUPOL", at: [37.55, 47.15], hold: 6, deep: ["vuhledar"], text: "The ruined port on the Azov. The road along the coast to Crimea runs through it." },
+  { id: "melitopol", name: "MELITOPOL", at: [35.4, 46.85], hold: 9, deep: ["zaporizhzhia"], text: "The land bridge to Crimea: rail yards, depots and the open steppe to the sea." },
+  { id: "crimea", name: "CRIMEA", at: [34.1, 45.35], hold: 4, deep: ["kherson", "dnipro"], text: "The isthmus at Chonhar, and the peninsula beyond. The last of it." },
 ];
+// a sector can be fought in if it's on the line, or the line beside it has been pushed past 65
+export const sectorOpen = s => !s.deep || s.deep.some(id => (SECTORS.find(o => o.id === id) || {}).hold >= 65);
+// how hard the fighting is there, 1 to 5: the further the war has been pushed, the more armour and helicopters
+export const intensity = s => Math.min(5, (s.deep ? 4 : 1 + Math.floor(s.hold / 30)) + (WAR_NOW.attacks && WAR_NOW.attacks[s.id] ? 1 : 0));
+export const WAR_NOW = { attacks: {}, war: 1, history: [] };
 
 // the war as the server has it (net.js): each sector's hold, and the line moved with it — a point of hold is about a
 // kilometre and a half of ground, east where we've gained, west where we've lost, near each sector
 const START = Object.fromEntries(SECTORS.map(s => [s.id, s.hold]));
-export function applyWar(w) { if (!w || !w.sectors) return; for (const s of SECTORS) if (typeof w.sectors[s.id] === "number") s.hold = Math.round(w.sectors[s.id]); }
-const live = pts => pts.map(([lon, lat]) => { let best = null, bd = 1e9; for (const s of SECTORS) { const d = Math.hypot(s.at[0] - lon, s.at[1] - lat); if (d < bd) { bd = d; best = s; } }
+export function applyWar(w) { if (!w || !w.sectors) return; for (const s of SECTORS) if (typeof w.sectors[s.id] === "number") s.hold = Math.round(w.sectors[s.id]);
+  WAR_NOW.attacks = w.attacks || {}; WAR_NOW.war = w.war || 1; WAR_NOW.history = w.history || []; }
+const live = pts => pts.map(([lon, lat]) => { let best = null, bd = 1e9; for (const s of SECTORS) { if (s.deep) continue; const d = Math.hypot(s.at[0] - lon, s.at[1] - lat); if (d < bd) { bd = d; best = s; } }
   const k = Math.max(0, 1 - bd / 1.2); return [lon + (best.hold - START[best.id]) * 0.02 * k, lat]; });
 const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 const path = pts => pts.map(([lon, lat], i) => (i ? "L" : "M") + px(lon, lat).map(v => v.toFixed(1)).join(",")).join("");
@@ -81,6 +94,7 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   // (on the big map, the towns a sector already names are left to the sector)
   const show = big ? Object.keys(TOWNS).filter(n => !["Kharkiv", "Kherson", "Zaporizhzhia"].includes(n)) : ["Kyiv", "Moscow", "Warsaw", "Minsk", "Kharkiv", "Odesa", "Dnipro"];
   for (const n of show) {
+    if (SECTORS.some(s => s.name === n.toUpperCase())) continue;   // (a sector of the same name labels it)
     const [x, y] = TOWNS[n], g = el("g", { class: "town" + (CAPS.has(n) ? " cap" : "") }, world);
     el("circle", { cx: x, cy: y, r: CAPS.has(n) ? 4.5 : 2.6 }, g);
     const t = el("text", { x: x + 7, y: y + 4.5 }, g); t.textContent = n.toUpperCase();
@@ -102,8 +116,9 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   const nodes = {};
   for (const s of SECTORS) {
     const [x, y] = px(...s.at), g = el("g", { transform: `translate(${x},${y})` }, world);
-    if (s.hold < 50) el("circle", { class: "ping", r: 14 }, g);
-    const h = el("polygon", { class: "sector", points: hex(big ? 20 : 34) }, g);
+    const shut = !sectorOpen(s), hit = WAR_NOW.attacks && WAR_NOW.attacks[s.id];
+    if (hit) el("circle", { class: "ping attack", r: 18 }, g); else if (s.hold < 50 && !shut) el("circle", { class: "ping", r: 14 }, g);
+    const h = el("polygon", { class: "sector" + (shut ? " shut" : "") + (s.deep ? " deep" : "") + (hit ? " hit" : ""), points: hex(big ? 20 : 34) }, g);
     el("polygon", { points: hex(7), fill: s.hold >= 50 ? "#4f8fd8" : "#d0452f", stroke: "#05070a", "stroke-width": 1.5 }, g);
     if (big) { const left = SECTORS.indexOf(s) % 2 === 1; const t = el("text", { x: left ? -14 : 14, y: 4, "text-anchor": left ? "end" : "start", fill: "#f4f5f7", "font-size": 9, "letter-spacing": ".14em", "paint-order": "stroke", stroke: "#05070a", "stroke-width": 3 }, g); t.textContent = s.name; }
     h.addEventListener("pointerenter", () => onHover && onHover(s));

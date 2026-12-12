@@ -253,3 +253,7 @@ body.screen .lo-list, body.screen .lo-call, body.screen #loLines { visibility: h
 .coopRow { display: flex; gap: 6px; } .coopRow .go { padding: 7px 10px; font-size: 11px; flex: none; }
 .coopRow input { flex: 1; min-width: 0; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.18); color: #fff; font: inherit; font-size: 13px; letter-spacing: .3em; text-transform: uppercase; text-align: center; padding: 6px; }
 #coopMsg { font-size: 10px; letter-spacing: .12em; color: var(--dim); margin: 6px 0 0; min-height: 12px; } #coopMsg b { color: #fff; letter-spacing: .3em; font-size: 13px; }
+/* the war map: the ground beyond the line (dashed, shut until the line beside it is pushed past 65), and an offensive */
+.sector.deep { stroke: rgba(208,69,47,.55); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.sector.shut { cursor: not-allowed; fill: rgba(5,7,10,.35); }
+.ping.attack { stroke: #ffb02e; stroke-width: 2.5; animation-duration: 1.2s; }

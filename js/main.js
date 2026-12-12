@@ -8,7 +8,7 @@ import { paintCity } from "./city.js";
 import { CAMOS, camoCanvas } from "./camo.js";
 import { startMusic, setMusicVolume, renderMusic } from "./music.js";
 import { setClickVolume } from "./clicks.js";
-import { loadProjection, buildMap, SECTORS, frontKm, applyWar } from "./warmap.js";
+import { loadProjection, buildMap, SECTORS, frontKm, applyWar, sectorOpen, intensity, WAR_NOW } from "./warmap.js";
 import { getWar, lastWar, keepBeating, room, newCode } from "./net.js";
 
 const $ = id => document.getElementById(id);
@@ -54,11 +54,14 @@ document.querySelector(".tab.on").dataset.was = "map";
 await loadProjection();
 // (the war as everyone's fought it: the server's holds, or the last seen if it can't be reached in a moment and a half)
 applyWar(lastWar()); applyWar(await Promise.race([getWar(), new Promise(r => setTimeout(r, 1500))]));
-const warStats = w => { $("stSectors").textContent = SECTORS.filter(s => s.hold < 70).length; $("stOnline").textContent = w && typeof w.online === "number" ? w.online.toLocaleString() : "—"; };
+const warStats = w => { $("stSectors").textContent = SECTORS.filter(s => sectorOpen(s) && s.hold < 70).length; $("stOnline").textContent = w && typeof w.online === "number" ? w.online.toLocaleString() : "—"; };
 $("stFront").textContent = frontKm().toLocaleString() + " km";
 warStats(lastWar());
 keepBeating(w => { applyWar(w); warStats(w); if (chosen) pick(chosen); });
-buildMap($("miniMap"), { onHover: s => { $("miniSector").textContent = s ? `${s.name} — ${s.hold}% HELD` : "Hover a sector"; }, onPick: s => { openMap(); pick(s); big.select(s.id); } });
+// (which war this is, and how the last one ended: when one side takes the whole front, the map starts over)
+const warLine = () => `WAR ${WAR_NOW.war}` + (WAR_NOW.history[0] ? ` · THE LAST WON BY ${WAR_NOW.history[0].winner === "ukraine" ? "UKRAINE" : "RUSSIA"}` : "") + (Object.keys(WAR_NOW.attacks || {}).length ? " · ENEMY OFFENSIVE UNDER WAY" : "");
+setTimeout(() => { $("miniSector").textContent = warLine(); }, 1600);
+buildMap($("miniMap"), { onHover: s => { $("miniSector").textContent = s ? `${s.name} — ${s.hold}% HELD` + (WAR_NOW.attacks[s.id] ? " · UNDER ATTACK" : !sectorOpen(s) ? " · BEHIND THEIR LINE" : "") : warLine(); }, onPick: s => { openMap(); pick(s); big.select(s.id); } });
 const big = buildMap($("bigMap"), { big: true, onPick: s => pick(s) });
 // (the map's in: once the soldier is too, the loading screen fades)
 soldierReady.then(() => { ldSet(1, "READY"); setTimeout(() => { $("loading").classList.add("done"); clearInterval(LD.tipTimer); }, 450); });
@@ -72,14 +75,18 @@ let chosen = null;
 let order = null;
 function pick(s) {
   chosen = s; drawOrders();
-  $("scName").textContent = s.name; $("scText").textContent = s.text;
+  const shut = !sectorOpen(s), hit = WAR_NOW.attacks && WAR_NOW.attacks[s.id], n = intensity(s);
+  $("scName").textContent = s.name;
+  $("scText").textContent = (hit ? "UNDER ATTACK — the enemy is pushing here now. Win a battle to throw them back. " : "") +
+    (shut ? "Behind the enemy's line: push " + s.deep.map(id => SECTORS.find(o => o.id === id).name).join(" or ") + " past 65% to open it. " : "") + s.text +
+    " Fighting: " + ["", "LIGHT", "STEADY", "HEAVY", "FIERCE", "ALL-OUT"][n] + ".";
   $("scHold").style.width = s.hold + "%"; $("scPct").textContent = `${s.hold}% / ${100 - s.hold}%`;
-  $("deploy").disabled = false;
+  $("deploy").disabled = shut;
 }
 // DEPLOY: into the battle for the chosen sector (battle.html), the menu's ?mute carried over
 // the contracts on offer: one picked, its sector chosen with it
 function drawOrders() {
-  const os = C.orders(SECTORS.map(s => s.name)), el = $("scOrders");
+  const os = C.orders(SECTORS.filter(sectorOpen).map(s => s.name)), el = $("scOrders");
   if (order && !os.includes(order)) order = null;
   el.innerHTML = os.map(o => `<button class="sco ${order === o ? "on" : ""}" data-o="${o.id}"><b>${C.KINDS[o.kind].name}</b><span>${o.sector || "ANY SECTOR"} · ${"▮".repeat(o.diff)}${"▯".repeat(3 - o.diff)}</span><em>$${o.pay.toLocaleString("en-US")}</em><p>${C.KINDS[o.kind].text}</p><i class="intel ${(o.intel || "").toLowerCase()}">INTEL: ${o.intel || "NONE"} · ${o.est ? `EST. ${o.est[0]}–${o.est[1]} HOSTILES` : "STRENGTH UNKNOWN"}${o.reported && o.reported.length ? " · REPORTED: " + o.reported.map(t => C.THREATS[t].name).join(", ") : ""}</i></button>`).join("");
   el.querySelectorAll("[data-o]").forEach(b => b.onclick = () => { order = os.find(o => o.id === b.dataset.o);
@@ -106,7 +113,7 @@ $("coopJoin").onclick = () => {
 };
 $("deploy").addEventListener("click", () => {
   if (!chosen) return;
-  const q = new URLSearchParams({ sector: chosen.id || "", name: chosen.name }); if (order) q.set("order", order.id); if (coopCode) q.set("host", coopCode); carry(q); if (new URLSearchParams(location.search).has("mute")) q.set("mute", "");
+  const q = new URLSearchParams({ sector: chosen.id || "", name: chosen.name }); if (order) q.set("order", order.id); q.set("int", intensity(chosen)); if (coopCode) q.set("host", coopCode); carry(q); if (new URLSearchParams(location.search).has("mute")) q.set("mute", "");
   location.href = "battle.html?" + q.toString().replace(/mute=(&|$)/, "mute$1");
 });
 
