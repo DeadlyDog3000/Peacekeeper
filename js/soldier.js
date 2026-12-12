@@ -44,6 +44,7 @@ export async function startSoldier() {
   scene.environmentIntensity = 0.55;
   lights(); roof();
   addEventListener("resize", resize); resize();
+  frameSquad(false);   // (the squad's light made now, dark, so turning it up later recompiles nothing)
   drag();
   await loadSoldier();
   progress(0.9, "FITTING GRIP");
@@ -61,6 +62,15 @@ function resize() {
   VIEW.fov = (narrow ? 30 : 19) * VIEW.fovK; VIEW.z = narrow ? 4.6 : 4.15; VIEW.look = narrow ? 1.12 : 1.22;
   // (the loadout screen: all of him, head to boots, a little smaller)
   if (VIEW.full) { VIEW.fov = (narrow ? 40 : 30) * VIEW.fovK; VIEW.z = 4.6; VIEW.look = 0.98; }
+  // (the squad screen: far enough back for him and every man with him, the group in the part of the screen left of the card)
+  if (VIEW.squad) {
+    const xs = [0, ...squadOps.map(o => o.root.position.x)], lo = Math.min(...xs) - 0.55, hi = Math.max(...xs) + 0.55, gw = hi - lo, gc = (lo + hi) / 2;
+    VIEW.fov = (narrow ? 46 : 32) * VIEW.fovK; VIEW.look = 0.95;
+    const tw = 2 * Math.tan(THREE.MathUtils.degToRad(VIEW.fov) / 2) * camera.aspect, share = narrow ? 0.9 : 0.46;
+    VIEW.z = Math.max(narrow ? 6.5 : 5.2, gw / (share * tw) + 1.2);
+    // (the group's middle at a quarter of the way across, not under the card)
+    VIEW.sx = narrow ? gc : gc + 0.23 * tw * (VIEW.z + 0.7);
+  }
   placeCamera();
   // (?cam=face, ?cam=side: close looks to judge the head and the kit by)
   const cam = Q.get("cam");
@@ -82,8 +92,9 @@ function placeCamera() {
   if (!camera || Q.get("cam")) return;
   const k = VIEW.zoom, e = k * k * (3 - 2 * k);
   const ly = VIEW.look + (VIEW.focus - VIEW.look) * e, z = VIEW.z + (1.25 - VIEW.z) * e;
-  camera.fov = VIEW.fov; camera.position.set(0, 1.36 + (VIEW.focus + 0.06 - 1.36) * e, z);
-  camera.lookAt(0, ly, 0); camera.updateProjectionMatrix();
+  const sx = VIEW.squad ? VIEW.sx : 0;
+  camera.fov = VIEW.fov; camera.position.set(sx, 1.36 + (VIEW.focus + 0.06 - 1.36) * e, z);
+  camera.lookAt(sx, ly, 0); camera.updateProjectionMatrix();
 }
 function zoomBy(d) { VIEW.zoomGoal = Math.min(1, Math.max(0, VIEW.zoomGoal + d)); }
 export function zoomTo(k) { VIEW.zoomGoal = Math.min(1, Math.max(0, k)); }
@@ -428,8 +439,46 @@ function frame() {
     // (the head, when the clip turns it, eased back to look ahead with a slow scan)
     if (bones.head) { bones.head.rotation.y += Math.sin(t * 0.35) * 0.12 * 0.02; }
   }
+  for (const o of squadOps) o.update(dt);
+  if (squadLight) { squadLight.intensity += ((squadLight.userData.goal || 0) - squadLight.intensity) * Math.min(1, dt * 4); }
   renderFrame(scene, camera);
   if (readyFrames > 0 && --readyFrames === 0 && onReady) onReady();
+}
+
+// ---- his squad, with him on the roof: the men he leads stood behind him in a loose wedge, each as he goes into battle
+// (his face, his gun), at ease, the gun lowered. The battle's own soldiers (operator.js), loaded once the man himself is in
+// (the first at his right shoulder: on the main screen the war map's card is over his left)
+const SPOTS = [[0.95, -0.95, -0.2], [-0.95, -0.9, 0.22], [1.85, -1.3, -0.28], [-1.85, -1.25, 0.3], [2.75, -1.5, -0.34], [-2.75, -1.45, 0.36]];
+let squadOps = [], squadSig = "", OPM = null;
+export async function setSquad(men, { camo = S.kit.camo, cover = null } = {}) {
+  const sig = JSON.stringify([men.map(m => [m.id, m.face, m.gun, m.att]), camo, cover]);
+  if (!scene || sig === squadSig) return; squadSig = sig;
+  try {
+    const O = OPM || (OPM = await import("./operator.js")); await O.loadOperatorAssets();
+    const made = [];
+    for (let i = 0; i < Math.min(men.length, SPOTS.length); i++) { const m = men[i];
+      const T = await O.operatorTemplate("blue", { camo, cover, gun: m.gun || "m4", att: m.att, head: m.face });
+      if (sig !== squadSig) { for (const o of made) o.root.removeFromParent(); return; }
+      const op = new O.Operator(T, scene), [x, z, yw] = SPOTS[i];
+      op.root.position.set(x, 0, z); op.yaw = yw; op.lower = 1; op.pitch = -0.15;
+      op.root.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+      made.push(op); }
+    for (const o of squadOps) o.root.removeFromParent();
+    squadOps = made;
+    if (VIEW.squad) resize();
+  } catch (e) { console.warn("Peacekeeper: the squad couldn't stand in the lobby", e); }
+}
+export const squadShown = () => squadOps.length;
+// (the squad screen: the camera back far enough to take in all of them)
+// (and a broad work light over the whole group, as on a flight line at night, on that screen only: the main view keeps its
+//  one man in the key light, the men behind him in the half-dark)
+let squadLight = null;
+export function frameSquad(on) {
+  VIEW.squad = on; VIEW.zoomGoal = 0;
+  if (scene && !squadLight) { squadLight = new THREE.SpotLight(0xffd9b0, 0, 18, 0.62, 0.85, 1.3); squadLight.position.set(0.5, 5.2, 5.5); squadLight.target.position.set(0, 0.9, -1.1);
+    squadLight.castShadow = true; squadLight.shadow.mapSize.set(1024, 1024); squadLight.shadow.bias = -0.0005; scene.add(squadLight, squadLight.target); }
+  if (squadLight) squadLight.userData.goal = on ? 70 : 0;
+  if (camera) resize();
 }
 
 // drag to turn him

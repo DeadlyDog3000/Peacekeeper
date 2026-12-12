@@ -38,6 +38,7 @@
     <nav id="tabs">
       <button class="tab on" data-tab="map">WAR MAP</button>
       <button class="tab" data-tab="loadout">LOADOUT</button>
+      <button class="tab" data-tab="squad">SQUAD</button>
       <button class="tab" data-tab="options">OPTIONS</button>
     </nav>
   </header>
@@ -65,9 +66,12 @@
     <button class="lo-call" data-go="secondary" data-side="l"><img alt=""><span>Secondary weapon system</span><b></b></button>
     <button class="lo-call" data-go="equipment" data-side="r"><img alt=""><span>Appearance / equipment</span><b></b></button>
     <button class="lo-call" data-go="radio" data-side="r"><img alt=""><span>Radio · squad orders</span><b></b></button>
-    <button class="lo-call" data-go="pack" data-side="r"><img alt=""><span>Pack · squad</span><b></b></button>
+    <button class="lo-call" data-go="pack" data-side="r"><img alt=""><span>Pack</span><b></b></button>
   </section>
   <div id="loScreen" class="armoury"></div>
+
+  <!-- SQUAD: the men you lead, stood with you on the roof; the card on the right hires, trains, armours and arms them -->
+  <section id="pSquad" class="panel sq"><div class="card sqcard" id="sqBox"></div></section>
 
   <section id="pOptions" class="panel">
     <div class="card list">

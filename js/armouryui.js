@@ -55,15 +55,17 @@ const worth = it => it.kind === "fpv" || it.kind === "recon" ? C.PRICE[it.kind] 
 
 export function openArmoury(root, opt = {}) {
   // (in the field the armoury is only the pack: guns, kit, radio and squad are settled in the barracks before you deploy)
-  const P = C.load(); let tab = opt.inBattle ? "pack" : opt.tab || "gear", sub = null;
+  const P = C.load(); let tab = opt.inBattle ? "pack" : opt.only || opt.tab || "gear", sub = null;
   root.classList.add("on");
   const changed = () => { C.save(); opt.onChange && opt.onChange(); body(); head(); };
   root.innerHTML = `<div class="arin"><div class="arhead"></div><div class="armtabs"></div><div class="arbody"></div></div>`;
   const $ = s => root.querySelector(s);
   function head() {
+    // (the squad on its own, in the lobby's own panel: the men, their training, armour and guns; no tabs, nothing to close)
+    if (opt.only === "squad") { $(".arhead").innerHTML = `<span class="tag">BARRACKS</span><h1>SQUAD</h1><span class="tag">${P.squad.length} / ${C.squadCap(P)} MEN</span><b class="money">${money(P.money)}</b>`; $(".armtabs").innerHTML = ""; return; }
     $(".arhead").innerHTML = `<span class="tag">${opt.inBattle ? "FORWARD OPERATING BASE" : "BARRACKS"}</span><h1>ARMOURY</h1><span class="tag">${P.loadout.name}</span><b class="money">${money(P.money)}</b><button class="go ghost" data-close>${opt.inBattle ? "DONE · F" : "DONE"}</button>`;
     $("[data-close]").onclick = () => { if (sub) sub.close(); root.classList.remove("on"); opt.onClose && opt.onClose(); };
-    $(".armtabs").innerHTML = (opt.inBattle ? [["pack", "PACK"]] : [["gear", "PRIMARY"], ["side", "SIDEARM"], ["equip", "EQUIPMENT"], ["radio", "RADIO"], ["pack", "PACK"], ["squad", "SQUAD"]]).map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${n}</button>`).join("");
+    $(".armtabs").innerHTML = (opt.inBattle ? [["pack", "PACK"]] : [["gear", "PRIMARY"], ["side", "SIDEARM"], ["equip", "EQUIPMENT"], ["radio", "RADIO"], ["pack", "PACK"]]).map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${n}</button>`).join("");
     root.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { if (opt.inBattle) return; tab = b.dataset.tab; head(); body(); });
   }
   function body() {

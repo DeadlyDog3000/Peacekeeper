@@ -1,5 +1,5 @@
 // PEACEKEEPER — the main menu: tabs, the War Map card and the whole war map, loadout and options.
-import { startSoldier, setCamo, setHelmet, setShadows, setFov, S, soldierGuns, boneScreen, setGear, setPrimary, frameFull } from "./soldier.js";
+import { startSoldier, setCamo, setHelmet, setShadows, setFov, S, soldierGuns, boneScreen, setGear, setPrimary, frameFull, setSquad, frameSquad } from "./soldier.js";
 import * as C from "./campaign.js";
 import { gunIcon, openGunsmith } from "./gunsmith.js";
 import { openGear, gearIcon } from "./gearui.js";
@@ -37,16 +37,21 @@ addEventListener("pk-load", e => ldSet(e.detail.p, e.detail.step));
   const next = () => { tip.style.opacity = 0; setTimeout(() => { tip.textContent = LD.tips[i++ % LD.tips.length]; tip.style.opacity = 1; }, 400); };
   tip.textContent = LD.tips[i++ % LD.tips.length]; LD.tipTimer = setInterval(next, 4200); }
 // the soldier in the lobby as the loadout has him: his gear, and the gun he carries as the gunsmith fitted it
-function dressUp() { const L = C.load().loadout; setGear(L.gear); setPrimary(L.primary, L.pAtt); }
+function dressUp() { const L = C.load().loadout; setGear(L.gear); setPrimary(L.primary, L.pAtt); showSquad(); }
+// his squad stood with him on the roof, in his camouflage and helmet cover, as they'll go into battle
+const showSquad = () => setSquad(C.load().squad, { camo: S.kit.camo, cover: S.kit.helmet === "camo" ? null : { tan: 0x9c8a68, black: 0x1d1f22, green: 0x4a5240 }[S.kit.helmet] || null });
+// the SQUAD tab: the men's card on the right (hire, train, armour, arm), the camera back to take them all in
+function openSquad() { openArmoury($("sqBox"), { only: "squad", guns: soldierGuns(), onChange: () => { money(); showSquad(); } }); }
 const soldierReady = startSoldier().then(() => { setCamo(S.kit.camo); setHelmet(S.kit.helmet); dressUp(); loadoutUI(); }).catch(e => console.error(e));
 
 // ---- tabs
-const PANELS = { map: "pMap", loadout: "pLoadout", options: "pOptions" };
+const PANELS = { map: "pMap", loadout: "pLoadout", squad: "pSquad", options: "pOptions" };
 for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", () => {
   for (const o of document.querySelectorAll(".tab")) o.classList.toggle("on", o === b);
   for (const k in PANELS) $(PANELS[k]).classList.toggle("on", k === b.dataset.tab);
   if (b.dataset.tab === "map" && b.dataset.was === "map") openMap();
-  frameFull(b.dataset.tab === "loadout");
+  frameFull(b.dataset.tab === "loadout"); frameSquad(b.dataset.tab === "squad");
+  if (b.dataset.tab === "squad") openSquad();
   b.dataset.was = b.dataset.tab;
 });
 document.querySelector(".tab.on").dataset.was = "map";
@@ -236,7 +241,7 @@ function loadoutUI() {
   set("secondary", gunIcon(guns, lo.secondary, lo.sAtt, 220, 130), C.WEAPONS[lo.secondary].name);
   set("equipment", gearIcon("vest", lo.gear.vest, S.kit.camo), `${C.GEAR.helmet[lo.gear.helmet].name} · ${C.GEAR.vest[lo.gear.vest].name}`);
   set("radio", gearIcon("radio", lo.gear.radio, S.kit.camo), `${lo.orders.length} / ${C.radioSlots(lo)} ORDERS`);
-  set("pack", gearIcon("pack", lo.gear.pack, S.kit.camo), `${C.GEAR.pack[lo.gear.pack].name} · SQUAD OF ${P.squad.length}`);
+  set("pack", gearIcon("pack", lo.gear.pack, S.kit.camo), `${C.GEAR.pack[lo.gear.pack].name}`);
 }
 $("loBuy").onclick = () => { if (!C.buyLoadout()) { toast("NOT ENOUGH MONEY FOR ANOTHER LOADOUT"); return; } dressUp(); loadoutUI(); toast("NEW LOADOUT · A COPY OF THE LAST ONE"); };
 // the lines from each card to the man, kept on him as he turns
