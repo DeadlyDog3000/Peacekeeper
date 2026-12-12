@@ -1,0 +1,80 @@
+// PEACEKEEPER — the menus' clicks: real mechanical ones, made from what a click is. The contact's snap (a few
+// milliseconds of bright noise), the small hard body it's in ringing for an instant (two damped partials), and the low
+// thock of the plunger landing; then, a moment later, the quieter, higher click of the release. Four of them:
+//   hover — a soft tick, a fingertip resting on a switch       press — a firm, tactile switch
+//   buy   — a heavy latch: a deep thock and a short steel ring  back  — a lower, softer press
+// Each rendered once, then played a few percent off in pitch and level, so no two sound quite alike.
+// Any button, tab, card or tile in the page clicks by itself (delegated); `click(kind)` plays one by hand.
+const Q = new URLSearchParams(location.search);
+let ctx = null, out = null, BUF = null, vol = 0.7;
+const SR = 48000;
+
+function render(ac, spec) {
+  const n = Math.ceil(SR * spec.len), d = new Float32Array(n);
+  let seed = spec.seed || 1; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (const ev of spec.events) {
+    const t0 = Math.floor(ev.at * SR);
+    // (the snap: noise, differentiated to take its weight out, in a very fast decay)
+    let prev = 0;
+    for (let i = 0; i < SR * 0.012; i++) { const w = rnd(), hp = w - prev * 0.6; prev = w; const k = t0 + i; if (k < n) d[k] += hp * ev.snap * Math.exp(-i / (SR * ev.snapT)); }
+    // (the body ringing: damped partials, a touch of downward pitch as the plastic or steel settles)
+    for (const [f, a, tau] of ev.ring) for (let i = 0; i < SR * tau * 6; i++) { const k = t0 + i; if (k >= n) break; const t = i / SR; d[k] += Math.sin(2 * Math.PI * f * t * (1 - 0.02 * t / tau)) * a * Math.exp(-t / tau); }
+    // (the thock: the plunger bottoming out, a low thump that drops in pitch)
+    if (ev.thock) { let ph = 0; for (let i = 0; i < SR * 0.12; i++) { const k = t0 + i; if (k >= n) break; const t = i / SR, f = ev.thock[0] * (1 + 0.6 * Math.exp(-t / 0.004)); ph += 2 * Math.PI * f / SR; d[k] += Math.sin(ph) * ev.thock[1] * Math.exp(-t / ev.thock[2]) * Math.min(1, i / 24); } }
+  }
+  // (a whisper of the room: the click heard close, not in a void)
+  for (let i = 1; i < n; i++) { const j = i - Math.floor(SR * 0.0031); if (j > 0) d[i] += d[j] * 0.08; }
+  let pk = 0; for (const v of d) pk = Math.max(pk, Math.abs(v)); const g = spec.peak / (pk || 1);
+  const b = ac.createBuffer(1, n, SR); const c = b.getChannelData(0); for (let i = 0; i < n; i++) c[i] = d[i] * g;
+  return b;
+}
+const SPECS = {
+  hover: { len: 0.05, peak: 0.16, seed: 3, events: [{ at: 0.001, snap: 1, snapT: 0.0006, ring: [[4300, 0.25, 0.004], [7100, 0.12, 0.002]] }] },
+  press: { len: 0.16, peak: 0.55, seed: 7, events: [
+    { at: 0.001, snap: 1, snapT: 0.0009, ring: [[3150, 0.5, 0.006], [5400, 0.25, 0.003]], thock: [165, 0.9, 0.018] },
+    { at: 0.062, snap: 0.45, snapT: 0.0006, ring: [[3600, 0.22, 0.004], [6200, 0.1, 0.002]] }] },
+  buy: { len: 0.32, peak: 0.7, seed: 11, events: [
+    { at: 0.001, snap: 1, snapT: 0.0012, ring: [[1850, 0.35, 0.03], [2730, 0.22, 0.022], [4400, 0.15, 0.008]], thock: [105, 1.2, 0.03] },
+    { at: 0.085, snap: 0.6, snapT: 0.0008, ring: [[2100, 0.18, 0.02], [5200, 0.1, 0.004]], thock: [140, 0.4, 0.012] }] },
+  back: { len: 0.14, peak: 0.45, seed: 5, events: [
+    { at: 0.001, snap: 0.8, snapT: 0.0008, ring: [[2350, 0.45, 0.006], [4100, 0.2, 0.003]], thock: [125, 0.9, 0.02] },
+    { at: 0.055, snap: 0.35, snapT: 0.0006, ring: [[2700, 0.18, 0.004]] }] },
+};
+
+function init() {
+  if (ctx || Q.has("mute")) return !!ctx;
+  try { ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SR }); } catch (e) { return false; }
+  out = ctx.createGain(); out.gain.value = vol; out.connect(ctx.destination);
+  BUF = {}; for (const k in SPECS) BUF[k] = render(ctx, SPECS[k]);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) ctx.suspend(); else ctx.resume(); });
+  return true;
+}
+let last = 0;
+export function click(kind = "press") {
+  if (!init() || !BUF[kind]) return;
+  const now = ctx.currentTime; if (kind === "hover" && now - last < 0.035) return; last = now;
+  if (ctx.state === "suspended") ctx.resume();
+  const s = ctx.createBufferSource(), g = ctx.createGain();
+  s.buffer = BUF[kind]; s.playbackRate.value = 1 + (Math.random() - 0.5) * 0.08; g.gain.value = 0.85 + Math.random() * 0.3;
+  s.connect(g).connect(out); s.start();
+}
+export function setClickVolume(v) { vol = Math.max(0, Math.min(1, v)); if (out) out.gain.value = vol; }
+
+// ---- every clickable thing in the page
+const SEL = "button, a[href], [data-go], [data-tab], [data-close], .lo-call, .card, .tile, [class*='-card'], [class*='-tile'], [class*='-slot'], [class*='-part'], .sco, select, input[type=range], input[type=checkbox]";
+const kindOf = el => {
+  const t = (el.textContent || "").trim().toUpperCase();
+  if (/^(PURCHASE|BUY\b|EQUIP|WEAR|DEPLOY)/.test(t) || el.matches("[data-buy], .buy, [class*='purchase']")) return "buy";
+  if (/^(‹|←|BACK|DONE|CLOSE|REVERT|CANCEL)/.test(t) || el.matches("[data-close], .back, [class*='back']")) return "back";
+  return "press";
+};
+let over = null;
+addEventListener("pointerdown", e => { const el = e.target.closest?.(SEL); if (!el || el.disabled || el.matches("input[type=range]")) return; click(kindOf(el)); }, true);
+addEventListener("pointerover", e => { const el = e.target.closest?.(SEL); if (el === over) return; over = el; if (el && !el.disabled && ctx) click("hover"); }, true);
+addEventListener("input", e => { if (e.target.matches?.("input[type=range]")) click("hover"); }, true);
+// (for checking, silently: each click rendered, with its peak and how long it rings)
+export function renderClicks() {
+  const ac = new OfflineAudioContext(1, SR, SR), r = {};
+  for (const k in SPECS) { const d = render(ac, SPECS[k]).getChannelData(0); let pk = 0, end = 0; d.forEach((v, i) => { const a = Math.abs(v); if (a > pk) pk = a; if (a > 0.003) end = i; }); r[k] = { peak: +pk.toFixed(3), ms: +(end / SR * 1000).toFixed(1), data: d }; }
+  return r;
+}

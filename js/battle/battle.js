@@ -17,6 +17,7 @@ import * as C from "../campaign.js";
 import { openArmoury as armouryUI } from "../armouryui.js";
 import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, dmgAt } from "../arms.js";
 import * as FX from "./fx.js";
+import "../clicks.js";
 
 const Q = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);

@@ -7,6 +7,7 @@ import { openArmoury } from "./armouryui.js";
 import { paintCity } from "./city.js";
 import { CAMOS, camoCanvas } from "./camo.js";
 import { startMusic, setMusicVolume, renderMusic } from "./music.js";
+import { setClickVolume } from "./clicks.js";
 import { loadProjection, buildMap, SECTORS, frontKm } from "./warmap.js";
 
 const $ = id => document.getElementById(id);
@@ -132,7 +133,7 @@ addEventListener("keydown", e => { if (e.key === "Escape" && SCREEN.classList.co
 
 // ---- options
 // (the music: in on the first click or key, as browsers want; the two sliders together set how loud)
-const musicVol = () => setMusicVolume(($("optVol").value / 100) * ($("optMus").value / 100) * 1.4);
+const musicVol = () => { setMusicVolume(($("optVol").value / 100) * ($("optMus").value / 100) * 1.4); setClickVolume($("optVol").value / 100); };
 for (const id of ["optVol", "optMus"]) $(id).addEventListener("input", musicVol);
 musicVol();
 const firstTouch = () => { startMusic(); removeEventListener("pointerdown", firstTouch); removeEventListener("keydown", firstTouch); };
