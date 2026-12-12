@@ -1,10 +1,13 @@
 // PEACEKEEPER — the Mac app: a window onto the game, served from inside the app at app://peacekeeper/ (as Forester:
 // Reckoning's is), so its ES modules load as they do from a web server. `--mute` starts it silent.
-const { app, BrowserWindow, protocol, net, Menu, shell } = require("electron");
+const { app, BrowserWindow, protocol, net, Menu, shell, dialog } = require("electron");
+const UP = require("./update.js");
 const path = require("path");
 const { pathToFileURL } = require("url");
 
-const ROOT = path.join(__dirname, "game");
+// (the game: the newest good update that has come down, or the copy installed with the app)
+const BUNDLED = path.join(__dirname, "game");
+let ROOT = BUNDLED, GAME = { version: app.getVersion(), update: false };
 protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
 ]);
@@ -40,7 +43,22 @@ function open() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith("app://peacekeeper/")) e.preventDefault(); });
   win.loadURL("app://peacekeeper/index.html" + (process.argv.includes("--mute") ? "?mute" : ""));
+  return win;
 }
 
-app.whenReady().then(() => { serve(); menu(); open(); });
+app.whenReady().then(() => {
+  const ud = app.getPath("userData");
+  if (!process.argv.includes("--no-updates")) { GAME = UP.pick(ud, BUNDLED, app.getVersion()); ROOT = GAME.root; }
+  app.setAboutPanelOptions({ applicationName: "Peacekeeper", applicationVersion: GAME.version, version: GAME.update ? `app ${app.getVersion()}` : "" });
+  serve(); menu(); const win = open();
+  // (the menu came up: the update it's from is good)
+  win.webContents.on("did-finish-load", () => { if (/index\.html/.test(win.webContents.getURL())) UP.loaded(ud); });
+  // (and a newer one looked for, a little after the start; offered when it has come down)
+  if (!process.argv.includes("--no-updates")) setTimeout(async () => {
+    const v = await UP.check(ud, GAME.version, (u, o) => net.fetch(u, o));
+    if (!v || win.isDestroyed()) return;
+    const r = await dialog.showMessageBox(win, { type: "info", message: `Peacekeeper ${v} is ready`, detail: "Restart now to play it, or it will be there the next time you open the game.", buttons: ["Restart now", "Later"], defaultId: 0, cancelId: 1 });
+    if (r.response === 0) { app.relaunch(); app.exit(0); }
+  }, 6000);
+});
 app.on("window-all-closed", () => app.quit());

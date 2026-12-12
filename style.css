@@ -112,6 +112,13 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 #warMap { position: fixed; inset: 0; z-index: 10; background: #040507; opacity: 0; pointer-events: none; transition: opacity .35s; }
 #warMap.on { opacity: 1; pointer-events: auto; }
 #bigMap { position: absolute; inset: 0; }
+/* (a dark band along the top, so the header and the sector card read over the map's names, and the map's own top edge
+    fades out instead of cutting a country's name in half) */
+#warMap::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 120px; z-index: 1; pointer-events: none;
+  background: linear-gradient(#040507 0%, rgba(4,5,7,.88) 45%, rgba(4,5,7,0)); }
+#warMap::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 90px; z-index: 1; pointer-events: none;
+  background: linear-gradient(rgba(4,5,7,0), rgba(4,5,7,.85) 60%, #040507); }
+.wm-head, .wm-side, .wm-legend { z-index: 2; }
 .wm-head { position: absolute; left: 2.6vw; top: 22px; display: flex; align-items: center; gap: 18px; }
 .wm-head span { display: block; font-size: 10px; letter-spacing: .36em; color: var(--dim); }
 .wm-head b { font-size: 30px; font-weight: 700; letter-spacing: .06em; }
@@ -190,3 +197,48 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 .ldrow { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; letter-spacing: .28em; color: rgba(240,242,246,.6); }
 .ldrow b { font-weight: 500; color: var(--accent); letter-spacing: .1em; }
 .ldtip { margin-top: 40px; min-height: 2.6em; font-size: 13px; line-height: 1.6; letter-spacing: .08em; color: rgba(240,242,246,.42); transition: opacity .4s; }
+
+/* ---- LOADOUT: the man in the middle, cards round him with lines to his kit, the loadouts down the left */
+.panel.lo { left: 0; right: 0; top: 0; bottom: 0; width: auto; pointer-events: none !important; }
+.panel.lo.on > * { pointer-events: auto; }
+.lo-list { position: absolute; left: 2.6vw; top: 150px; width: 300px; }
+.lo-list .gs-head { height: 46px; } .lo-list .gs-head b { font-size: 15px; letter-spacing: .08em; }
+#loCards { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; max-height: 52vh; overflow-y: auto; }
+.lo-card { position: relative; display: block; text-align: left; height: 92px; padding: 10px 14px; background: linear-gradient(90deg, rgba(8,12,20,.92), rgba(16,24,38,.8)); border: 0; border-bottom: 1.5px solid rgba(200,210,230,.28); color: #e9edf4; cursor: pointer; font-family: var(--ui); }
+.lo-card img { position: absolute; right: 10px; top: 6px; width: 170px; height: 58px; object-fit: contain; filter: drop-shadow(0 3px 5px rgba(0,0,0,.6)); }
+.lo-card b { position: absolute; left: 14px; bottom: 26px; font-size: 13px; font-weight: 600; letter-spacing: .06em; }
+.lo-card span { position: absolute; left: 14px; bottom: 10px; font-size: 9px; letter-spacing: .16em; color: rgba(233,237,244,.5); }
+.lo-card.on { border-bottom-color: #e3b65e; } .lo-card.on b { color: #e3b65e; }
+.lo-add { display: block; width: 48px; height: 48px; margin: 16px auto 4px; font-size: 30px; font-weight: 200; line-height: 1; background: none; border: 0; border-bottom: 1.5px solid rgba(200,210,230,.5); color: #e9edf4; cursor: pointer; }
+.lo-add:hover { color: #e3b65e; border-color: #e3b65e; }
+#loBuyPrice { display: block; text-align: center; font-style: normal; font-size: 10px; letter-spacing: .2em; color: rgba(233,237,244,.5); }
+#loLines { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none !important; }
+#loLines path { fill: none; stroke: rgba(225,232,245,.55); stroke-width: 1.2; }
+#loLines circle { fill: none; stroke: rgba(225,232,245,.8); stroke-width: 1.2; }
+.lo-call { position: absolute; width: 250px; height: 112px; padding: 0; background: linear-gradient(180deg, rgba(16,24,38,.55), rgba(8,12,20,.88)); border: 0; border-bottom: 1.5px solid rgba(200,210,230,.45); color: #e9edf4; cursor: pointer; font-family: var(--ui); text-align: left; transition: border-color .15s, background .15s; }
+.lo-call:hover { border-bottom-color: #e3b65e; background: linear-gradient(180deg, rgba(26,38,60,.7), rgba(10,16,26,.92)); }
+.lo-call img { position: absolute; left: 12px; right: 12px; top: 8px; width: calc(100% - 24px); height: 64px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(0,0,0,.6)); }
+.lo-call span { position: absolute; left: 14px; bottom: 22px; font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.lo-call b { position: absolute; left: 14px; bottom: 7px; font-size: 9px; font-weight: 500; letter-spacing: .16em; color: #e3b65e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; right: 10px; }
+.lo-call[data-go="primary"] { left: 25vw; top: 28vh; width: 290px; }
+.lo-call[data-go="secondary"] { left: 28vw; top: 52vh; width: 210px; }
+.lo-call[data-go="equipment"] { right: 7vw; top: 22vh; }
+.lo-call[data-go="radio"] { right: 7vw; top: 42vh; }
+.lo-call[data-go="pack"] { right: 7vw; top: 62vh; }
+#loScreen { display: block; z-index: 60; }
+#loScreen.clear { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+#loScreen.clear .gr { background: linear-gradient(90deg, rgba(6,10,18,.92) 0%, rgba(6,10,18,.75) 40%, rgba(6,10,18,0) 62%); }
+#loScreen > .arin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.cash { font-size: 13px; letter-spacing: .2em; color: var(--dim); margin-bottom: 4px; } .cash b { font-size: 20px; font-weight: 500; color: #c8e6a0; letter-spacing: .06em; margin-right: 6px; }
+/* the contracts in the sector card */
+.scorders { margin: 10px 0 12px; } .scorders .tag { display: block; font-size: 9px; letter-spacing: .3em; color: var(--dim); margin-bottom: 6px; }
+#scOrders { display: flex; flex-direction: column; gap: 4px; }
+.sco { position: relative; text-align: left; padding: 8px 10px; background: rgba(10,12,16,.6); border: 1px solid rgba(240,242,246,.14); color: var(--text); font-family: var(--ui); cursor: pointer; }
+.sco.on { border-color: #e3b65e; } .sco b { font-size: 13px; font-weight: 500; letter-spacing: .1em; } .sco.on b { color: #e3b65e; }
+.sco span { display: block; font-size: 10px; letter-spacing: .14em; color: var(--dim); }
+.sco em { position: absolute; right: 10px; top: 8px; font-style: normal; color: #c8e6a0; font-size: 13px; }
+.sco p { margin: 4px 0 0; font-size: 11px; letter-spacing: .02em; color: rgba(240,242,246,.6); line-height: 1.35; }
+#loScreen.clear { top: 130px; pointer-events: none; }
+#loScreen.clear .gs-left { pointer-events: auto; left: 2.6vw; }
+body.screen .lo-list, body.screen .lo-call, body.screen #loLines { visibility: hidden; }
+#loScreen.clear .gr-tiles { grid-template-columns: repeat(3, 172px); grid-auto-rows: 128px; }

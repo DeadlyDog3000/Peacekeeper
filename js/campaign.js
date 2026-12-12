@@ -1,0 +1,240 @@
+// PEACEKEEPER — the career between battles: money, what you own, what you carry, who's in your squad, what you're ordered
+// to do next. One save (localStorage "peacekeeper.profile"), read by the menu, the battle and the armoury.
+//
+//   money     earned in battle: each kill, each headshot, the objective, every man of the squad brought home
+//   owned     guns and attachments bought (the M4, the M1911 and their standard parts are issued free)
+//   loadout   the primary and sidearm you carry and what's fitted to them
+//   pack      a grid of cells: each thing you carry takes the room it needs (a rifle a row of cells, a magazine two,
+//             a bandage one); what doesn't fit stays behind
+//   squad     the men under you: each with his face, his gun, his training (aim) and his armour, bought up with money;
+//             a man killed is lost, and another has to be recruited
+//   orders    the contracts on offer for the next battle: what to do, how hard, what it pays
+import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt } from "./arms.js";
+
+const KEY = "peacekeeper.profile";
+export const PRICE = {
+  gun: { m4: 0, pistol: 0, akm: 700, l85: 1100, g3: 1600, svd: 2600 },
+  att: { muzzle: { flash: 0, none: 0, comp: 250, supp: 600, supp2: 1100 }, optic: { iron: 0, pso: 0, dot: 300, holo: 450, rmr: 350, acog: 900, scope: 1400 },
+    laser: { none: 0, peq: 350 }, mag: { std: 0, ext: 400 } },
+  recruit: 900, aim: [500, 900, 1500], armour: [400, 800, 1300],
+};
+export const PAY = { kill: 100, head: 60, survivor: 150, squad: 50 };
+export const SQUAD_MAX = 6;
+const NAMES = ["HAWK", "MILLER", "REYES", "KOVAL", "OKAFOR", "TANAKA", "BRANDT", "MORAN", "SILVA", "NOWAK", "DUBOIS", "ASANTE", "PARK", "HALE", "IVANOV", "QUINN"];
+const FACES = ["soldier2", "soldier3", "soldier4", "soldier5", "soldier6", "soldier7", "soldier8", "soldier9"];
+
+// ---------------------------------------------------------------------------------------------------- the pack
+// (the grid's size is the pack's: a bigger pack, more cells)
+export const packSize = (P = load()) => { const g = GEAR.pack[((P.loadout || {}).gear || {}).pack || "assault"] || GEAR.pack.assault; return [g.w, g.h]; };
+export let PACK_W = 10, PACK_H = 5;
+const sizeUp = () => { [PACK_W, PACK_H] = packSize(); };
+// the room a thing takes, in cells (w across, h down)
+// (a gun is the biggest thing in the pack, as it is in life: a rifle three rows deep and most of the pack long)
+const GUN_CELLS = { m4: 8, akm: 8, g3: 9, l85: 7, svd: 10, pistol: 3 };
+export const MAG_TYPE = { m4: "stanag", l85: "stanag", akm: "ak", g3: "g3", svd: "svd", pistol: "m1911" };
+export const MAG_NAME = { stanag: "5.56 MAG", ak: "7.62×39 MAG", g3: "7.62×51 MAG", svd: "7.62×54R MAG", m1911: ".45 MAG" };
+export function itemSize(it) {
+  if (it.kind === "gun") return it.gun === "pistol" ? [3, 2] : [GUN_CELLS[it.gun] || 8, 3];
+  if (it.kind === "mag") return it.type === "m1911" ? [1, 1] : [1, 2];
+  if (it.kind === "bandage") return [1, 1];
+  if (it.kind === "dressing") return [2, 1];
+  return [1, 1];
+}
+// the rounds a magazine of this type holds, as the gun that takes it is fitted (an extended one holds half again)
+export function magCap(type, P = load()) {
+  for (const [slot, key, att] of [["p", P.loadout.primary, P.loadout.pAtt], ["s", P.loadout.secondary, P.loadout.sAtt]]) if (MAG_TYPE[key] === type) return statsFor(key, att).magSize; void 0;
+  const g = Object.keys(MAG_TYPE).find(k => MAG_TYPE[k] === type); return WEAPONS[g].mag;
+}
+const occ = (items, skip) => { const g = Array.from({ length: PACK_H }, () => new Array(PACK_W).fill(null));
+  for (const it of items) { if (it === skip) continue; const [w, h] = itemSize(it); for (let y = it.y; y < it.y + h; y++) for (let x = it.x; x < it.x + w; x++) if (g[y]) g[y][x] = it; } return g; };
+export function fits(items, it, x, y) {
+  sizeUp(); const [w, h] = itemSize(it); if (x < 0 || y < 0 || x + w > PACK_W || y + h > PACK_H) return false;
+  const g = occ(items, it); for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if (g[yy][xx]) return false; return true;
+}
+// put a thing in the first place it fits (top-left first); false if there's no room
+export function place(items, it) {
+  sizeUp();
+  for (let y = 0; y < PACK_H; y++) for (let x = 0; x < PACK_W; x++) if (fits(items, it, x, y)) { it.x = x; it.y = y; items.push(it); return true; }
+  return false;
+}
+export function defaultPack(lo) {
+  const items = [];
+  place(items, { kind: "gun", gun: lo.primary, slot: "p" }); place(items, { kind: "gun", gun: lo.secondary, slot: "s" });
+  for (let i = 0; i < 5; i++) place(items, { kind: "mag", type: MAG_TYPE[lo.primary] });
+  for (let i = 0; i < 3; i++) place(items, { kind: "mag", type: MAG_TYPE[lo.secondary] });
+  for (let i = 0; i < 3; i++) place(items, { kind: "bandage" });
+  for (let i = 0; i < 2; i++) place(items, { kind: "dressing" });
+  return items;
+}
+
+// ---------------------------------------------------------------------------------------------------- gear
+// what a loadout wears, each piece bought once and then worn by any loadout: the helmet (how much of a round to the head
+// it stops), the body armour (how much of one to the body), the pack (the grid's size), the radio (how many orders it
+// carries to the squad)
+export const GEAR = {
+  helmet: {
+    ach: { name: "ACH", price: 0, head: 1, desc: "The issue helmet. Stops fragments; a rifle round to the head still kills." },
+    fast: { name: "HIGH-CUT BALLISTIC", price: 900, head: 0.7, desc: "Lighter and harder. Takes some of a rifle round." },
+    exfil: { name: "LEVEL IIIA+ SHELL", price: 2200, head: 0.48, desc: "The best there is: a man walks away from one round to the head." },
+  },
+  vest: {
+    rig: { name: "CHEST RIG", price: 0, body: 1, desc: "Pouches, no plates. Light." },
+    plate3: { name: "PLATE CARRIER · III", price: 800, body: 0.82, desc: "Steel plates front and back." },
+    plate4: { name: "PLATE CARRIER · IV", price: 1900, body: 0.66, desc: "Ceramic plates that stop armour-piercing rounds." },
+  },
+  pack: {
+    assault: { name: "ASSAULT PACK", price: 0, w: 10, h: 5, desc: "A day's kit. 10 × 5 cells." },
+    patrol: { name: "PATROL PACK", price: 650, w: 11, h: 6, desc: "Room for more magazines and first aid. 11 × 6 cells." },
+    ruck: { name: "RUCKSACK", price: 1500, w: 12, h: 8, desc: "Everything you can carry. 12 × 8 cells." },
+  },
+  radio: {
+    hand: { name: "HANDHELD RADIO", price: 0, slots: 2, desc: "Two orders to the squad." },
+    prc152: { name: "MANPACK · PRC-152", price: 600, slots: 3, desc: "Three orders." },
+    prc117: { name: "MANPACK · PRC-117", price: 1400, slots: 4, desc: "Four orders." },
+    satcom: { name: "SATCOM TERMINAL", price: 2600, slots: 6, desc: "Six: every order the squad knows." },
+  },
+};
+export const GEAR_SLOTS = { helmet: "HEADGEAR", vest: "BODY ARMOUR", pack: "PACK", radio: "RADIO" };
+// the orders a squad can be given by radio (each with its key in battle); a loadout carries as many as its radio holds
+export const ORDERS = {
+  follow: { name: "FOLLOW ME", key: "Z", price: 0, desc: "The squad keeps a wedge behind you and takes cover near you when it's shot at." },
+  hold: { name: "HOLD", key: "H", price: 0, desc: "Stay where you are and fight from there." },
+  move: { name: "MOVE THERE", key: "X", price: 300, desc: "Each man to cover near where you're looking." },
+  assault: { name: "ASSAULT", key: "T", price: 700, desc: "Forward to where you're looking by bounds: half moves while half covers it." },
+  suppress: { name: "SUPPRESS", key: "G", price: 500, desc: "Every man puts fire on where you're looking: heads down there while you move." },
+  flank: { name: "FLANK", key: "Y", price: 900, desc: "Round the side of where you're looking, then in." },
+};
+export const LOADOUT_PRICE = [0, 1500, 3000, 5000, 8000], LOADOUT_MAX = 5;
+const newLoadout = (name, from) => { const lo = from ? JSON.parse(JSON.stringify(from)) : { primary: "m4", pAtt: defaultAtt("m4"), secondary: "pistol", sAtt: defaultAtt("pistol"),
+  gear: { helmet: "ach", vest: "rig", pack: "assault", radio: "hand" }, orders: ["follow", "hold"] };
+  lo.name = name; if (!from) lo.pack = defaultPack(lo); return lo; };
+
+// ---------------------------------------------------------------------------------------------------- the save
+function fresh() {
+  // (packV: the layout's version, 2 since guns grew)
+  return { v: 2, money: 1200, earned: 0, battles: 0, won: 0, kills: 0,
+    owned: { guns: ["m4", "pistol"], att: ["flash", "none", "iron", "std", "pso"], gear: ["ach", "rig", "assault", "hand"], orders: ["follow", "hold"] },
+    loadouts: [null], cur: 0,
+    squad: [recruit(0), recruit(1), recruit(2)].map((m, i) => Object.assign(m, { name: NAMES[i], face: FACES[i] })),
+    nextName: 3, orders: null, packV: 2 };
+}
+export function recruit(i = 0) { return { id: Math.random().toString(36).slice(2, 8), name: NAMES[i % NAMES.length], face: FACES[i % FACES.length], aim: 0, armour: 0, gun: "m4", att: { ...defaultAtt("m4"), optic: "dot" }, kills: 0, battles: 0 }; }
+let P = null;
+export function load() {
+  if (P) return P;
+  try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && (s.v === 1 || s.v === 2)) P = s; } catch {}
+  if (!P) P = fresh();
+  // (a first-version save: its one loadout and pack become the first of the loadouts)
+  if (P.v === 1) { const lo = P.loadout; lo.name = "LOADOUT 1"; lo.gear = { helmet: "ach", vest: "rig", pack: "patrol", radio: "hand" }; lo.orders = ["follow", "hold"]; lo.pack = P.pack;
+    delete P.loadout; delete P.pack; P.loadouts = [lo]; P.cur = 0; P.owned.gear = ["ach", "rig", "assault", "patrol", "hand"]; P.owned.orders = ["follow", "hold", "move", "assault"]; P.v = 2; }
+  // (the loadout chosen, and its pack, as P.loadout and P.pack: kept out of the save itself)
+  Object.defineProperty(P, "loadout", { get() { return P.loadouts[P.cur] || P.loadouts[0]; }, configurable: true, enumerable: false });
+  Object.defineProperty(P, "pack", { get() { return P.loadout.pack; }, configurable: true, enumerable: false });
+  if (!P.loadouts[0]) { P.loadouts[0] = newLoadout("LOADOUT 1"); save(); }
+  // (packed when guns took less room: each loadout's pack laid out again, guns first, what no longer fits left out)
+  if ((P.packV || 1) < 2) { const was = P.cur;
+    P.loadouts.forEach((lo, i) => { P.cur = i; const old = (lo.pack || []).slice().sort((a, b) => (b.kind === "gun") - (a.kind === "gun")); lo.pack = [];
+      for (const it of old) { delete it.x; delete it.y; place(lo.pack, it); } });
+    P.cur = was; P.packV = 2; save(); }
+  return P;
+}
+export function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {} }
+
+// ---------------------------------------------------------------------------------------------------- gear, orders, loadouts
+// a different gun in a slot: its place in the pack taken (if it fits), its magazines in place of the old one's
+export function swapGun(sl, k) {
+  const P = load(), lo = P.loadout, old = sl === "p" ? lo.primary : lo.secondary;
+  if (sl === "p") { lo.primary = k; lo.pAtt = defaultAtt(k); } else { lo.secondary = k; lo.sAtt = defaultAtt(k); }
+  const items = lo.pack, gi = items.find(i => i.kind === "gun" && i.slot === sl);
+  if (gi) items.splice(items.indexOf(gi), 1);
+  const n = { kind: "gun", gun: k, slot: sl };
+  if (gi && fits(items, n, gi.x, gi.y)) { n.x = gi.x; n.y = gi.y; items.push(n); } else if (!place(items, n)) {
+    // (no room: the smallest things put back until it fits)
+    const small = items.filter(i => i.kind !== "gun").sort((a, b) => itemSize(a)[0] * itemSize(a)[1] - itemSize(b)[0] * itemSize(b)[1]);
+    while (small.length && !place(items, n)) items.splice(items.indexOf(small.shift()), 1);
+  }
+  if (MAG_TYPE[old] !== MAG_TYPE[k]) for (const it of items) if (it.kind === "mag" && it.type === MAG_TYPE[old]) { it.type = MAG_TYPE[k]; delete it.rounds; }
+  // (magazines that no longer fit — a rifle's are taller than a pistol's — put back)
+  for (const it of [...items]) if (it.kind === "mag" && !fits(items, it, it.x, it.y)) { items.splice(items.indexOf(it), 1); place(items, it); }
+  save();
+}
+export const ownsGear = id => load().owned.gear.includes(id);
+export function buyGear(slot, id) { const p = load(), c = GEAR[slot][id].price; if (ownsGear(id) || p.money < c) return false; p.money -= c; p.owned.gear.push(id); save(); return true; }
+// wearing it: a smaller pack puts back whatever no longer fits
+export function wear(slot, id) {
+  const p = load(), lo = p.loadout; if (!ownsGear(id)) return false; lo.gear[slot] = id;
+  if (slot === "pack") { const keep = [], items = lo.pack.slice().sort((a, b) => (b.kind === "gun") - (a.kind === "gun")); lo.pack.length = 0;
+    for (const it of items) { if (!fits(lo.pack, it, it.x, it.y)) { if (!place(lo.pack, it)) continue; } else lo.pack.push(it); keep.push(it); } }
+  if (slot === "radio") lo.orders = lo.orders.slice(0, GEAR.radio[id].slots);
+  save(); return true;
+}
+export const ownsOrder = k => load().owned.orders.includes(k);
+export function buyOrder(k) { const p = load(), c = ORDERS[k].price; if (ownsOrder(k) || p.money < c) return false; p.money -= c; p.owned.orders.push(k); save(); return true; }
+export const radioSlots = (lo = load().loadout) => GEAR.radio[lo.gear.radio].slots;
+// on the radio or off it: only as many as its slots
+export function toggleOrder(k) { const lo = load().loadout; const i = lo.orders.indexOf(k);
+  if (i >= 0) lo.orders.splice(i, 1); else { if (!ownsOrder(k) || lo.orders.length >= radioSlots(lo)) return false; lo.orders.push(k); }
+  save(); return true; }
+export function buyLoadout() { const p = load(), n = p.loadouts.length, c = LOADOUT_PRICE[n]; if (n >= LOADOUT_MAX || p.money < c) return false;
+  p.money -= c; p.loadouts.push(newLoadout("LOADOUT " + (n + 1), p.loadout)); p.cur = n; save(); return true; }
+export function useLoadout(i) { const p = load(); if (!p.loadouts[i]) return; p.cur = i; save(); }
+// what the loadout's gear does in battle
+export function gearStats(lo = load().loadout) { return { head: GEAR.helmet[lo.gear.helmet].head, body: GEAR.vest[lo.gear.vest].body }; }
+
+// ---------------------------------------------------------------------------------------------------- buying
+export const ownsGun = k => load().owned.guns.includes(k);
+export const ownsAtt = a => load().owned.att.includes(a);
+export function buyGun(k) { const p = load(), c = PRICE.gun[k]; if (ownsGun(k) || p.money < c) return false; p.money -= c; p.owned.guns.push(k); save(); return true; }
+export function attPrice(slot, a) { return (PRICE.att[slot] || {})[a] ?? 0; }
+export function buyAtt(slot, a) { const p = load(), c = attPrice(slot, a); if (ownsAtt(a) || p.money < c) return false; p.money -= c; p.owned.att.push(a); save(); return true; }
+export function buyRecruit() {
+  const p = load(); if (p.squad.length >= SQUAD_MAX || p.money < PRICE.recruit) return false;
+  p.money -= PRICE.recruit; const r = recruit(p.nextName); p.nextName++;
+  // (a face not already in the squad)
+  const used = new Set(p.squad.map(m => m.face)); r.face = FACES.find(f => !used.has(f)) || r.face;
+  p.squad.push(r); save(); return r;
+}
+export function upgrade(m, what) {
+  const p = load(), lvl = m[what], c = PRICE[what][lvl]; if (c === undefined || p.money < c) return false;
+  p.money -= c; m[what]++; save(); return true;
+}
+// a squad man's gun: any you own (they're issued from your armoury), with attachments you own
+export function equipMan(m, gun, att) { if (!ownsGun(gun)) return false; m.gun = gun; m.att = att; save(); return true; }
+
+// what a squad man is, in the fight: how fast he finds a target and how true he shoots, how much a hit takes off him
+export function manStats(m) { return { react: 1 - m.aim * 0.18, spread: 1 - m.aim * 0.2, armour: 1 - m.armour * 0.15 }; }
+
+// ---------------------------------------------------------------------------------------------------- orders
+// three contracts on offer at a time, each for a sector; done or failed, new ones come
+export const KINDS = {
+  secure: { name: "SECURE", text: "Clear the village of every hostile.", pay: 1500 },
+  raid: { name: "RAID", text: "Find the weapons cache in the village and destroy it. Then get out.", pay: 1800 },
+  hvt: { name: "HIGH-VALUE TARGET", text: "A hostile commander is in the village. Kill him; the rest may run.", pay: 2000 },
+  defend: { name: "HOLD THE CROSSROADS", text: "Take the village, then hold it against the counter-attack.", pay: 2300 },
+};
+export function orders(sectors = []) {
+  const p = load();
+  if (!p.orders || !p.orders.length) {
+    const kinds = Object.keys(KINDS), out = [];
+    for (let i = 0; i < 3; i++) { const k = kinds[Math.floor(Math.random() * kinds.length)], diff = 1 + Math.floor(Math.random() * 3);
+      const sec = sectors.length ? sectors[Math.floor(Math.random() * sectors.length)] : null;
+      out.push({ id: Math.random().toString(36).slice(2, 8), kind: k, diff, sector: sec, pay: Math.round(KINDS[k].pay * (0.7 + diff * 0.3) / 50) * 50 }); }
+    p.orders = out; save();
+  }
+  return p.orders;
+}
+// the battle's end: pay, the dead struck off, the orders renewed
+export function settle({ won, kills, heads, squadKills = 0, bonus = 0, order, squad }) {
+  const p = load(); let pay = kills * PAY.kill + heads * PAY.head + squadKills * PAY.squad + bonus;
+  const alive = squad.filter(s => s.alive);
+  pay += alive.length * PAY.survivor;
+  if (won && order) pay += order.pay;
+  p.money += pay; p.earned += pay; p.battles++; p.kills += kills; if (won) p.won++;
+  for (const s of squad) { const m = p.squad.find(x => x.id === s.id); if (!m) continue; m.battles++; m.kills += s.kills || 0; }
+  const lost = squad.filter(s => !s.alive).map(s => s.id);
+  p.squad = p.squad.filter(m => !lost.includes(m.id));
+  if (order) p.orders = (p.orders || []).filter(o => o.id !== order.id);
+  if (!p.orders || p.orders.length < 2) p.orders = null;
+  save(); return { pay, lost: lost.length };
+}
+export { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt };

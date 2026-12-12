@@ -10,7 +10,7 @@ import { setRenderer } from "./rk/core.js";
 import { post, renderFrame } from "./rk/post.js";
 import { fitHead } from "./face.js";
 import { makeGlove, wearGlove, wrap, meshDist, seatPalm } from "./hands.js";
-import { M, initMats, mesh, helmet, carrier, backpack, belt, kneepad, camoGear, loadGuns, boot, blouse } from "./kit.js";
+import { M, initMats, mesh, helmet, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse } from "./kit.js";
 
 const Q = new URLSearchParams(location.search);
 export const S = { kit: { camo: "marpat", helmet: "camo" } };
@@ -58,6 +58,8 @@ function resize() {
   // (framed from the knees up, the man a little low so the top bar has the sky)
   const narrow = w / h < 1.2;
   VIEW.fov = (narrow ? 30 : 19) * VIEW.fovK; VIEW.z = narrow ? 4.6 : 4.15; VIEW.look = narrow ? 1.12 : 1.22;
+  // (the loadout screen: all of him, head to boots, a little smaller)
+  if (VIEW.full) { VIEW.fov = (narrow ? 40 : 30) * VIEW.fovK; VIEW.z = 4.6; VIEW.look = 0.98; }
   placeCamera();
   // (?cam=face, ?cam=side: close looks to judge the head and the kit by)
   const cam = Q.get("cam");
@@ -164,7 +166,7 @@ async function loadSoldier() {
   earsUnderCups();
   model.updateMatrixWorld(true);
   progress(0.62, "CHECKING WEAPONS");
-  guns = await loadGuns(loader);
+  guns = await loadGuns(loader, ["m4", "akm", "g3", "l85", "svd", "pistol"]);
   progress(0.8, "ISSUING KIT");
   buildGear();
 }
@@ -446,6 +448,25 @@ function drag() {
   addEventListener("keydown", e => { if (e.target.closest && e.target.closest("input")) return; if (e.key === "+" || e.key === "=") zoomBy(0.15); if (e.key === "-") zoomBy(-0.15); });
 }
 export function setYaw(y) { yawGoal = y; }
+export function frameFull(on) { VIEW.full = on; VIEW.zoomGoal = 0; if (camera) resize(); }
+// the guns loaded (for the armoury's pictures and the gunsmith)
+export const soldierGuns = () => guns;
+// where a bone is on the screen, in CSS pixels (for the loadout's callout lines)
+export function boneScreen(name, off = [0, 0, 0]) {
+  const b = bones[name]; if (!b || !camera) return null;
+  const p = b.localToWorld(new THREE.Vector3(...off)).project(camera);
+  return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight, on: p.z < 1 };
+}
+// the loadout's pack (bigger or smaller) and its radio, on the back
+export function setGear(g) {
+  if (!gear.pack || !g) return;
+  const k = ({ assault: 0.88, patrol: 0.96, ruck: 1.08 }[g.pack] || 0.88) / 0.88;
+  // (the pack's body rebuilt at its size, in the old one's place; the straps stay fitted)
+  if (gear.packK !== k) { const old = gear.pack, n = backpack(gear.camoMats[0], k); n.position.copy(old.position); n.quaternion.copy(old.quaternion); n.scale.copy(old.scale);
+    old.parent.add(n); old.parent.remove(old); gear.pack = n; gear.packK = k; }
+  if (gear.radio) { gear.radio.parent.remove(gear.radio); gear.radio = null; }
+  if (g.radio && g.radio !== "hand") { const r = radioSet(g.radio); r.position.copy(gear.pack.position); r.quaternion.copy(gear.pack.quaternion); r.scale.copy(gear.pack.scale); gear.pack.parent.add(r); gear.radio = r; }
+}
 export function soldierRenderer() { return renderer; }
 export function setShadows(lv) { if (!renderer) return; renderer.shadowMap.enabled = lv > 0; scene.traverse(o => { if (o.isLight && o.shadow) o.shadow.mapSize.set(lv > 1 ? 2048 : 1024, lv > 1 ? 2048 : 1024); if (o.material) o.material.needsUpdate = true; }); }
 export function setFov(f) { VIEW.fovK = f / 75; if (camera) resize(); }

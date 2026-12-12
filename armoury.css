@@ -1,0 +1,72 @@
+/* the armoury */
+.armoury { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; background: rgba(5,6,8,.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+.armoury.on { opacity: 1; visibility: visible; }
+.arin { width: min(1180px, 94vw); }
+.arhead { display: flex; align-items: baseline; gap: 22px; border-bottom: 1px solid rgba(240,242,246,.25); padding-bottom: 12px; }
+.arhead .tag { font-size: 10px; letter-spacing: .38em; color: rgba(240,242,246,.55); }
+.arhead h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: .14em; flex: 1; }
+.arin button { font-family: var(--ui); cursor: pointer; }
+.arhead .go { padding: 9px 18px; font-size: 12px; letter-spacing: .2em; background: rgba(20,22,26,.7); border: 1px solid rgba(240,242,246,.4); color: var(--accent); }
+.armtabs { display: flex; gap: 6px; margin: 16px 0; }
+.armtabs button { padding: 8px 20px; font-size: 12px; letter-spacing: .3em; background: none; border: 1px solid rgba(240,242,246,.2); color: rgba(240,242,246,.6); }
+.armtabs button.on { border-color: var(--accent); color: var(--accent); background: rgba(240,242,246,.08); }
+.armgrid { display: grid; grid-template-columns: 210px 1fr 280px; gap: 26px; }
+.guns { display: flex; flex-direction: column; gap: 6px; }
+.guns .gun { text-align: left; padding: 12px 14px; background: rgba(20,22,26,.6); border: 1px solid rgba(240,242,246,.12); color: var(--accent); }
+.guns .gun b { display: block; font-size: 16px; font-weight: 500; letter-spacing: .12em; }
+.guns .gun span { font-size: 10px; letter-spacing: .2em; color: rgba(240,242,246,.5); }
+.guns .gun.on { border-color: var(--accent); background: rgba(240,242,246,.1); }
+.detail h2 { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: .12em; }
+.detail p { margin: 6px 0 16px; font-size: 13px; letter-spacing: .06em; color: rgba(240,242,246,.7); }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 22px; margin-bottom: 18px; }
+.st { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; font-size: 10px; letter-spacing: .26em; color: rgba(240,242,246,.6); }
+.st i { display: block; height: 3px; background: rgba(255,255,255,.12); } .st i b { display: block; height: 100%; background: var(--accent); }
+.mods { display: flex; flex-direction: column; gap: 12px; }
+.mod > span { display: block; font-size: 10px; letter-spacing: .34em; color: rgba(240,242,246,.5); margin-bottom: 6px; }
+.mod div { display: flex; flex-wrap: wrap; gap: 6px; }
+.mod button { padding: 7px 12px; font-size: 11px; letter-spacing: .16em; background: rgba(20,22,26,.6); border: 1px solid rgba(240,242,246,.14); color: rgba(240,242,246,.75); }
+.mod button.on { border-color: var(--accent); color: var(--accent); background: rgba(240,242,246,.1); }
+.supply h3 { margin: 0 0 10px; font-size: 12px; font-weight: 500; letter-spacing: .36em; color: rgba(240,242,246,.6); }
+.supply button { display: block; width: 100%; text-align: left; margin-bottom: 8px; padding: 12px 14px; font-size: 13px; letter-spacing: .18em; background: rgba(20,22,26,.6); border: 1px solid rgba(240,242,246,.2); color: var(--accent); }
+.supply button:hover, .mod button:hover, .guns .gun:hover { background: rgba(240,242,246,.14); }
+.supply em { display: block; font-style: normal; font-size: 10px; letter-spacing: .14em; color: rgba(240,242,246,.5); margin-top: 4px; }
+.supply .note { font-size: 11px; letter-spacing: .08em; color: rgba(240,242,246,.5); line-height: 1.5; }
+
+/* money, the tabs inside, locked things priced */
+.arhead .money { font-size: 22px; font-weight: 500; letter-spacing: .08em; color: #c8e6a0; margin-right: 16px; }
+.armtabs.sub { margin-top: 0; }
+.arin { max-height: 92vh; overflow: auto; }
+.guns .gun img { display: block; height: 34px; max-width: 100%; object-fit: contain; margin-bottom: 4px; }
+.guns .gun.locked, .mod button.locked { opacity: .55; } .guns .gun.locked span, .mod button em { color: #c8e6a0; }
+.mod button em { font-style: normal; margin-left: 8px; font-size: 10px; }
+.detail .hero { display: block; height: 96px; max-width: 100%; object-fit: contain; margin-bottom: 6px; filter: drop-shadow(0 6px 10px rgba(0,0,0,.5)); }
+.deny { position: relative; outline: 1px solid #ff8a7a !important; } .deny::after { content: attr(data-deny); position: absolute; left: 0; right: 0; top: 100%; font-size: 10px; letter-spacing: .2em; color: #ff8a7a; text-align: center; margin-top: 2px; }
+/* the pack: a grid of cells, things laid in it at their size */
+.packwrap { display: flex; gap: 30px; align-items: flex-start; }
+.grid { position: relative; background-color: rgba(10,11,13,.65); background-image: linear-gradient(rgba(240,242,246,.09) 1px, transparent 1px), linear-gradient(90deg, rgba(240,242,246,.09) 1px, transparent 1px);
+  background-size: var(--cw) var(--cw); border: 1px solid rgba(240,242,246,.25); }
+.grid .it { position: absolute; box-sizing: border-box; padding: 3px; border: 1px solid rgba(240,242,246,.28); background: linear-gradient(180deg, rgba(60,64,70,.55), rgba(25,27,30,.7)); cursor: grab; touch-action: none; user-select: none; }
+.grid .it:hover { border-color: rgba(240,242,246,.7); }
+.grid .it img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.grid .it span { position: absolute; left: 4px; top: 2px; font-size: 8px; letter-spacing: .14em; color: rgba(240,242,246,.6); pointer-events: none; white-space: nowrap; }
+.grid .it b { position: absolute; right: 3px; bottom: 2px; font-size: 11px; font-weight: 500; padding: 0 4px; background: rgba(0,0,0,.55); border: 1px solid rgba(200,230,160,.5); color: #c8e6a0; pointer-events: none; }
+.grid .it.gun { background: linear-gradient(180deg, rgba(70,74,80,.5), rgba(28,30,34,.75)); }
+.grid .it.drag { z-index: 5; cursor: grabbing; box-shadow: 0 8px 20px rgba(0,0,0,.6); opacity: .92; }
+.grid .it.bad { border-color: #ff8a7a; }
+.packwrap .note { font-size: 10px; letter-spacing: .2em; color: rgba(240,242,246,.5); margin-top: 8px; }
+.packwrap .supply { width: 300px; }
+.packwrap .supply button { display: grid; grid-template-columns: 46px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; }
+.packwrap .supply button img { grid-row: span 2; width: 46px; height: 40px; object-fit: contain; }
+.packwrap .supply button.wide { display: block; text-align: center; }
+/* the squad */
+.squadlist { display: flex; flex-direction: column; gap: 8px; }
+.man { display: grid; grid-template-columns: 190px 200px 200px 1fr; gap: 18px; align-items: center; padding: 12px 16px; background: rgba(20,22,26,.6); border: 1px solid rgba(240,242,246,.12); }
+.man .who b { display: block; font-size: 18px; font-weight: 500; letter-spacing: .14em; } .man .who span { font-size: 10px; letter-spacing: .2em; color: rgba(240,242,246,.5); }
+.man .up { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .24em; color: rgba(240,242,246,.6); }
+.man .up i { display: flex; gap: 3px; } .man .up u { display: block; width: 14px; height: 6px; background: rgba(255,255,255,.12); } .man .up u.on { background: #c8e6a0; }
+.man .up button { padding: 5px 9px; font-size: 11px; letter-spacing: .1em; background: rgba(20,22,26,.7); border: 1px solid rgba(200,230,160,.5); color: #c8e6a0; }
+.man .up em { font-style: normal; color: rgba(240,242,246,.4); }
+.man select { background: rgba(10,11,13,.8); color: var(--accent); border: 1px solid rgba(240,242,246,.25); font-family: var(--ui); font-size: 11px; letter-spacing: .1em; padding: 4px; }
+.recruit { padding: 14px; font-size: 14px; letter-spacing: .24em; background: rgba(20,22,26,.6); border: 1px dashed rgba(200,230,160,.5); color: #c8e6a0; font-family: var(--ui); cursor: pointer; }
+.recruit em { display: block; font-style: normal; font-size: 10px; color: rgba(240,242,246,.5); margin-top: 4px; }
+.squadlist .note { font-size: 11px; letter-spacing: .08em; color: rgba(240,242,246,.5); }

@@ -6,6 +6,7 @@
 //
 // Textures and props: Poly Haven (CC0). Sky: Poly Haven's Kloofendal Overcast (CC0).
 import * as THREE from "three";
+import { forestInstances, SWAY } from "./trees.js";
 import { GLTFLoader } from "../../lib/loaders/GLTFLoader.js";
 import { mergeGeometries } from "../../lib/utils/BufferGeometryUtils.js";
 
@@ -23,7 +24,14 @@ function vnoise(x, y) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - i
 const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1, y * 2.1) * 0.28 + vnoise(x * 4.3, y * 4.3) * 0.17;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const roadX = z => 5 * Math.sin(z * 0.011) + 2 * Math.sin(z * 0.031 + 1);
+// the forward operating base: a walled square south of the tree belt, west of the road, its gate toward the village
+export const BASE = { x: roadX(-182) - 18, z: -182, hw: 14, hd: 11 };
+const baseFlat = (x, z) => (1 - smooth(BASE.hw - 1, BASE.hw + 7, Math.abs(x - BASE.x))) * (1 - smooth(BASE.hd - 1, BASE.hd + 7, Math.abs(z - BASE.z)));
 export function height(x, z) {
+  const f = baseFlat(x, z);
+  return f > 0 ? rawHeight(x, z) * (1 - f) + BASE_H * f : rawHeight(x, z);
+}
+function rawHeight(x, z) {
   const big = (fbm(x * 0.009 + 3, z * 0.009) - 0.5) * 16, small = (fbm(x * 0.06, z * 0.06) - 0.5) * 0.9;
   const out = smooth(55, 120, Math.hypot(x * 0.85, z * 0.6));          // 0 in the village, 1 out in the fields
   let h = big * (0.18 + 0.82 * out) + small;
@@ -31,6 +39,7 @@ export function height(x, z) {
   h = h * (1 - rk * 0.7) - rk * 0.18;
   return h;
 }
+const BASE_H = rawHeight(BASE.x, BASE.z) + 0.05;
 const splatAt = (x, z) => {
   const road = 1 - smooth(1.5, 3.0, Math.abs(x - roadX(z)));
   const mud = smooth(0.58, 0.72, fbm(x * 0.03 + 9, z * 0.03)) * 0.8;
@@ -319,6 +328,103 @@ async function props(scene, stat) {
     wires.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.012, 4));
   }
   scene.add(new THREE.Mesh(mergeGeometries(wires), wm));
+  await base(stat, place);
+}
+
+// ---------------------------------------------------------------------------------------------------- the base
+// HESCO walls (wire baskets lined with geotextile and filled with earth) round a square, a gate north toward the
+// village and one east onto the road; an armoury tent, open at the front, with ammunition, a first-aid chest and a
+// table of weapons; a quarters tent; a truck, cans, a generator; sandbags either side of the north gate.
+export const ARMOURY = { p: new THREE.Vector3(), r: 2.6, rack: null };
+function hescoMats() {
+  const S = 128, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
+  c.fillStyle = "#a89a7c"; c.fillRect(0, 0, S, S);
+  for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(${90 + Math.random() * 60},${80 + Math.random() * 50},${60 + Math.random() * 40},.25)`; c.fillRect(Math.random() * S, Math.random() * S, 2 + Math.random() * 3, 1 + Math.random() * 2); }
+  // (the earth bulging through the fabric between the wires, and the wire grid itself)
+  for (let y = 0; y < S; y += 16) for (let x = 0; x < S; x += 16) { const g = c.createRadialGradient(x + 8, y + 8, 2, x + 8, y + 8, 11); g.addColorStop(0, "rgba(255,245,220,.12)"); g.addColorStop(1, "rgba(40,30,20,.18)"); c.fillStyle = g; c.fillRect(x, y, 16, 16); }
+  c.strokeStyle = "rgba(60,62,60,.95)"; c.lineWidth = 1.4; for (let i = 0; i <= S; i += 16) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, S); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(S, i); c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return { side: new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }), top: new THREE.MeshStandardMaterial({ map: tex("brown_mud_02", "diff"), normalMap: tex("brown_mud_02", "nor"), roughness: 1 }) };
+}
+function signTex(text, bg = "#20241c", fg = "#e8e4d6", w = 512, h = 128, cross = false) {
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d");
+  c.fillStyle = bg; c.fillRect(0, 0, w, h); c.strokeStyle = fg; c.lineWidth = 6; c.strokeRect(10, 10, w - 20, h - 20);
+  c.fillStyle = fg; c.font = `700 ${h * 0.46}px Oswald, Impact, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, w / 2 + (cross ? h * 0.35 : 0), h / 2 + 4);
+  if (cross) { const x = h * 0.62, y = h / 2, a = h * 0.13, b = h * 0.36; c.fillStyle = "#1f8a3c"; c.fillRect(x - a, y - b, a * 2, b * 2); c.fillRect(x - b, y - a, b * 2, a * 2); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+// a tent w wide (x) and d deep (z), its door (open) on the +z side when `open`; at x, z, turned ry (a quarter turn at most)
+function tent(parent, x, z, ry, w, d, open, cloth) {
+  const y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
+  const eave = 1.9, ridge = 3.1, T = 0.04;
+  add(g, new THREE.BoxGeometry(w, eave, T), cloth, 0, eave / 2, -d / 2);
+  for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(T, eave, d), cloth, sx * w / 2, eave / 2, 0);
+  if (open) { for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(w * 0.22, eave, T), cloth, sx * (w / 2 - w * 0.11), eave / 2, d / 2);
+    // the door's flaps rolled up over it
+    const roll = new THREE.CylinderGeometry(0.09, 0.09, w * 0.56, 10); roll.rotateZ(Math.PI / 2); add(g, roll, cloth, 0, eave - 0.05, d / 2 + 0.06); }
+  else add(g, new THREE.BoxGeometry(w, eave, T), cloth, 0, eave / 2, d / 2);
+  // the roof, two pitches over the ridge, and the gable ends
+  const pitch = Math.hypot(w / 2 + 0.25, ridge - eave), ang = Math.atan2(ridge - eave, w / 2 + 0.25);
+  for (const sx of [-1, 1]) { const r = add(g, new THREE.BoxGeometry(pitch, 0.04, d + 0.4), cloth, sx * (w / 4 + 0.06), (eave + ridge) / 2 - 0.02, 0); r.rotation.z = -sx * ang; }
+  const tri = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, ridge - eave)]);
+  for (const sz of [-1, 1]) { const tg = new THREE.ShapeGeometry(tri); const m = add(g, tg, cloth, 0, eave, sz * d / 2); m.material = cloth; }
+  // its guy ropes and pegs
+  const rope = new THREE.MeshStandardMaterial({ color: 0x8c8466, roughness: 1 }), rp = [];
+  for (const sx of [-1, 1]) for (const k of [-0.35, 0.35]) { const a = new THREE.Vector3(sx * (w / 2 + 0.2), eave - 0.05, k * d), b = new THREE.Vector3(sx * (w / 2 + 1.5), 0.02, k * d * 1.1);
+    const geo = new THREE.CylinderGeometry(0.008, 0.008, a.distanceTo(b), 4); geo.translate(0, a.distanceTo(b) / 2, 0); geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())); geo.translate(a.x, a.y, a.z); rp.push(geo); }
+  g.add(new THREE.Mesh(mergeGeometries(rp), rope));
+  // walls to walk into (and to stop bullets, a little: canvas doesn't, but the crates inside do)
+  const c = Math.cos(ry), sn = Math.sin(ry), W = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
+  const wall = (lx, lz, hw, hd) => { const [wx, wz] = W(lx, lz); aabb(COLLIDE, wx, wz, hw, hd, y - 0.2, y + eave, ry, "wood"); };
+  wall(0, -d / 2, w / 2, 0.08); wall(-w / 2, 0, 0.08, d / 2); wall(w / 2, 0, 0.08, d / 2);
+  if (open) { wall(-(w / 2 - w * 0.11), d / 2, w * 0.11, 0.08); wall(w / 2 - w * 0.11, d / 2, w * 0.11, 0.08); } else wall(0, d / 2, w / 2, 0.08);
+  return { g, W };
+}
+async function base(stat, place) {
+  const B = BASE, M2 = hescoMats(), y0 = height(B.x, B.z);
+  // the wall: baskets a metre and a bit square, two gaps
+  const sideGeos = [], topGeos = [], S = 1.1, H = 1.45;
+  const basket = (x, z) => { const y = height(x, z) - 0.05; const b = new THREE.BoxGeometry(S, H, S); b.translate(x, y + H / 2, z); sideGeos.push(b);
+    const t = new THREE.BoxGeometry(S * 0.96, 0.06, S * 0.96); t.translate(x, y + H - 0.01, z); topGeos.push(t);
+    COLLIDE.push({ min: new THREE.Vector3(x - S / 2, y - 0.2, z - S / 2), max: new THREE.Vector3(x + S / 2, y + H, z + S / 2), kind: "dirt" });
+    BLOCK.push({ min: new THREE.Vector3(x - S / 2, y - 0.2, z - S / 2), max: new THREE.Vector3(x + S / 2, y + H, z + S / 2), kind: "dirt" }); };
+  const nx = Math.round(B.hw * 2 / S), nz = Math.round(B.hd * 2 / S);
+  for (let i = 0; i <= nx; i++) { const x = B.x - B.hw + i * S;
+    if (Math.abs(x - B.x) > 2.3) basket(x, B.z + B.hd);       // the north gate
+    basket(x, B.z - B.hd); }
+  for (let i = 1; i < nz; i++) { const z = B.z - B.hd + i * S;
+    basket(B.x - B.hw, z);
+    if (Math.abs(z - (B.z + 3)) > 2.6) basket(B.x + B.hw, z); }  // the east gate, onto the road
+  for (const [geos, m] of [[sideGeos, M2.side], [topGeos, M2.top]]) { const ms = new THREE.Mesh(mergeGeometries(geos), m); ms.castShadow = ms.receiveShadow = true; stat.add(ms); }
+  // sandbags either side of the north gate, outside
+  sandbags(stat, B.x - 3.6, B.z + B.hd + 1.4, 0, 2.6, 4); sandbags(stat, B.x + 3.6, B.z + B.hd + 1.4, 0, 2.6, 4);
+  // the tents (olive canvas, a little sun-faded)
+  const cloth = new THREE.MeshStandardMaterial({ color: 0x5d5f47, roughness: 0.96, side: THREE.DoubleSide, normalMap: tex("brown_mud_02", "nor"), normalScale: new THREE.Vector2(0.25, 0.25) });
+  const ax = B.x - 6, az = B.z - 4.5;
+  const arm = tent(stat, ax, az, 0, 7, 5, true, cloth);
+  tent(stat, B.x + 6.5, B.z - 5, 0, 6, 4.4, false, cloth);
+  // the armoury's sign over its door, and the first-aid chest's
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshStandardMaterial({ map: signTex("ARMOURY"), roughness: 0.8 })); sign.position.set(0, 2.35, 2.52); arm.g.add(sign);
+  // inside: a table of weapons along the back, ammunition crates stacked either side, the first-aid chest
+  const wood = pbr("weathered_planks");
+  add(arm.g, new THREE.BoxGeometry(3.2, 0.06, 0.8), wood, 0, 0.82, -1.7); for (const sx of [-1.45, 1.45]) for (const sz of [-2.0, -1.4]) add(arm.g, new THREE.BoxGeometry(0.07, 0.8, 0.07), wood, sx, 0.4, sz);
+  const [tx, tz] = arm.W(0, -1.7); ARMOURY.rack = { at: new THREE.Vector3(tx, height(tx, tz) + 0.86, tz), ry: 0 };
+  aabb(COLLIDE, tx, tz, 1.6, 0.4, y0 - 0.2, y0 + 0.86, 0, "wood");
+  for (const [lx, lz, r] of [[-2.7, -1.2, 0.1], [-2.7, -0.2, -0.05], [2.7, -1.3, 0.05]]) { const [x, z] = arm.W(lx, lz); await place("wooden_military_crate", x, z, Math.PI / 2 + r, 1, { box: [0.62, 0.26, 0.46] }); }
+  for (const [lx, lz, r] of [[-2.6, -1.15, 0.3], [-2.75, -0.15, 1.2], [2.6, -0.45, 2]]) { const [x, z] = arm.W(lx, lz); const o = await place("ammo_box", x, z, r, 1, { dy: lx < 0 ? 0.52 : 0 }); void o; }
+  { const [x, z] = arm.W(2.65, 0.6); const med = new THREE.Group(); med.position.set(x, height(x, z), z); stat.add(med);
+    const white = new THREE.MeshStandardMaterial({ color: 0xd9d6cc, roughness: 0.6 }), lid = new THREE.MeshStandardMaterial({ map: signTex("", "#d9d6cc", "#d9d6cc", 256, 256, true), roughness: 0.6 });
+    add(med, new THREE.BoxGeometry(0.8, 0.5, 0.55), white, 0, 0.25, 0); const top = add(med, new THREE.PlaneGeometry(0.55, 0.55), lid, 0, 0.502, 0); top.rotation.x = -Math.PI / 2;
+    const front = add(med, new THREE.PlaneGeometry(0.4, 0.4), lid, -0.401, 0.25, 0); front.rotation.y = -Math.PI / 2;
+    aabb(COLLIDE, x, z, 0.4, 0.28, y0 - 0.2, y0 + 0.5, 0, "wood"); }
+  { const [x, z] = arm.W(0, 0.2); ARMOURY.p.set(x, height(x, z), z); }
+  // the yard: the truck, fuel cans, the generator humming by the quarters, a stack of crates
+  await place("covered_car", B.x + 8, B.z + 5.5, Math.PI / 2 + 0.05, 1, { box: [0.95, 2.2, 1.4], kind: "metal", cover: 1.4 });
+  for (const [dx, dz, r] of [[2.4, -8.6, 0.2], [2.9, -8.5, -0.2], [3.3, -8.7, 0.5]]) await place("metal_jerrycan_green", B.x + dx, B.z + dz, r);
+  await place("utility_box_01", B.x + 10.5, B.z - 8.6, 0, 1, { box: [0.27, 0.22, 1.1], kind: "metal" });
+  for (const [dx, dz] of [[-11.5, 8.5], [-10.6, 8.6]]) await place("barrel_03", B.x + dx, B.z + dz, rng() * 6, 1, { box: [0.32, 0.32, 0.93], kind: "metal" });
+  await place("old_military_crate", B.x - 11, B.z - 8.5, 0.1, 1, { box: [0.9, 0.3, 0.3] });
+  B.spawn = new THREE.Vector3(B.x, 0, B.z + 4);
 }
 
 // all the static village merged by material (a handful of draws for the whole village)
@@ -411,35 +517,35 @@ function plant(scene, kinds, list, shadow = true) {
     for (const [g, m] of [[G.wood, barkMat], [G.leaves, LEAF]]) { if (!g) continue; const im = new THREE.InstancedMesh(g, m, mine.length); mine.forEach((x, i) => im.setMatrixAt(i, x.m));
       im.castShadow = shadow; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); } });
 }
+// the trees: Reckoning's own (trees.js) — oaks and birches in the gardens, birch, oak and Scots pine in the shelter belts,
+// and the far woods round the fight drawn with fewer boughs; bushes along the belts and fences
 async function trees(scene) {
-  const KT = [treeGeo(11), treeGeo(23), treeGeo(37)], KB = [treeGeo(5, true), treeGeo(9, true)];
-  const T = [], S = [];
-  const tree = (x, z, s) => { if (blocked(x, z, 1.5)) return; T.push({ k: Math.floor(rng() * KT.length), m: new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z) - 0.05, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(0, 6.28)), new THREE.Vector3(s, s * R(0.9, 1.15), s)) });
-    BLOCK.push({ min: new THREE.Vector3(x - 0.2 * s, height(x, z), z - 0.2 * s), max: new THREE.Vector3(x + 0.2 * s, height(x, z) + 3 * s, z + 0.2 * s), kind: "wood" });
-    COLLIDE.push({ min: new THREE.Vector3(x - 0.18 * s, height(x, z), z - 0.18 * s), max: new THREE.Vector3(x + 0.18 * s, height(x, z) + 3, z + 0.18 * s), kind: "wood" }); };
-  // gardens: fruit trees behind the houses
-  for (const h of HOUSES) for (let i = 0; i < 2; i++) { const side = Math.sign(h.x - roadX(h.z)) || 1; tree(h.x + side * R(5, 14), h.z + R(-9, 9), R(0.9, 1.2)); }
+  const KB = [treeGeo(5, true), treeGeo(9, true)];
+  const L = [], S = [];
+  const TRUNK = { oak: 0.4, birch: 0.16, pine: 0.28, spruce: 0.3 };
+  const tree = (x, z, kind, h) => { if (blocked(x, z, 1.5)) return; const y = height(x, z), r = TRUNK[kind] * (h / 12);
+    L.push({ x, y, z, h, kind, rot: R(0, 6.28) });
+    BLOCK.push({ min: new THREE.Vector3(x - r, y, z - r), max: new THREE.Vector3(x + r, y + h * 0.55, z + r), kind: "wood" });
+    COLLIDE.push({ min: new THREE.Vector3(x - r, y, z - r), max: new THREE.Vector3(x + r, y + 3, z + r), kind: "wood" }); };
+  const pick = (w) => { let t = rng() * w.reduce((n, [, k]) => n + k, 0); for (const [kind, k] of w) if ((t -= k) <= 0) return kind; return w[0][0]; };
+  // gardens: an oak or a birch behind each house
+  for (const h of HOUSES) for (let i = 0; i < 2; i++) { const side = Math.sign(h.x - roadX(h.z)) || 1; const k = pick([["oak", 2], ["birch", 1]]); tree(h.x + side * R(5, 14), h.z + R(-9, 9), k, k === "oak" ? R(8, 12) : R(11, 15)); }
   // shelter belts: lines of trees along the field edges, west and east, and one across the south where the squad starts
-  for (let z = -165; z < 120; z += R(4, 6.5)) { tree(-92 + R(-3, 3), z, R(1.1, 1.5)); tree(96 + R(-3, 3), z, R(1.1, 1.5)); }
-  for (let x = -92; x < 92; x += R(2.6, 4)) if (Math.abs(x - roadX(-150)) > 6) { tree(x, -151 + R(-1.5, 1.5), R(1.1, 1.5)); tree(x + R(-1.2, 1.2), -146.5 + R(-1.2, 1.2), R(0.9, 1.3)); }
-  plant(scene, KT, T);
+  const belt = () => pick([["birch", 3], ["oak", 2], ["pine", 2]]), bh = k => k === "oak" ? R(10, 14) : k === "pine" ? R(14, 19) : R(13, 18);
+  for (let z = -165; z < 120; z += R(4, 6.5)) { let k = belt(); tree(-92 + R(-3, 3), z, k, bh(k)); k = belt(); tree(96 + R(-3, 3), z, k, bh(k)); }
+  for (let x = -92; x < 92; x += R(3, 4.5)) if (Math.abs(x - roadX(-150)) > 6) { let k = belt(); tree(x, -151 + R(-1.5, 1.5), k, bh(k)); if (rng() < 0.6) { k = belt(); tree(x + R(-1.2, 1.2), -146.5 + R(-1.2, 1.2), k, bh(k) * 0.85); } }
+  for (const m of forestInstances(L)) { m.frustumCulled = false; scene.add(m); }
   // bushes along the belts, the fences and the gardens
   for (let i = 0; i < 2400 && S.length < 420; i++) { const x = R(-110, 110), z = R(-170, 110); if (blocked(x, z, 0.8)) continue;
     const near = Math.abs(Math.abs(x) - 94) < 7 || Math.abs(z + 149) < 6 || HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 16); if (!near) continue;
     S.push({ k: Math.floor(rng() * KB.length), m: new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z) - 0.1, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(0, 6.28)), new THREE.Vector3(R(0.9, 1.6), R(0.7, 1.3), R(0.9, 1.6))) }); }
   plant(scene, KB, S, false);
-  // the far belt: simple dark trees in a ring well outside the fight
-  const far = [], parts = [];
-  for (const [x, y, z, r] of [[0, 2.1, 0, 1], [0.55, 1.7, 0.2, 0.7], [-0.5, 1.8, -0.2, 0.75], [0.1, 2.7, 0.1, 0.65]]) {
-    const b = new THREE.IcosahedronGeometry(r, 2), bp = b.attributes.position;
-    for (let i = 0; i < bp.count; i++) { const v = new THREE.Vector3(bp.getX(i), bp.getY(i), bp.getZ(i)), k = 0.85 + vnoise(v.x * 3 + x * 5, v.y * 3 + v.z * 2) * 0.3; bp.setXYZ(i, v.x * k, v.y * k * 1.1, v.z * k); }
-    b.translate(x, y, z); parts.push(b); }
-  const fg = mergeGeometries(parts.map(p => p.toNonIndexed())); fg.computeVertexNormals();
-  const trunk = new THREE.CylinderGeometry(0.1, 0.16, 1.6, 6); trunk.translate(0, 0.8, 0);
+  // the far woods: a ring well outside the fight, the same trees with fewer boughs
+  const far = [];
   for (let i = 0; i < 900; i++) { const a = R(0, Math.PI * 2), r = R(215, 320), x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9 - 20; if (Math.abs(x - roadX(z)) < 6) continue;
-    far.push(new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z), z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(0, 6)), new THREE.Vector3(R(2.2, 3.4), R(2.4, 4.2), R(2.2, 3.4)))); }
-  const fm = new THREE.MeshStandardMaterial({ color: 0x4a5139, roughness: 1 }), tm = new THREE.MeshStandardMaterial({ color: 0x2c261f, roughness: 1 });
-  for (const [g, m] of [[fg, fm], [trunk, tm]]) { const im = new THREE.InstancedMesh(g, m, far.length); far.forEach((x, i) => im.setMatrixAt(i, x)); im.receiveShadow = true; im.frustumCulled = false; scene.add(im); }
+    const kind = pick([["pine", 3], ["birch", 2], ["oak", 2], ["spruce", 1]]); far.push({ x, y: height(x, z), z, h: kind === "oak" ? R(11, 15) : R(14, 21), kind, rot: R(0, 6.28) }); }
+  for (const m of forestInstances(far, true)) { m.frustumCulled = false; m.castShadow = false; scene.add(m); }
+  scene.userData.sway = SWAY;
 }
 
 // ---------------------------------------------------------------------------------------------------- grass

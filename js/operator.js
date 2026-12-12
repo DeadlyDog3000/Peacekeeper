@@ -13,7 +13,8 @@ import { mergeGeometries } from "../lib/utils/BufferGeometryUtils.js";
 import { camoTexture } from "./camo.js";
 import { fitHead } from "./face.js";
 import { makeGlove, wrap, meshDist } from "./hands.js";
-import { initMats, helmet, carrier, backpack, belt, kneepad, camoGear, loadGuns, boot, blouse, mesh } from "./kit.js";
+import { initMats, helmet, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse, mesh } from "./kit.js";
+import { WEAPONS, buildGun, defaultAtt } from "./arms.js";
 
 const D = Math.PI / 180;
 const HIDE = /_(hat|cuff|belt|coat|leather|metal|wood|linen|vest|stockings|legs|hand(rest|grip)[LR]_skin)$/;
@@ -33,11 +34,23 @@ const HOLDS = (() => {
   const seatL = new THREE.Quaternion().setFromEuler(new THREE.Euler(35 * D, -30 * D, 10 * D));
   return {
     m4: { R: grip([0, -0.046, -0.014], [0, -0.82, -0.57], 0.0115),
-      L: { at: new THREE.Vector3(0, 0.035, 0.24).add(new THREE.Vector3(-0.0047, 0.0378, 0.0082)), fwd: new THREE.Vector3(-1, 0.4, 0.15).normalize(), up: new THREE.Vector3(0, -0.5, 0.2), turn: seatL } },
+      L: { at: new THREE.Vector3(0, 0.035, 0.2).add(new THREE.Vector3(-0.0047, 0.0378, 0.0082)), fwd: new THREE.Vector3(-1, 0.4, 0.15).normalize(), up: new THREE.Vector3(0, -0.5, 0.2), turn: seatL } },
     akm: { R: grip([-0.009, -0.05, -0.02], [0, -0.86, -0.5], 0.012),
-      L: { at: new THREE.Vector3(-0.009, 0.05, 0.33), fwd: new THREE.Vector3(-1, 0.4, 0.15).normalize(), up: new THREE.Vector3(0, -0.5, 0.2), turn: seatL } },
+      L: { at: new THREE.Vector3(-0.009, 0.05, 0.3), fwd: new THREE.Vector3(-1, 0.4, 0.15).normalize(), up: new THREE.Vector3(0, -0.5, 0.2), turn: seatL } },
+    // (the new rifles: the pivot is the middle of the pistol grip; the left hand under the handguard as on the M4)
+    ...Object.fromEntries([["g3", [0, -0.908, -0.419]], ["l85", [0, -0.97, -0.24]], ["svd", [0, -0.916, -0.401]]].map(([k, axis]) => [k, {
+      R: grip([0, 0, 0.008], axis, 0.013),
+      L: { at: new THREE.Vector3(-0.005, WEAPONS[k].hg[0] - 0.002, WEAPONS[k].hg[1]), fwd: new THREE.Vector3(-1, 0.4, 0.15).normalize(), up: new THREE.Vector3(0, -0.5, 0.2), turn: seatL } }])),
+    // the pistol in both hands: the right round the grip; the left's palm on the grip's left side under the right, its
+    // fingers wrapped over the right hand's, the thumb along the frame
+    pistol: { R: grip([0, 0, 0.004], [0, -0.957, -0.29], 0.012),
+      L: { at: new THREE.Vector3(0.03, -0.028, 0.012), fwd: new THREE.Vector3(-0.45, -0.35, 0.82).normalize(), up: new THREE.Vector3(0.9, -0.35, 0.2), turn: null } },
   };
 })();
+// for the reload: where the magazine goes in (the top of its well), and the charging handle or bolt the left hand works
+// after (null: none — the pistol's slide is released with the thumb)
+const MAGWELL = { m4: [0, -0.02, 0.07], akm: [0, -0.03, 0.1], g3: [0, -0.01, 0.13], l85: [0, -0.02, -0.11], svd: [0, -0.02, 0.05], pistol: [0, -0.07, -0.02] };
+const CHARGE = { m4: [0.0, 0.1, -0.11], akm: [-0.05, 0.075, 0.05], g3: [0.03, 0.12, 0.32], l85: [-0.05, 0.11, 0.0], svd: [-0.05, 0.07, -0.02], pistol: null };
 // the hand's frame for a hold: the wrist (the hand bone's origin) 7.5 cm back from the palm, and its turn
 function handFrame(h) {
   const yA = h.fwd.clone().normalize(), xA = new THREE.Vector3().crossVectors(yA, h.up).normalize(), zA = new THREE.Vector3().crossVectors(xA, yA);
@@ -79,14 +92,17 @@ export async function loadOperatorAssets(onStep = () => {}) {
   if (A) return A;
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   onStep("LOADING OPERATORS");
-  const [gltf, guns] = await Promise.all([loader.loadAsync("models/soldier_base.glb"), loadGuns(loader)]);
+  const [gltf, guns] = await Promise.all([loader.loadAsync("models/soldier_base.glb"), loadGuns(loader, Object.keys(WEAPONS))]);
   A = { loader, gltf, guns, templates: {}, gloves: {} };
   return A;
 }
 
 // a side's look: its camouflage, helmet cover and rifle
-export async function operatorTemplate(key, { camo = "marpat", cover = null, gun = "m4" } = {}) {
-  if (A.templates[key]) return A.templates[key];
+// HEADS: every face there is (models/heads, from tools/blender/mpfb_head.py): each man drawn with one of them
+export const HEADS = ["soldier", "soldier2", "soldier3", "soldier4", "soldier5", "soldier6", "soldier7", "soldier8", "soldier9"];
+export async function operatorTemplate(key, { camo = "marpat", cover = null, gun = "m4", att = null, head = "soldier", gear = null } = {}) {
+  const ck = key + ":" + head + (gear ? ":" + gear.pack + gear.radio : "");
+  if (A.templates[ck]) return A.templates[ck];
   const scene = new THREE.Scene(), bones = {};
   const model = SkeletonUtils.clone(A.gltf.scene); scene.add(model);
   const clothMat = new THREE.MeshStandardMaterial({ name: "cloth", map: camoTexture(camo, 1), roughness: 0.93, metalness: 0, color: 0xb8b8b8 });
@@ -106,7 +122,7 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
   });
   model.updateMatrixWorld(true);
   // the face (its own copy of the head: fitting it takes its meshes)
-  try { const head = await A.loader.loadAsync("models/soldier_head.glb"); fitHead({ modelScene: model }, "soldier", head); } catch (e) { console.warn("head", e); }
+  try { const hd = await A.loader.loadAsync(head === "soldier" ? "models/soldier_head.glb" : `models/heads/${head}.glb`); fitHead({ modelScene: model }, "soldier", hd); } catch (e) { console.warn("head", e); }
   earsUnderCups(model);
   model.updateMatrixWorld(true);
   // the kit, in the rest pose, hung on the bones
@@ -118,7 +134,10 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
   const cam = camoGear(camoTexture(camo, 2.4));
   wear(helmet(helmetCover), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
   wear(carrier(cam), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
-  wear(backpack(cam), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
+  // (the pack as big as the loadout's, the radio on it)
+  const PS = { assault: 0.88, patrol: 0.96, ruck: 1.08 }[gear ? gear.pack : "assault"] || 0.88;
+  wear(backpack(cam, PS / 0.88), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
+  if (gear) wear(radioSet(gear.radio), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
   wear(belt(cam), "hips", [0, 0.02, 0]);
   wear(kneepad(), "shinL", [0, 0, 0.07]); wear(kneepad(), "shinR", [0, 0, 0.07]);
   const trouser = clothMat;
@@ -128,14 +147,14 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
     wear(blouse(trouser), "shin" + sd, [0, -sh.y, -sh.z]);
     sleeve(scene, bones, sd, clothMat);
   }
-  // the gloves, closed on this gun
-  const gloves = glovesFor(gun);
-  const T = { key, scene, model, bones, gun, gloves, clothMat };
-  A.templates[key] = T; return T;
+  // the gloves, closed on this gun (and on any other he's given later: glovesFor makes them when first asked)
+  glovesFor(gun);
+  const T = { key, scene, model, bones, gun, att, clothMat, head };
+  A.templates[ck] = T; return T;
 }
 
 function earsUnderCups(model) {
-  model.traverse(o => { if (!/soldier_head_(skin)$/.test(o.name)) return;
+  model.traverse(o => { if (!/_head_(skin)$/.test(o.name)) return;
     const g = o.geometry = o.geometry.clone(), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       if (Math.abs(x) < 0.07 || y < 1.57 || y > 1.67 || z < -0.04 || z > 0.02) continue;
@@ -173,32 +192,37 @@ function sleeve(scene, bones, side, mat) {
 }
 // both gloves closed on a gun: each set where its hold puts it on the gun (standing alone at the origin), its fingers
 // bent in until they lie on the gun's own surface, then merged into one mesh in the hand's frame
-function glovesFor(gun) {
+// (a pistol's left hand closes over the right glove as well as the gun)
+export function glovesFor(gun) {
   if (A.gloves[gun]) return A.gloves[gun];
   const src = A.guns[gun].pivot.clone(true); src.position.set(0, 0, 0); src.quaternion.identity(); src.updateMatrixWorld(true);
-  const dist = meshDist(src), out = {};
+  let dist = meshDist(src); const out = {};
   for (const side of ["R", "L"]) {
     const G = makeGlove(side), f = handFrame(HOLDS[gun][side]);
     G.root.position.copy(f.wrist); G.root.quaternion.copy(f.q); G.root.updateMatrixWorld(true);
     wrap(G, dist, { most: 100, step: 1.5 });
     G.root.position.set(0, 0, 0); G.root.quaternion.identity();
     out[side] = bake(G.root);
+    if (side === "R" && WEAPONS[gun].kind === "pistol") {
+      const both = new THREE.Group(); both.add(src); const rg = out.R.clone(true); rg.position.copy(f.wrist); rg.quaternion.copy(f.q); both.add(rg);
+      both.updateMatrixWorld(true); dist = meshDist(both);
+    }
   }
   return (A.gloves[gun] = out);
 }
 
 // ---------------------------------------------------------------------------------------------------- a man
-const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+const _qT = new THREE.Quaternion(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _a = new THREE.Vector3(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 export class Operator {
   constructor(T, parent) {
     this.T = T; this.root = new THREE.Group(); parent.add(this.root);
     this.model = SkeletonUtils.clone(T.model); this.root.add(this.model);
     this.bones = {}; this.model.traverse(o => { if (o.isBone) this.bones[o.name] = o; if (o.isMesh) o.frustumCulled = false; });
-    this.gun = A.guns[T.gun].pivot.clone(true); parent.add(this.gun);
-    this.gun.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    this.hold = HOLDS[T.gun];
-    this.gloves = {}; for (const sd of ["R", "L"]) { const g = T.gloves[sd].clone(true); parent.add(g); this.gloves[sd] = g; }
+    // (each bone's rest turn: put back before the clips play each frame, so what lean() and the IK add never piles up)
+    this.rest = Object.values(this.bones).map(b => [b, b.quaternion.clone()]);
+    this.parent = parent; this.gun = null; this.gloves = {}; this.slung = null;
+    this.setWeapon(T.gun, T.att || defaultAtt(T.gun));
     this.mixer = new THREE.AnimationMixer(this.model); this.acts = {};
     for (const n of CLIPS) { const c = A.gltf.animations.find(a => a.name === n); if (c) { const a = this.mixer.clipAction(c); a.enabled = true; a.setEffectiveWeight(0); a.play(); this.acts[n] = a; } }
     this.weights = {}; for (const n in this.acts) this.weights[n] = 0;
@@ -206,64 +230,157 @@ export class Operator {
     this.yaw = 0; this.pitch = 0; this.lower = 0; this.dead = 0; this.kick = 0;
     this.mixer.update(Math.random() * 3);
   }
+  // a gun in his hands (with its attachments), the gloves closed on it; keep: the one he had goes on his back
+  setWeapon(key, att = defaultAtt(key), keep = false) {
+    const old = this.gun;
+    if (old) { if (keep) { this.slung = old; } else { old.parent && old.parent.remove(old); if (this.slung === old) this.slung = null; } }
+    if (this.slung && this.slung.userData.info.key === key) { this.slung.parent && this.slung.parent.remove(this.slung); this.slung = null; }
+    const { obj, info } = buildGun(A.guns, key, att); this.gun = obj; this.info = info; this.key = key; this.parent.add(obj);
+    this.kind = WEAPONS[key].kind; this.w = WEAPONS[key]; this.twist = this.kind === "pistol" ? 0.12 : 0.5;
+    this.hold = HOLDS[key];
+    // (the magazine: the model's own, if it has one apart, and a copy of it to carry in the left hand during a reload)
+    this.mag = null; obj.traverse(o => { if (o.isMesh && /_mag$/.test(o.name)) this.mag = o; });
+    if (this.handMag) this.handMag.parent && this.handMag.parent.remove(this.handMag);
+    this.handMag = this.mag ? new THREE.Mesh(this.mag.geometry, this.mag.material) : new THREE.Mesh(new THREE.BoxGeometry(0.03, this.kind === "pistol" ? 0.11 : 0.19, this.kind === "pistol" ? 0.03 : 0.07), new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.55, metalness: 0.4 }));
+    if (this.mag) { this.handMag.scale.copy(this.mag.scale); this.magHome = this.mag.position.clone(); }
+    this.handMag.visible = false; this.handMag.castShadow = true; this.parent.add(this.handMag);
+    this.rl = null;
+    const gl = glovesFor(key);
+    for (const sd of ["R", "L"]) { if (this.gloves[sd]) this.gloves[sd].parent && this.gloves[sd].parent.remove(this.gloves[sd]); const g = gl[sd].clone(true); this.parent.add(g); this.gloves[sd] = g; }
+    return info;
+  }
+  // the reload, played over `dur` seconds: the gun canted, the left hand off the handguard to strip the magazine, down
+  // to the pouch on his vest for a full one, back to seat it, then to the charging handle; then back to the handguard
+  reload(dur) { this.rl = { t: 0, dur }; }
+  reloadPose(dt) {
+    const R = this.rl; if (!R) return 0;
+    R.t += dt; const p = R.t / R.dur;
+    if (p >= 1) { this.rl = null; if (this.mag) { this.mag.visible = true; this.mag.position.copy(this.magHome); } this.handMag.visible = false; return 0; }
+    return p;
+  }
+  // the left wrist's place during a reload (world), the weight of it against the normal hold, and whether the hand has a magazine
+  reloadHand(p) {
+    const toW = v => new THREE.Vector3(...v).applyMatrix4(this.gun.matrixWorld);
+    const well = toW(MAGWELL[this.key]), below = well.clone().addScaledVector(UP, -0.18);
+    const fw = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), left = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const ch = this.bones.chest.getWorldPosition(new THREE.Vector3()); const pouch = ch.addScaledVector(fw, 0.2).addScaledVector(left, 0.07).addScaledVector(UP, -0.1);
+    const cr = CHARGE[this.key] ? toW(CHARGE[this.key]) : null;
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    // (keys: [p, point, carrying a magazine, the magazine in the gun])
+    const K = [[0, null, false, true], [0.12, well, false, true], [0.2, below, true, false], [0.34, pouch, false, false], [0.46, pouch, true, false],
+      [0.62, below, true, false], [0.7, well, true, false], [0.74, well, false, true], cr ? [0.84, cr, false, true] : [0.84, well, false, true], [0.9, cr || well, false, true], [1, null, false, true]];
+    let i = 0; while (i < K.length - 2 && p > K[i + 1][0]) i++;
+    const a = K[i], b = K[i + 1], t = ss(a[0], b[0], p);
+    const home = this._lHome; const A = a[1] || home, Bp = b[1] || home;
+    // (after the magazine comes out, it falls; the full one rides in the hand)
+    const W = A.clone().lerp(Bp, t);
+    const hasMag = p > 0.12 && p < 0.72 && !(p > 0.2 && p < 0.38);
+    return { W, inGun: p < 0.15 || p > 0.71, hasMag };
+  }
+  // a gun he's carrying but not holding: slung across his back, muzzle up over his left shoulder
+  sling() {
+    const g = this.slung; if (!g) return;
+    const ch = this.bones.chest; ch.getWorldPosition(_v);
+    const fw = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), left = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    g.position.copy(_v).addScaledVector(fw, -0.3).addScaledVector(UP, 0.02);
+    const z = UP.clone().multiplyScalar(0.75).addScaledVector(left, 0.66).normalize(), y = fw.clone().negate(), x = new THREE.Vector3().crossVectors(y, z);
+    _m.makeBasis(x, y, z); g.quaternion.setFromRotationMatrix(_m); g.updateMatrixWorld(true);
+  }
   set position(v) { this.root.position.copy(v); }
   get position() { return this.root.position; }
   // which clip plays (blended over a fifth of a second), and how fast
   play(name, speed = 1) { this.want = name; if (this.acts[name]) this.acts[name].timeScale = speed; }
   // where the muzzle is and which way it points (for shots and flashes)
-  muzzle(out = new THREE.Vector3()) { const g = A.guns[this.T.gun]; return out.set(0, 0.02, g.box.max.z + g.scene.position.z).applyMatrix4(this.gun.matrixWorld); }
+  muzzle(out = new THREE.Vector3()) { return out.copy(this.info.muzzle).applyMatrix4(this.gun.matrixWorld); }
   aimDir(out = new THREE.Vector3()) { return out.set(0, 0, 1).transformDirection(this.gun.matrixWorld); }
   head(out = new THREE.Vector3()) { return this.bones.head.getWorldPosition(out); }
   update(dt) {
     const k = Math.min(1, dt * 6);
     for (const n in this.acts) { const goal = n === this.want ? 1 : 0; this.weights[n] += (goal - this.weights[n]) * k; this.acts[n].setEffectiveWeight(this.weights[n]); }
     if (this.dead) return this.fall(dt);
+    for (const [b, q] of this.rest) b.quaternion.copy(q);
     this.mixer.update(dt);
     this.root.rotation.y = this.yaw;
-    if (this.bones.head) this.bones.head.scale.setScalar(HEAD_SCALE);
+    if (this.bones.head) this.bones.head.scale.setScalar(this.hideHead ? 1e-3 : HEAD_SCALE);
     this.root.updateMatrixWorld(true);
     this.lean();
+    this.reloadPose(dt);
     this.shoulder(dt);
     this.arms();
+    this.sling();
   }
-  // the chest and neck bent with the aim, so the head and the gun look up and down together
+  // the chest and neck bent with the aim, so the head and the gun look up and down together — and, with a rifle, the
+  // shoulders turned a third of the way to his right (the bladed stance: the left shoulder forward, so the left arm
+  // reaches the handguard with its elbow bent), the neck and head turned back to look down the sights
   lean() {
-    const p = this.pitch * (1 - this.lower);
-    for (const [b, f] of [["spine", 0.25], ["chest", 0.3], ["neck", 0.25]]) { const bn = this.bones[b]; if (!bn) continue;
-      _a.set(1, 0, 0).applyQuaternion(this.root.quaternion);   // his left-right axis, in the world
+    const p = this.pitch * (1 - this.lower), tw = (this.twist ?? 0.5) * (1 - this.lower * 0.6);
+    _a.set(1, 0, 0).applyQuaternion(this.root.quaternion);   // his left-right axis, in the world
+    // (leaning round a corner: the spine and chest rolled about the way he faces; tilt -1 left … 1 right)
+    const roll = (this.tilt || 0) * 0.3, fwdAx = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    for (const [b, f, t] of [["spine", 0.25, 0.45], ["chest", 0.3, 0.55], ["neck", 0.25, -0.55], ["head", 0, -0.45]]) { const bn = this.bones[b]; if (!bn) continue;
       bn.updateWorldMatrix(true, false); bn.getWorldQuaternion(_q);
-      _q2.setFromAxisAngle(_a, -p * f).multiply(_q);
+      _q2.setFromAxisAngle(_a, -p * f).multiply(_q); _q2.premultiply(_qT.setFromAxisAngle(UP, -tw * t));
+      if (roll && (b === "spine" || b === "chest")) _q2.premultiply(_qT.setFromAxisAngle(fwdAx, roll * (b === "spine" ? 0.55 : 0.45)));
       bn.parent.getWorldQuaternion(_q); bn.quaternion.copy(_q.invert().multiply(_q2)); bn.updateWorldMatrix(false, true); }
   }
-  // the rifle in his shoulder, along the aim (or lowered, running), riding with the chest
+  // the gun along the aim (or lowered, running): a rifle's stock in the pocket of his right shoulder, its grip a stock's
+  // length ahead and the sights at his cheek; a pistol out in both hands at arm's length, in front of his chest
   shoulder(dt) {
     const ch = this.bones.chest; ch.updateWorldMatrix(true, false); ch.getWorldPosition(_v);
     const pitch = this.pitch * (1 - this.lower) - this.lower * 0.55;
     const fwd = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(this.yaw) * Math.cos(pitch));
     const right = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw)), up = new THREE.Vector3().crossVectors(fwd, right).multiplyScalar(-1);
-    // (the shoulder pocket: up and out to his right of the chest bone; the grip a forearm's length ahead of it)
     this.kick = Math.max(0, this.kick - dt * 9);
-    // (the shoulder pocket: up and out to his right of the chest bone, at the front of the carrier; the stock in it, the
-    //  grip a stock's length ahead, the sights at his cheek)
-    const sh = _v.clone().addScaledVector(right, 0.12).addScaledVector(UP, 0.17 - this.lower * 0.08).addScaledVector(fwd, 0.08);
-    const at = sh.addScaledVector(fwd, 0.27 - this.kick * 0.035 - this.lower * 0.04).addScaledVector(up, -0.06).addScaledVector(right, this.lower * -0.06);
+    let at;
+    if (this.kind === "pistol") {
+      at = _v.clone().addScaledVector(UP, 0.2 - this.lower * 0.25).addScaledVector(right, 0.05).addScaledVector(fwd, 0.44 - this.lower * 0.2 - this.kick * 0.03);
+    } else {
+      // (the butt in the pocket 11 cm ahead of the shoulder joint; the iron sights' line 9 cm over it, at his eye)
+      const sh = this.bones.upper_armR.getWorldPosition(new THREE.Vector3()), w = this.w;
+      at = sh.addScaledVector(fwd, 0.112 - w.butt - this.kick * 0.035 * w.recoil - this.lower * 0.05).addScaledVector(right, -0.075 - this.lower * 0.06).addScaledVector(up, 0.093 - w.sight[0] - this.lower * 0.06);
+    }
+    // where his eye is, looking down the sights (as if the gun weren't kicking or lowered): for the first-person view
+    {
+      const f0 = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)), u0 = new THREE.Vector3().crossVectors(f0, right).multiplyScalar(-1);
+      const a0 = at.clone().addScaledVector(fwd, this.kind === "pistol" ? 0 : this.kick * 0.035 * this.w.recoil);
+      if (this.lower) a0.addScaledVector(fwd, this.lower * 0.05).addScaledVector(right, this.lower * 0.06).addScaledVector(up, this.lower * 0.06);
+      const e = this.info.eye; this.eyeW = (this.eyeW || new THREE.Vector3()).copy(a0).addScaledVector(right, -e.x).addScaledVector(u0, e.y).addScaledVector(f0, e.z);
+      this.eyeF = f0; this.eyeU = u0; this.eyeR = right;
+    }
     this.gun.position.copy(at);
     const x = right.clone().negate(); _m.makeBasis(x, up, fwd); this.gun.quaternion.setFromRotationMatrix(_m);
-    if (this.lower) this.gun.rotateZ(this.lower * 0.5);
-    if (this.kick) this.gun.rotateX(-this.kick * 0.06);
+    if (this.lower) this.gun.rotateZ(this.lower * (this.kind === "pistol" ? 0.2 : 0.5));
+    if (this.kick) this.gun.rotateX(-this.kick * (this.kind === "pistol" ? 0.16 : 0.06));
+    if (this.tilt) this.gun.rotateZ(this.tilt * 0.22);
+    // (reloading: the gun canted over and dipped, brought in a little toward him so he can see the magazine well)
+    if (this.rl) { const p = this.rl.t / this.rl.dur, k = Math.min(1, p / 0.1) * Math.min(1, (1 - p) / 0.1);
+      this.gun.position.addScaledVector(fwd, -0.06 * k).addScaledVector(up, -0.04 * k);
+      this.gun.rotateZ(k * (this.kind === "pistol" ? 0.25 : 0.55)); this.gun.rotateX(k * 0.18); }
     this.gun.updateMatrixWorld(true);
   }
   arms() {
     const toW = v => v.clone().applyMatrix4(this.gun.matrixWorld), dirW = v => v.clone().transformDirection(this.gun.matrixWorld);
+    const p = this.rl ? this.rl.t / this.rl.dur : 0;
     for (const sd of ["R", "L"]) {
       const h = this.hold[sd], f = handFrame(h);
       const pole = sd === "R" ? new THREE.Vector3(-0.6, -0.4, -0.5) : new THREE.Vector3(0.5, -1, 0.2);
       pole.applyAxisAngle(UP, this.yaw);
-      this.ik(sd, toW(f.wrist), pole, _q.copy(this.gun.quaternion).multiply(f.q));
+      let W = toW(f.wrist);
+      if (sd === "L" && this.rl) {
+        this._lHome = W; const r = this.reloadHand(p); W = r.W;
+        if (this.mag) this.mag.visible = r.inGun;
+        this._hasMag = r.hasMag;
+      }
+      this.ik(sd, W, pole, _q.copy(this.gun.quaternion).multiply(f.q));
       // (the glove, closed already, on the hand)
       const ha = this.bones["hand" + sd]; ha.updateWorldMatrix(true, false); ha.matrixWorld.decompose(this.gloves[sd].position, this.gloves[sd].quaternion, _s);
       this.gloves[sd].updateMatrixWorld(true);
     }
+    // the magazine in his left hand
+    const hm = this.handMag;
+    if (this.rl && this._hasMag) { hm.visible = true; const g = this.gloves.L; hm.position.copy(g.position).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion), 0.08);
+      hm.quaternion.copy(this.gun.quaternion); if (this.mag) hm.position.sub(this.mag.position.clone().applyQuaternion(this.gun.quaternion).multiplyScalar(0)); hm.updateMatrixWorld(true); }
+    else hm.visible = false;
   }
   // two-bone IK: the wrist to `W`, the elbow toward `pole`, the hand turned to `q` (all in the world)
   ik(sd, W, pole, q) {

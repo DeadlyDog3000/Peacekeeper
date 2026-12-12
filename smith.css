@@ -1,0 +1,93 @@
+/* the gunsmith, equipment and radio screens: navy, black header bars, cards ruled underneath, gold for what's chosen */
+:root { --gold: #e3b65e; --navy: #0c1524; --card: rgba(14,22,36,.86); --line: rgba(200,210,230,.28); }
+.gs, .gr { position: absolute; inset: 0; overflow: hidden; font-family: var(--ui, "Oswald", sans-serif); color: #e9edf4; }
+.gs { background: radial-gradient(ellipse at 58% 42%, #1a2b47 0%, #0f1a2c 45%, #080d17 100%); }
+.gs-view { position: absolute; inset: 0; cursor: grab; } .gs-view:active { cursor: grabbing; }
+.gs-dots { position: absolute; inset: 0; pointer-events: none; }
+.gs-dot { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; padding: 0; border-radius: 50%; border: 1.5px solid rgba(233,237,244,.75); background: rgba(8,12,20,.55); pointer-events: auto; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.gs-dot i { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #e9edf4; }
+.gs-dot span { position: absolute; left: 50%; top: 26px; transform: translateX(-50%); font-size: 10px; letter-spacing: .2em; color: rgba(233,237,244,.7); white-space: nowrap; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.gs-dot:hover span, .gs-dot.on span { opacity: 1; }
+.gs-dot:hover, .gs-dot.on { border-color: var(--gold); box-shadow: 0 0 0 4px rgba(227,182,94,.18); } .gs-dot.on i { background: var(--gold); }
+.gs-dot.slide { cursor: ew-resize; } .gs-dot.slide::before, .gs-dot.slide::after { content: ""; position: absolute; top: 50%; margin-top: -4px; border: 4px solid transparent; }
+.gs-dot.slide::before { left: -11px; border-right-color: rgba(233,237,244,.7); } .gs-dot.slide::after { right: -11px; border-left-color: rgba(233,237,244,.7); }
+.gs-left { position: absolute; left: 0; top: 0; bottom: 0; width: 320px; display: flex; flex-direction: column; z-index: 2; }
+.gs-left.wide { width: auto; right: 0; }
+.gs-head { display: flex; align-items: center; height: 50px; padding: 0 22px 0 8px; background: #000; flex: none; }
+.gs-back { width: 44px; height: 44px; font-size: 26px; line-height: 1; background: none; border: 0; color: #fff; cursor: pointer; }
+.gs-head b { flex: 1; text-align: right; font-size: 15px; font-weight: 600; letter-spacing: .08em; }
+.gs-list { overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 4px 0; max-height: calc(100% - 290px); }
+.gs-list.two { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; align-content: start; }
+.gs-card { position: relative; display: block; text-align: left; padding: 10px 12px 12px; min-height: 92px; background: linear-gradient(180deg, rgba(20,30,48,.9), rgba(8,12,20,.95)); border: 0; border-bottom: 1.5px solid var(--line); color: #e9edf4; cursor: pointer; font-family: inherit; transition: background .15s, border-color .15s; }
+.gs-card:hover { background: linear-gradient(180deg, rgba(30,44,68,.95), rgba(12,18,30,.95)); }
+.gs-card.on { border-bottom-color: var(--gold); } .gs-card.on b { color: var(--gold); }
+.gs-card img { display: block; width: 100%; height: 46px; object-fit: contain; margin-bottom: 8px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.6)); }
+.gs-card b { display: block; font-size: 13px; font-weight: 600; letter-spacing: .06em; }
+.gs-card span { display: block; font-size: 10px; letter-spacing: .14em; color: rgba(233,237,244,.5); margin-top: 2px; }
+.gs-card em { position: absolute; right: 10px; top: 8px; font-style: normal; font-size: 12px; font-weight: 600; color: var(--gold); }
+.gs-card em.eq { font-size: 9px; letter-spacing: .18em; color: rgba(233,237,244,.55); font-weight: 500; }
+.gs-card p { margin: 4px 0 0; font-size: 11px; line-height: 1.35; color: rgba(233,237,244,.55); letter-spacing: .02em; }
+.gs-card.wide { display: grid; grid-template-columns: 130px 1fr; column-gap: 12px; align-items: center; min-height: 72px; }
+.gs-card.wide img { grid-row: span 2; height: 52px; margin: 0; }
+.gs-card.wide b, .gs-card.wide p { grid-column: 2; }
+.gs-cart { position: absolute; right: 0; top: 0; width: 300px; z-index: 2; background: rgba(8,12,20,.9); display: none; }
+.gs-cart.on { display: block; }
+.gs-cart .gs-head b { text-align: left; padding-left: 14px; }
+.gs-line { display: flex; justify-content: space-between; padding: 11px 16px; border-bottom: 1px solid var(--line); font-size: 12px; letter-spacing: .08em; }
+.gs-line em { font-style: normal; color: var(--gold); } .gs-line em.short { color: #ff8a7a; }
+.gs-line.total { font-weight: 600; }
+.gs-buy { display: flex; gap: 8px; padding: 14px 16px; }
+.gs-buy button { flex: 1; padding: 10px; font-family: inherit; font-size: 12px; letter-spacing: .2em; cursor: pointer; background: rgba(227,182,94,.14); border: 1px solid var(--gold); color: var(--gold); }
+.gs-buy button:disabled { opacity: .45; cursor: default; } .gs-buy button.ghost { flex: 0 0 auto; background: none; border-color: var(--line); color: rgba(233,237,244,.7); }
+.gs-hint { position: absolute; left: 50%; top: 14px; transform: translateX(-30%); font-size: 10px; letter-spacing: .28em; color: rgba(233,237,244,.35); pointer-events: none; }
+.gs-stats { position: absolute; left: 340px; right: 20px; bottom: 0; z-index: 2; display: grid; grid-template-columns: 460px 1fr 1fr; gap: 22px; padding: 14px 18px 16px; background: rgba(8,12,20,.88); border-top: 1px solid var(--line); }
+.gs-graph { width: 460px; height: 230px; }
+.gs-col { display: flex; flex-direction: column; gap: 7px; }
+.gs-row { font-size: 11px; letter-spacing: .06em; }
+.gs-row > span { color: rgba(233,237,244,.75); } .gs-row > b { float: right; font-weight: 500; }
+.gs-row small { color: rgba(233,237,244,.45); font-size: 10px; }
+.gs-row i { font-style: normal; } .gs-row i.a { color: rgba(233,237,244,.55); } .gs-row i.up { color: #8fd18a; } .gs-row i.down { color: #ff8a7a; }
+.gs-row u { display: block; clear: both; height: 2px; margin-top: 4px; background: rgba(233,237,244,.14); } .gs-row u s { display: block; height: 100%; background: rgba(233,237,244,.8); text-decoration: none; }
+.gs-row.top b { color: rgba(233,237,244,.6); font-size: 10px; letter-spacing: .14em; }
+@media (max-width: 1350px) { .gs-stats { grid-template-columns: 360px 1fr 1fr; } .gs-graph { width: 360px; height: 180px; } }
+
+/* equipment and the radio */
+.gr { background: radial-gradient(ellipse at 70% 40%, rgba(26,43,71,.6) 0%, rgba(8,13,23,.2) 60%); }
+.gr .gs-left { width: auto; right: auto; max-width: 760px; padding-right: 20px; }
+.gr .gs-head { width: 320px; box-sizing: border-box; }
+.gr-body { padding: 18px 0 0 0; overflow-y: auto; }
+.gr-tiles { display: grid; grid-template-columns: repeat(3, 148px); grid-auto-rows: 112px; gap: 6px; }
+.gr-tile { position: relative; padding: 0; background: linear-gradient(180deg, rgba(20,30,48,.9), rgba(8,12,20,.95)); border: 0; border-bottom: 1.5px solid var(--line); cursor: pointer; color: #e9edf4; font-family: inherit; overflow: hidden; }
+.gr-tile.tall { grid-row: span 2; }
+.gr-tile:hover { border-bottom-color: var(--gold); }
+.gr-tile img { position: absolute; inset: 6px 6px 30px; width: calc(100% - 12px); height: calc(100% - 36px); object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,.6)); }
+.gr-tile img.sw { inset: 12px 30px 40px; width: calc(100% - 60px); height: calc(100% - 52px); object-fit: cover; }
+.gr-tile span { position: absolute; left: 12px; bottom: 22px; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+.gr-tile b { position: absolute; left: 12px; bottom: 7px; font-size: 9px; font-weight: 500; letter-spacing: .16em; color: var(--gold); }
+.gr-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 14px; max-width: 456px; }
+.gr-sum div { padding: 10px 12px; background: rgba(8,12,20,.8); border-bottom: 1.5px solid var(--line); }
+.gr-sum span { display: block; font-size: 9px; letter-spacing: .26em; color: rgba(233,237,244,.5); }
+.gr-sum b { display: block; font-size: 20px; font-weight: 500; margin: 2px 0; }
+.gr-sum em { font-style: normal; font-size: 8px; letter-spacing: .14em; color: rgba(233,237,244,.45); }
+.gr-list { display: flex; flex-direction: column; gap: 4px; max-width: 520px; }
+.gr-list.three { display: grid; grid-template-columns: repeat(3, 150px); }
+.gr-card.wide { grid-template-columns: 110px 1fr; } .gr-card.wide img { height: 74px; }
+.gr-sw img, .gr-sw i { display: block; width: 100%; height: 56px; object-fit: cover; margin-bottom: 8px; border: 1px solid var(--line); }
+.gr-note { max-width: 520px; font-size: 11px; letter-spacing: .06em; color: rgba(233,237,244,.5); }
+.gr-radio { display: flex; gap: 16px; align-items: center; max-width: 520px; margin-bottom: 12px; padding: 10px 14px; background: rgba(8,12,20,.8); }
+.gr-radio img { width: 110px; height: 84px; object-fit: contain; }
+.gr-radio b { display: block; font-size: 16px; font-weight: 600; letter-spacing: .06em; }
+.gr-radio span { display: block; font-size: 10px; letter-spacing: .2em; color: rgba(233,237,244,.55); margin: 4px 0 10px; }
+.gr-radio button, .gr-slot { font-family: inherit; }
+.gr-radio button { padding: 7px 14px; font-size: 10px; letter-spacing: .22em; background: none; border: 1px solid var(--line); color: #e9edf4; cursor: pointer; }
+.gr-slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; max-width: 520px; margin-bottom: 14px; }
+.gr-slot { height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: rgba(8,12,20,.8); border: 1px dashed var(--line); color: rgba(233,237,244,.4); font-size: 9px; letter-spacing: .16em; }
+.gr-slot.full { border: 1px solid var(--gold); color: #e9edf4; cursor: pointer; } .gr-slot.full b { font-size: 16px; color: var(--gold); }
+.gr-slot.locked { opacity: .35; border-style: solid; }
+.gr-order { grid-template-columns: 40px 1fr !important; } .gr-order kbd { grid-row: span 2; width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--line); font-family: inherit; font-size: 14px; }
+.gr-order.on kbd { border-color: var(--gold); color: var(--gold); }
+
+/* the armoury overlay, when it holds these */
+.armoury .arin { width: 96vw; }
+.armoury .arbody { position: relative; }
+.armoury .arbody.gear, .armoury .arbody.side, .armoury .arbody.equip, .armoury .arbody.radio { height: calc(92vh - 140px); }

@@ -6,8 +6,7 @@ const HERE = __dirname, SRC = path.join(HERE, ".."), GAME = path.join(HERE, "gam
 const REQ = (m) => require(require.resolve(m, { paths: [HERE, path.join(process.env.HOME, "reckoning-app")] }));
 
 // the game, fresh
-fs.rmSync(GAME, { recursive: true, force: true }); fs.mkdirSync(GAME);
-for (const f of ["index.html", "battle.html", "style.css", "battle.css", "js", "lib", "models", "fonts", "data"]) fs.cpSync(path.join(SRC, f), path.join(GAME, f), { recursive: true, filter: s => !s.endsWith(".DS_Store") });
+require("./files.js").copyGame(SRC, GAME);
 
 (async () => {
   const { packager } = REQ("@electron/packager");
@@ -21,7 +20,7 @@ for (const f of ["index.html", "battle.html", "style.css", "battle.css", "js", "
     appBundleId: "com.deadlydogproductions.peacekeeper", appCategoryType: "public.app-category.action-games",
     appCopyright: "© 2026 Roan Fraese / DeadlyDog Productions",
     asar: true, prune: true,
-    ignore: [/^\/(build|dist|pack\.js)(\/|$)/, /\.DS_Store$/],
+    ignore: [/^\/(build|dist|pack\.js|publish\.js)(\/|$)/, /\.DS_Store$/],
   });
   const bundle = path.join(out, "Peacekeeper.app");
   execFileSync("codesign", ["--force", "--deep", "--sign", "-", bundle], { stdio: "inherit" });

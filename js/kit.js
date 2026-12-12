@@ -142,13 +142,21 @@ export function helmet(cover) {
   const liner = mesh(shell, M.liner, 0, DY, 0, g); liner.scale.set(SC[0] * 0.97, SC[1] * 0.97, SC[2] * 0.97);
   // (a point on the shell, for the parts on it: where the old, smaller shell had it, moved out with the new one)
   const on = (x, y, z) => [x * SC[0], DY + y * SC[1] / 0.95, z * SC[2] / 1.16];
-  // (no separate edge trim: a tube laid round the cut stood off it as a ring round his head; the liner shows dark under the edge)
+  // the rubber edge trim: a tube through the lowest point of each of the shell's columns (the cut itself, so it lies
+  //  on the edge and can't stand off it), a little out from the shell so it rolls over the rim
+  { const W = 48, H = 24, edge = [];
+    for (let j = 0; j < W; j++) { let lo = null; for (let i = 0; i <= H; i++) { const k = i * (W + 1) + j, y = p.getY(k); if (!lo || y < lo.y) lo = new THREE.Vector3(p.getX(k), y, p.getZ(k)); }
+      edge.push(new THREE.Vector3(lo.x * SC[0] * 1.02, DY + lo.y * SC[1] - 0.002, lo.z * SC[2] * 1.02)); }
+    const trim = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 144, 0.0078, 8, true), M.rubber, 0, 0, 0, g); trim.name = "helmet_trim"; }
   // ARC rails, following the shell's side
   for (const s of [-1, 1]) { const r = mesh(sbox(0.011, 0.022, 0.13, 0.004, 2), M.poly, ...on(s * 0.122, 0.045, -0.005), g); r.rotation.z = -s * 0.32;
     for (let i = 0; i < 6; i++) mesh(new THREE.BoxGeometry(0.004, 0.024, 0.008), M.poly, ...on(s * 0.1265, 0.046, -0.05 + i * 0.018), g).rotation.z = -s * 0.32; }
   // the NVG shroud and its bungees to the back
-  const shroud = mesh(sbox(0.055, 0.038, 0.016, 0.006, 2), M.poly, ...on(0, 0.07, 0.143), g); shroud.rotation.x = -0.4;
-  mesh(sbox(0.022, 0.012, 0.006, 0.003, 1), M.metal, ...on(0, 0.068, 0.152), g).rotation.x = -0.4;
+  // (sat on the shell's front: the shell's surface found at that height, and the shroud tipped back to lie along it)
+  const front = yy => { const u = (yy - DY) / SC[1]; return Math.sqrt(Math.max(0, R0 * R0 - u * u)) * SC[2]; };
+  const fy = on(0, 0.07, 0)[1], fz = front(fy), slope = Math.atan2(front(fy - 0.01) - front(fy + 0.01), 0.02);
+  const shroud = mesh(sbox(0.055, 0.038, 0.016, 0.006, 2), M.poly, 0, fy, fz + 0.006, g); shroud.rotation.x = -slope;
+  mesh(sbox(0.022, 0.012, 0.006, 0.003, 1), M.metal, 0, fy - 0.002, fz + 0.016, g).rotation.x = -slope;
   // loop velcro on the crown and back, and a strobe
   const vel = mesh(sbox(0.075, 0.004, 0.06, 0.0018, 1), M.coyote, ...on(0, 0.12, -0.01), g); vel.rotation.x = 0.08;
   mesh(sbox(0.03, 0.022, 0.018, 0.006, 1), M.poly, ...on(0, 0.075, -0.142), g).rotation.x = 0.45;
@@ -314,9 +322,24 @@ export function radio(cam) {
 // ---------------------------------------------------------------------------------------------------- assault pack
 // on the back plate: a rounded pack, its back swelling where it's full, two compression straps, a zipped lid, a side
 // pocket, a grab handle, webbing; and its shoulder straps over the carrier's, down to the cummerbund
-export function backpack(cam) {
+// a radio on the pack's shoulder: the set in its pouch, its whip antenna up and back (the SATCOM's folded panel too)
+export function radioSet(kind) {
   initMats();
-  const g = new THREE.Group(), W = 0.27, H = 0.4, D = 0.14, z0 = -0.3 - D / 2;
+  const g = new THREE.Group(); if (!kind || kind === "hand") return g;
+  const big = kind !== "prc152";
+  mesh(sbox(0.075, big ? 0.2 : 0.16, 0.05, 0.008, 2), M.poly, 0.085, 0.12, -0.33, g);
+  mesh(sbox(0.05, 0.02, 0.035, 0.004, 1), M.rubber, 0.085, big ? 0.23 : 0.21, -0.33, g);
+  const top = new THREE.Vector3(0.1, big ? 0.24 : 0.22, -0.335), L = kind === "prc117" ? 0.75 : 0.55;
+  const ant = [top, top.clone().add(new THREE.Vector3(0.01, L * 0.5, -0.03)), top.clone().add(new THREE.Vector3(0.02, L, -0.1))];
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ant), 16, 0.0028, 5), M.rubber, 0, 0, 0, g);
+  mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.03, 10), M.rubber, top.x, top.y + 0.01, top.z, g);
+  if (kind === "satcom") { const d = mesh(sbox(0.16, 0.12, 0.012, 0.004, 1), M.poly, -0.05, 0.27, -0.36, g); d.rotation.x = 0.5; }
+  return shadow(g);
+}
+// k: the pack's size (1 an assault pack; bigger, a rucksack) — its body only, the straps still fitted to the man
+export function backpack(cam, k = 1) {
+  initMats();
+  const g = new THREE.Group(), W = 0.27 * k, H = 0.4 * k, D = 0.14 * k, z0 = -0.3 - D / 2;
   const body = bulge(sbox(W, H, D, 0.035, 4), 0.025, W, H, -1);
   mesh(body, cam, 0, 0.005, z0, g);
   // the lid's zip, round the top third
@@ -345,9 +368,9 @@ export function backpack(cam) {
     //  out from its middle — then runs under the arm and back along its side to the pack's bottom corner, as a real
     //  pack's straps do: hung straight from the chest to the side, they stood off it with a gap under them)
     const onC = (deg, y, r) => { const a = deg * Math.PI / 180; return new THREE.Vector3(s * r * Math.sin(a), y, ZC + r * Math.cos(a)); };
-    const pts = [new THREE.Vector3(s * 0.07, 0.17, -0.31), new THREE.Vector3(s * 0.08, 0.245, -0.24), new THREE.Vector3(s * 0.088, 0.257, -0.13), new THREE.Vector3(s * 0.095, 0.23, -0.03), new THREE.Vector3(s * 0.112, 0.16, 0.024),
-      onC(38, 0.09, 0.212), onC(55, 0.025, 0.207), onC(80, -0.04, 0.19), onC(108, -0.1, 0.192), new THREE.Vector3(s * 0.115, -0.17, -0.296)];
-    mesh(band(pts, 0.05, 0.016, P => new THREE.Vector3(P.x * 0.4, P.y < 0.1 ? 0 : P.y - 0.04, P.z - ZC), 60), M.strap, 0, 0, 0, g);
+    const pts = [new THREE.Vector3(s * 0.07, 0.17, -0.31), new THREE.Vector3(s * 0.08, 0.215, -0.25), new THREE.Vector3(s * 0.088, 0.224, -0.13), new THREE.Vector3(s * 0.095, 0.2, -0.035), new THREE.Vector3(s * 0.11, 0.145, 0.018),
+      onC(38, 0.09, 0.204), onC(55, 0.025, 0.198), onC(80, -0.04, 0.182), onC(108, -0.1, 0.186), new THREE.Vector3(s * 0.115, -0.17, -0.296)];
+    mesh(band(pts, 0.04, 0.009, P => new THREE.Vector3(P.x * 0.4, P.y < 0.1 ? 0 : P.y - 0.04, P.z - ZC), 60), M.strap, 0, 0, 0, g);
   }
   mesh(band([new THREE.Vector3(-0.112, 0.152, 0.034), new THREE.Vector3(0, 0.152, 0.05), new THREE.Vector3(0.112, 0.152, 0.034)], 0.018, 0.003, () => new THREE.Vector3(0, 0, 1), 12), M.strap, 0, 0, 0, g);
   mesh(sbox(0.03, 0.022, 0.01, 0.004, 1), M.buckle, 0, 0.152, 0.053, g);
@@ -390,17 +413,23 @@ export function kneepad() {
 // The models (tools/blender/guns.py) are as Blender has them: along -Z once loaded, top +Y. Here each is turned muzzle
 // to +Z and set in a group whose origin is where the right hand closes on the pistol grip. GRIP is that point in the
 // model's own frame (measured off its parts).
+// (grip: the gun's pivot, in the model's own coordinates; the new guns' is the middle of the pistol grip)
 const GUNS = {
   m4: { file: "models/m4a1.glb", grip: [0, -0.055, 0.075], len: 0.86 },
   akm: { file: "models/akm.glb", grip: null, len: 0.88 },
+  g3: { file: "models/g3.glb", grip: [0, -0.053, 0.19], len: 1.025 },
+  l85: { file: "models/l85.glb", grip: [0, -0.052, 0.039], len: 0.785 },
+  svd: { file: "models/svd.glb", grip: [0, -0.059, 0.345], len: 1.225 },
+  pistol: { file: "models/pistol.glb", grip: [0, 0.066, 0.044], len: 0.24 },
 };
-export async function loadGuns(loader) {
+export async function loadGuns(loader, keys = ["m4", "akm"]) {
   initMats();
   const out = {};
   for (const [k, G] of Object.entries(GUNS)) {
+    if (!keys.includes(k)) continue;
     try {
       const gl = await loader.loadAsync(G.file), src = gl.scene;
-      src.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.map) o.material.map.anisotropy = 8; o.material.envMapIntensity = 0.8; } });
+      src.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.map) o.material.map.anisotropy = 8; o.material.envMapIntensity = 0.8; if (G.tint) o.material.color.setHex(G.tint); } });
       src.rotation.y = Math.PI; src.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(src);
       // (the grip: given, or found — a third of the way from the stock to the muzzle, just under the receiver)

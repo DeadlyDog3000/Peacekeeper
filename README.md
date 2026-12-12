@@ -18,9 +18,18 @@ A modern war game on the eastern front, by DeadlyDog Productions. Plain HTML + t
 - `js/rk/` — Forester: Reckoning's shaders (`post.js` finishing pass, `aaa.js` soft shadows), with a small `core.js` shim
 - `models/props/`, `models/tex/` — Poly Haven props, textures and the overcast sky (all CC0); props cut down by
   `tools/blender/props.py`
+- `js/campaign.js` — the save: money, pay, guns and attachments, gear (helmets, armour, packs, radios), squad orders,
+  loadouts and their packs. `js/gunsmith.js` the gunsmith (parts on the gun, the optic slid along its rail, the cart,
+  the damage graph); `js/gearui.js` equipment and radio; `js/armouryui.js` the armoury (the base's, and the menu's)
+- `js/arms.js` — the guns and their attachments; `js/battle/trees.js` — Forester: Reckoning's trees
 - `app/` — the Mac app (Electron, as Reckoning's): `cd app && node pack.js` builds it and installs
   `/Applications/Peacekeeper.app`
 
 Run: serve the folder (e.g. `python3 -m http.server`) and open it. Drag the soldier to turn him; scroll to zoom in.
 In battle: WASD, Shift run, C crouch, mouse aim, left button fire, right button sights, R reload, V shoulder, Esc pause.
-Test flags: `?mute`, `?god`, `?noai`, `?nopost`.
+Test flags: `?mute`, `?god`, `?noai`, `?nopost`, `?fp`, `?kind=secure|raid|hvt|defend`.
+
+Updates: `cd app && node publish.js` puts the game up as a signed GitHub release (DeadlyDog3000/Peacekeeper); the app
+fetches it at its next start and offers a restart. The update key's private half lives in
+`~/.config/deadlydog/peacekeeper-update.pem` and never goes in the repo. Rebuild the app itself with `node pack.js`.
+Credits: `CREDITS.md`.

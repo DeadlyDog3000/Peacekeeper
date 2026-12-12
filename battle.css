@@ -82,3 +82,47 @@ body.battle { background: #0c0d0e; cursor: default; }
 #stats div { display: flex; flex-direction: column; gap: 4px; }
 #stats b { font-size: 34px; font-weight: 500; }
 #stats span { font-size: 10px; letter-spacing: .34em; color: rgba(240,242,246,.55); }
+
+/* fire mode and the first-aid kit, under the ammunition */
+#fireMode { font-size: 10px; letter-spacing: .4em; opacity: .55; margin-top: 3px; }
+#med { display: flex; justify-content: flex-end; gap: 14px; margin-top: 10px; font-size: 10px; letter-spacing: .22em; opacity: .75; }
+#med b { color: var(--accent); font-weight: 500; margin-right: 5px; padding: 0 4px; border: 1px solid rgba(240,242,246,.35); }
+#bleeding { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); font-size: 12px; letter-spacing: .36em; color: #ff8a7a; opacity: 0; pointer-events: none; transition: opacity .2s; text-shadow: 0 1px 3px #000; }
+#bleeding.on { opacity: 1; animation: bleed 1.4s ease-in-out infinite; }
+#bleeding b { color: #f4f5f7; border: 1px solid rgba(240,242,246,.4); padding: 0 5px; font-weight: 500; }
+@keyframes bleed { 50% { opacity: .45; } }
+#healing { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); width: 240px; text-align: center; font-size: 11px; letter-spacing: .32em; opacity: 0; pointer-events: none; transition: opacity .2s; }
+#healing.on { opacity: .95; }
+#healing i { display: block; height: 3px; margin-top: 8px; background: rgba(255,255,255,.15); } #healing i b { display: block; height: 100%; width: 0; background: var(--accent); }
+#prompt { position: fixed; left: 50%; top: 66%; transform: translateX(-50%); font-size: 12px; letter-spacing: .3em; padding: 8px 16px; background: rgba(8,9,11,.5); opacity: 0; pointer-events: none; transition: opacity .2s; }
+#prompt.on { opacity: 1; } #prompt b { color: var(--accent); border: 1px solid rgba(240,242,246,.5); padding: 0 6px; margin-right: 8px; font-weight: 500; }
+
+/* down a reflex sight in first person: its dot or ring where the rounds go */
+#dot { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; display: none; }
+#dot.on { display: block; }
+#dot i { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: #ff3a2a; box-shadow: 0 0 4px 1px rgba(255,50,30,.8); }
+#dot.holo::before { content: ""; position: absolute; left: -26px; top: -26px; width: 50px; height: 50px; border-radius: 50%; border: 2px solid rgba(255,60,40,.85); box-shadow: 0 0 5px rgba(255,50,30,.6); }
+/* through a magnifying scope: the picture in a round tube, black around it, the reticle etched on the glass */
+#scope { position: fixed; inset: 0; pointer-events: none; display: none; }
+#scope.on { display: block; }
+#scope::before { content: ""; position: absolute; left: 50%; top: 50%; width: min(86vh, 86vw); height: min(86vh, 86vw); transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 0 200vmax #050505, inset 0 0 60px 30px rgba(0,0,0,.85); }
+#scope .vig { position: absolute; left: 50%; top: 50%; width: min(86vh, 86vw); height: min(86vh, 86vw); transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(120,170,200,.04) 0, rgba(0,0,0,0) 60%); }
+#scope .ret { position: absolute; left: 50%; top: 50%; width: min(86vh, 86vw); height: min(86vh, 86vw); transform: translate(-50%, -50%); display: none; fill: none; stroke: #0a0a0a; stroke-width: .5; }
+#scope .ret .thick { stroke-width: 2.2; } #scope .ret .md circle { fill: #0a0a0a; stroke: none; }
+#scope .ret .lit { stroke: #ff3a22; stroke-width: 1.4; filter: drop-shadow(0 0 1.5px rgba(255,60,30,.9)); }
+#scope.mil .mil, #scope.acog .acog, #scope.pso .pso { display: block; }
+
+
+#money { position: fixed; right: 30px; bottom: 150px; font-size: 14px; letter-spacing: .14em; color: #c8e6a0; pointer-events: none; text-shadow: 0 1px 3px #000; }
+#money em { display: block; font-style: normal; font-size: 11px; opacity: 0; transition: opacity .3s; } #money em.on { opacity: 1; }
+#orderMark { position: fixed; left: 0; top: 0; pointer-events: none; display: none; }
+#orderMark.on { display: block; }
+#orderMark i { display: block; width: 14px; height: 14px; margin: 0 auto; border: 2px solid #9cc6ff; transform: rotate(45deg); box-shadow: 0 0 6px rgba(120,170,255,.6); }
+#orderMark span { display: block; margin-top: 6px; font-size: 10px; letter-spacing: .26em; color: #cfe2ff; text-shadow: 0 1px 2px #000; text-align: center; white-space: nowrap; }
+#mission { position: fixed; left: 50%; top: 130px; transform: translateX(-50%); }
+#marks .mk.hvt { color: #ffb0a0; } #marks .mk.hvt::after { border-top-color: #ff5a3c; }
+#marks .mk.obj { color: #ffe2a0; letter-spacing: .26em; } #marks .mk.obj::after { border-top-color: #ffc040; }
+#money b { font-weight: 500; }
+#radio { position: fixed; left: 30px; bottom: 250px; pointer-events: none; font-size: 11px; letter-spacing: .18em; color: rgba(240,242,246,.7); text-shadow: 0 1px 2px #000; }
+#radio .tag { display: block; font-size: 9px; letter-spacing: .3em; color: rgba(240,242,246,.45); margin-bottom: 4px; }
+#radio div { margin: 2px 0; } #radio b { display: inline-block; min-width: 16px; margin-right: 8px; padding: 0 4px; border: 1px solid rgba(240,242,246,.35); text-align: center; font-weight: 500; color: #f4f5f7; }

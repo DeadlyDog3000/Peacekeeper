@@ -1,0 +1,13 @@
+# Credits
+
+Peacekeeper is made by DeadlyDog Productions. Everything not listed here is its own.
+
+- **Models** — see `models/CREDITS.md` (MakeHuman/MPFB CC0 rig and heads; OpenGameArt M4A1, AKM and small arms, public
+  domain; Loafbrr's pistol, credited by name; Poly Haven props, textures and sky, CC0).
+- **Trees** — Forester: Reckoning's trees (DeadlyDog Productions), with its ambientCG (CC0) needle, leaf and pine-bark
+  photographs in `art/tex/`.
+- **Gunshots** — The Free Firearm Sound Library, CC0 (https://opengameart.org/content/the-free-firearm-sound-library).
+- **Reloads** — "Gun reload sounds" by SpringySpringo, CC0 (https://opengameart.org/content/gun-reload-sounds), and
+  "Handgun reload sound effect" by zer0_sol, CC0 (https://opengameart.org/content/handgun-reload-sound-effect).
+- **Country outlines** — Natural Earth, public domain.
+- **three.js** — MIT licence (`lib/`).

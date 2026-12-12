@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Peacekeeper</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="armoury.css">
+  <link rel="stylesheet" href="smith.css">
   <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
 </head>
 <body>
@@ -28,6 +30,7 @@
       <div class="sub">EASTERN FRONT</div>
     </div>
     <div id="profile">
+      <div class="cash" id="cash"></div>
       <div class="xp"><b>160</b>/2101 EXP <span>(LVL. 17)</span></div>
       <div class="xpbar"><i style="width:7.6%"></i></div>
       <div class="callsign">deadlydog3000</div>
@@ -53,19 +56,18 @@
     </div>
   </section>
 
-  <section id="pLoadout" class="panel">
-    <div class="card list">
-      <div class="cardhead"><span>LOADOUT</span><b>KIT</b></div>
-      <div class="group">CAMOUFLAGE</div>
-      <div class="opts" id="camoOpts"></div>
-      <div class="group">HELMET</div>
-      <div class="opts" id="helmOpts"></div>
-      <div class="group">PRIMARY</div>
-      <div class="row"><b>AR-15 CARBINE</b><span>5.56 × 45 · 30 RDS · 4× OPTIC</span></div>
-      <div class="group">SECONDARY</div>
-      <div class="row"><b>SIDEARM, 9 MM</b><span>17 RDS</span></div>
-    </div>
+  <!-- LOADOUT: the soldier under the light, a card for each part of his kit with a line to where he carries it; the
+       loadouts down the left (buy another with the +); a card opens its screen over everything -->
+  <section id="pLoadout" class="panel lo">
+    <div class="lo-list"><div class="gs-head"><b>LOADOUTS</b></div><div id="loCards"></div><button id="loBuy" class="lo-add" title="Buy another loadout">+</button><em id="loBuyPrice"></em></div>
+    <svg id="loLines" aria-hidden="true"></svg>
+    <button class="lo-call" data-go="primary" data-side="l"><img alt=""><span>Primary weapon system</span><b></b></button>
+    <button class="lo-call" data-go="secondary" data-side="l"><img alt=""><span>Secondary weapon system</span><b></b></button>
+    <button class="lo-call" data-go="equipment" data-side="r"><img alt=""><span>Appearance / equipment</span><b></b></button>
+    <button class="lo-call" data-go="radio" data-side="r"><img alt=""><span>Radio · squad orders</span><b></b></button>
+    <button class="lo-call" data-go="pack" data-side="r"><img alt=""><span>Pack · squad</span><b></b></button>
   </section>
+  <div id="loScreen" class="armoury"></div>
 
   <section id="pOptions" class="panel">
     <div class="card list">
@@ -88,6 +90,7 @@
     <aside class="card wm-side" id="sectorCard">
       <div class="cardhead"><span>SECTOR</span><b id="scName">—</b></div>
       <p id="scText">Choose a sector on the map.</p>
+      <div class="scorders"><span class="tag">ORDERS · CHOOSE A CONTRACT</span><div id="scOrders"></div></div>
       <div class="scbar"><i id="scHold"></i></div>
       <div class="sclegend"><span class="blu">ALLIED</span><span id="scPct">—</span><span class="red">HOSTILE</span></div>
       <button class="go wide" id="deploy" disabled>DEPLOY</button>
