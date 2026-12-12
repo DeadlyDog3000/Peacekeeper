@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.19",
+  "date": "2026-12-12",
+  "title": "Your men stay put while you look round; treat them from your pack",
+  "notes": [
+   "Your squad forms up on the way you're walking, not the way you're looking: turning on the spot to look round no longer sends them all round you",
+   "Look at one of your men who's hurt, close by, and press TAB: FIRST AID becomes TREAT, and a bandage or field dressing from your pack goes on him. He kneels and stays put while you work; walk off and it stops, the packet back in your pack"
+  ]
+ },
+ {
   "v": "0.3.18",
   "date": "2026-12-12",
   "title": "Every town its own map; no tanks before they've seen you",

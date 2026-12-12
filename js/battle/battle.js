@@ -466,8 +466,9 @@ function think(u, dt) {
   if (u.team === "blue") {
     const O = S.sq; let dest, low = false;
     if (O.mode === "follow" || !player.alive) {
-      // (with the squad leader: a slot beside and behind him, turned with him; in a fight, the nearest cover to it)
-      dest = A.slot.clone().applyAxisAngle(UP, player.yaw).add(player.pos);
+      // (with the squad leader: a slot beside and behind him, turned the way he's going — not the way he's looking, so
+      //  turning on the spot to look round doesn't send them all round him; in a fight, the nearest cover to it)
+      dest = A.slot.clone().applyAxisAngle(UP, squadHeading()).add(player.pos);
       // (him at a Humvee's wheel and stopped: to her side, to climb in — drive.js board())
       const car = player.aboard; if (car && car.jeep && Math.abs(car.speed) < 1.5) dest = new THREE.Vector3(u.idx % 2 ? -2.3 : 2.3, 0, -0.6).applyAxisAngle(UP, car.yaw).add(car.m.g.position);
       A.coverT = (A.coverT || 0) - dt;
@@ -484,9 +485,10 @@ function think(u, dt) {
     const d = dest.distanceTo(u.pos);
     // (moving off once he's fallen 2.2 m behind his place, and on until he's within a metre of it: no stop-start at the
     //  edge; following, at about your pace, faster the further back he is)
-    A.going = !hold && (A.going ? d > (O.mode === "follow" ? 1.0 : 0.5) : d > (O.mode === "follow" ? 2.2 : 0.8));
+    // (being treated: he stays put, down on a knee, until it's done)
+    A.going = !hold && !A.treated && (A.going ? d > (O.mode === "follow" ? 1.0 : 0.5) : d > (O.mode === "follow" ? 2.2 : 0.8));
     if (A.going) { goal = dest; run = d > (T ? (O.mode === "assault" || O.mode === "clear" ? 3 : 16) : 9); A.pace = O.mode === "follow" && !A.fcover ? Math.min(4.6, 1.2 + d * 0.55) : 0; }
-    const wantCrouch = (d < 1.5 && (low || !!T)) || (!!T && d < 6 && player.crouch && O.mode === "follow") || (hold && !!T);
+    const wantCrouch = !!A.treated || (d < 1.5 && (low || !!T)) || (!!T && d < 6 && player.crouch && O.mode === "follow") || (hold && !!T);
     // (and he doesn't bob up and down at the edge of it either: a change of posture holds for a while)
     A.postT = (A.postT || 0) - dt; if (wantCrouch !== u.crouch && A.postT <= 0) { u.crouch = wantCrouch; A.postT = 0.8; }
     u.prone = false;
@@ -594,6 +596,13 @@ function freeCover(u, p, r) {
     best = c; bd = d; }
   return best;
 }
+// the way the squad is formed up on you: the way you last walked (a few metres of it), not where you look
+function squadHeading() {
+  const q = S.sq; if (q.head === undefined) { q.head = player.yaw; q.from = player.pos.clone(); }
+  const mv = player.pos.clone().sub(q.from).setY(0);
+  if (mv.length() > 2.5) { q.head = Math.atan2(mv.x, mv.z); q.from.copy(player.pos); }
+  return q.head;
+}
 // orders to the squad: Z follow me, L move there, T assault there (by bounds), H hold where you are
 function order(mode) {
   const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive); if (!mates.length) return;
@@ -664,14 +673,17 @@ function wheelNodes() {
     return { label: o.name, short: o.name.replace(" THERE", "").replace(" ME", ""), desc: o.desc, icon: ICON[k],
       off: !mates ? "NO ONE LEFT TO ORDER" : !LOADOUT.orders.includes(k) ? "NOT ON YOUR RADIO · THE BARRACKS SELL IT" : null, act: () => order(k) }; });
   orders.push({ label: "CLEAR THE HOUSES", short: "CLEAR", desc: "The squad goes through the buildings one by one, clearing each.", icon: ICON.assault, off: !mates ? "NO ONE LEFT TO ORDER" : null, act: () => clearVillage() });
+  // (looking at one of your men close by and hurt: the first aid is his, from your pack)
+  const who = woundedMate();
   const heal = [
-    { label: "BANDAGE", desc: "Stops the bleeding. Two and a half seconds.", note: MED.bandage + " IN THE PACK", icon: ICON.bandage,
-      off: !MED.bandage ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("bandage") },
-    { label: "FIELD DRESSING", short: "DRESSING", desc: "Heals a wound and stops the bleeding. Four and a half seconds.", note: MED.dressing + " IN THE PACK", icon: ICON.dressing,
-      off: !MED.dressing ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("dressing") } ];
+    { label: "BANDAGE", desc: who ? `Patches ${who.name} up a little. Two and a half seconds.` : "Stops the bleeding. Two and a half seconds.", note: MED.bandage + " IN THE PACK", icon: ICON.bandage,
+      off: !MED.bandage ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("bandage", who) },
+    { label: "FIELD DRESSING", short: "DRESSING", desc: who ? `Dresses ${who.name}'s wounds. Four and a half seconds.` : "Heals a wound and stops the bleeding. Four and a half seconds.", note: MED.dressing + " IN THE PACK", icon: ICON.dressing,
+      off: !MED.dressing ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("dressing", who) } ];
   return [
     { label: "SQUAD ORDERS", short: "SQUAD", desc: mates ? `${mates} m${mates > 1 ? "en" : "an"} under your command` : "Your squad is gone", icon: ICON.squad, kids: () => orders },
-    { label: "FIRST AID", short: "HEAL", desc: `${MED.bandage} bandage${MED.bandage === 1 ? "" : "s"} · ${MED.dressing} dressing${MED.dressing === 1 ? "" : "s"}`, icon: ICON.heal, kids: () => heal } ];
+    who ? { label: "TREAT " + who.name, short: "TREAT", desc: `${who.name} · ${Math.round(who.hp)}% · ${MED.bandage} bandage${MED.bandage === 1 ? "" : "s"} · ${MED.dressing} dressing${MED.dressing === 1 ? "" : "s"}`, icon: ICON.heal, kids: () => heal }
+      : { label: "FIRST AID", short: "HEAL", desc: `${MED.bandage} bandage${MED.bandage === 1 ? "" : "s"} · ${MED.dressing} dressing${MED.dressing === 1 ? "" : "s"}`, icon: ICON.heal, kids: () => heal } ];
 }
 function controls() {
   const cv = renderer.domElement;
@@ -764,11 +776,25 @@ function updateSwitch(u, dt) {
   if (s.t > 0.6) u.switching = null;
 }
 // first aid on himself: a bandage stops the bleeding; a field dressing stops it and closes the wound
-function treat(kind) {
+function treat(kind, who = null) {
   const u = player; if (u.healing || u.switching || MED[kind] <= 0) return;
-  if (kind === "bandage" && u.bleed <= 0 && u.hp >= 100) { toast("NOT BLEEDING"); return; }
-  if (kind === "dressing" && u.hp >= 100 && u.bleed <= 0) { toast("NOT WOUNDED"); return; }
-  MED.use(kind); u.reload = 0; u.op.rl = null; u.healing = { kind, t: 0, dur: kind === "bandage" ? 2.4 : 4.5 }; updateHud();
+  if (who) { if (!who.alive || who.hp >= 100) { toast(`${who.name} ISN'T WOUNDED`); return; }
+    if (who.pos.distanceTo(u.pos) > MATE_REACH + 0.5) { toast(`TOO FAR FROM ${who.name}`); return; } }
+  else {
+    if (kind === "bandage" && u.bleed <= 0 && u.hp >= 100) { toast("NOT BLEEDING"); return; }
+    if (kind === "dressing" && u.hp >= 100 && u.bleed <= 0) { toast("NOT WOUNDED"); return; } }
+  MED.use(kind); u.reload = 0; u.op.rl = null; u.healing = { kind, t: 0, dur: kind === "bandage" ? 2.4 : 4.5, who }; updateHud();
+  if (who) { who.ai.treated = true; toast(`TREATING ${who.name}`); }
+}
+// one of your men in front of you, near enough to reach, and hurt: the one first aid on the wheel goes to
+const MATE_REACH = 3;
+function woundedMate() {
+  const f = new THREE.Vector3(); camera.getWorldDirection(f); let best = null, bc = Math.cos(0.42);
+  for (const m of units) {
+    if (m.team !== "blue" || m.isPlayer || m.remote || m.proxy || !m.alive || m.aboard || m.hp >= 100) continue;
+    if (m.pos.distanceTo(player.pos) > MATE_REACH) continue;
+    const c = m.chest.clone().sub(camera.position).normalize().dot(f); if (c > bc) { bc = c; best = m; } }
+  return best;
 }
 // F is held, never tapped: a bar fills under the crosshair with what it will do, and it's done when the bar is full;
 // let go before, and nothing happens
@@ -795,11 +821,16 @@ function updateHealing(u, dt) {
   const h = u.healing; if (!h) { u.op.hl = null; return; }
   const t0 = h.t; h.t += dt; u.op.hl = { p: Math.min(1, h.t / h.dur), t: h.t, kind: h.kind }; $("healBar").style.width = Math.min(100, h.t / h.dur * 100) + "%";
   // (heard as it's done: the packet torn open, the gauze wound on (twice for a dressing), then taped, or the strap pulled tight)
-  const at = k => t0 < h.dur * k && h.t >= h.dur * k, ear = u.chest;
+  const at = k => t0 < h.dur * k && h.t >= h.dur * k, ear = h.who ? h.who.chest : u.chest;
   if (t0 === 0) FX.healSound("tear", ear, 1.1);
   if (at(0.22)) FX.healSound("wrap", ear, 1);
   if (h.kind === "dressing" && at(0.55)) FX.healSound("wrap", ear, 0.9);
   if (at(h.kind === "bandage" ? 0.78 : 0.84)) FX.healSound(h.kind === "bandage" ? "tape" : "velcro", ear, 1.1);
+  // (treating one of your men: he must stay alive and within reach, or it stops — the packet back in your pack)
+  if (h.who && (!h.who.alive || h.who.pos.distanceTo(u.pos) > MATE_REACH + 1)) { h.who.ai.treated = false; u.healing = null; C.place(PRO.pack, { kind: h.kind }); C.save();
+    toast(h.who.alive ? `TOO FAR FROM ${h.who.name} · STOPPED` : `${h.who.name} IS GONE`); $("healing").classList.remove("on"); updateHud(); return; }
+  if (h.t >= h.dur && h.who) { const m = h.who; m.ai.treated = false; m.hp = Math.min(100, m.hp + (h.kind === "bandage" ? 20 : 55)); u.healing = null;
+    toast(`${m.name} · ${h.kind === "bandage" ? "PATCHED UP" : "WOUNDS DRESSED"} · ${Math.round(m.hp)}%`); updateHud(); return; }
   if (h.t >= h.dur) { u.bleed = 0; u.hp = Math.min(100, u.hp + (h.kind === "bandage" ? 10 : 45)); u.healing = null; toast(h.kind === "bandage" ? "BLEEDING STOPPED" : "WOUND DRESSED"); updateHud(); }
 }
 // ---- over the cover: SPACE beside or in front of something low (a fence, sandbags, a concrete block, a crate, a wall
@@ -1146,7 +1177,7 @@ function updateHud() {
   $("hurt").style.opacity = Math.max(0, (60 - player.hp) / 60) * 0.85;
   $("med").innerHTML = `<span><b>TAB</b> BANDAGE ×${MED.bandage}</span><span>DRESSING ×${MED.dressing}</span>`;
   $("bleeding").classList.toggle("on", player.bleed > 0 && player.alive);
-  $("healing").classList.toggle("on", !!player.healing || !!fHold || !!(S.cache && S.cache.hold)); if (player.healing) $("healLabel").textContent = player.healing.kind === "bandage" ? "APPLYING BANDAGE" : "APPLYING FIELD DRESSING";
+  $("healing").classList.toggle("on", !!player.healing || !!fHold || !!(S.cache && S.cache.hold)); if (player.healing) $("healLabel").textContent = (player.healing.kind === "bandage" ? "APPLYING BANDAGE" : "APPLYING FIELD DRESSING") + (player.healing.who ? " · " + player.healing.who.name : "");
   { const dp = nearArmoury() && !driving() ? null : drivePrompt();
     $("prompt").classList.toggle("on", (nearArmoury() || nearCache() || !!dp) && !S.armoury && !S.paused); $("prompt").innerHTML = nearCache() ? "<b>HOLD F</b> SET THE CHARGE" : dp || "HOLD <b>F</b> ARMOURY · AMMUNITION · MEDICAL"; }
   if (player.spare + player.mag < player.gun.magSize && !S.lowWarned) { S.lowWarned = true; toast("LOW ON AMMUNITION · RESUPPLY AT THE ARMOURY"); }
