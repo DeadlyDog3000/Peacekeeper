@@ -66,7 +66,7 @@ export function threatUpdate(dt) {
   if (ST.tank) tankUpdate(ST.tank, dt);
   if (ST.heli) heliUpdate(ST.heli, dt);
   for (const d of ST.drones) droneUpdate(d, dt);
-  projUpdate(dt); pilotUpdate(dt);
+  projUpdate(dt); pilotUpdate(dt); squadDrones(dt);
   if (COMPOUND.on) for (const g of COMPOUND.mgs) nestUpdate(g, dt);
   for (const w of ST.wrecks) { w.t -= dt; if (w.t <= 0 && w.burn > 0) { w.t = 0.35; w.burn -= 0.35; FX.column(w.p.clone().add(new THREE.Vector3((R() - 0.5) * 2, 0, (R() - 0.5) * 2)), w.k, 9); } }
 }
@@ -797,3 +797,103 @@ function projUpdate(dt) {
     p.g.position.addScaledVector(p.v, dt);
   }
 }
+
+// ---------------------------------------------------------------------------------------------------- the squad's drones
+// Bought for each man in the barracks (campaign buyManDrone), carried in his kit, and flown by him as he sees fit: a
+// recon quad sent up over the fight once it starts, to find them (each hostile under it marked on the map, as yours
+// does); an FPV into armour, or into a man he can see and can't reach with his rifle, well clear of his own side.
+// K sends the next man's FPV at what you're looking at (or his recon quad, if FPVs are all gone). One drone in the air
+// for the squad at a time; a recon quad that comes back lands in his kit again.
+const SQ = { list: [], next: 12, lastAsk: 0 };
+const kitOf = u => (u.man && u.man.drones) || null;
+const flyers = kind => B.units.filter(u => u.alive && u.man && !u.aboard && kitOf(u) && kitOf(u)[kind] > 0);
+export const squadDronesUp = () => SQ.list.filter(D => D.alive).length;
+export const squadDroneCount = () => { let f = 0, r = 0; for (const u of B ? B.units : []) { const k = u.alive && kitOf(u); if (k) { f += k.fpv || 0; r += k.recon || 0; } } return { fpv: f, recon: r }; };
+function launchSquad(u, kind, target, at) {
+  const k = kitOf(u); if (!k || !(k[kind] > 0)) return null;
+  k[kind]--; C.save(); B.S.drones = (B.S.drones || 0) + (C.PRICE[kind] || 0);
+  const recon = kind === "recon", { g, props, spinY } = (!recon && V.fpv()) || droneModel(recon);
+  g.position.copy(u.pos); g.position.y = Math.max(u.pos.y, height(u.pos.x, u.pos.z)) + 1.4; B.scene.add(g);
+  const D = { g, props, spinY, recon, man: u, pos: g.position, vel: new THREE.Vector3(0, 4, 0), alive: true, state: "up", t: 0, target, at: at ? at.clone() : null,
+    bat: recon ? 100 : 60, snd: FX.engineLoop("drone"), seen: 0, spotT: 0 };
+  SQ.list.push(D); FX.radioSound();
+  B.toast(recon ? `${u.name} · RECON DRONE UP` : `${u.name} · FPV UP · ${target && target.top ? "GOING FOR THE ARMOUR" : "GOING IN"}`);
+  return D;
+}
+// K: your order to the squad: the next FPV at where you look; none left, a recon quad over it
+export function orderSquadDrone() {
+  const P = B.player(); if (!P || !P.alive) return;
+  if (squadDronesUp()) { B.toast("THE SQUAD ALREADY HAS A DRONE UP"); return; }
+  const cam = B.camera, dir = cam.getWorldDirection(new THREE.Vector3()), h = B.cast(cam.position.clone(), dir, 400, P, false);
+  const at = h.point ? h.point.clone() : cam.position.clone().addScaledVector(dir, 250);
+  // (a man near where you're looking: him; armour there: it)
+  let target = null, best = 14;
+  if (ST.tank && ST.tank.alive && ST.tank.pos.distanceTo(at) < 25) target = ST.tank;
+  else for (const r of B.units) if (r.alive && r.team === "red") { const d = r.pos.distanceTo(at); if (d < best) { best = d; target = r; } }
+  if (B.units.some(u => u.alive && u.team === "blue" && u.pos.distanceTo(at) < 9)) { B.toast("TOO CLOSE TO OUR OWN · PICK A SPOT FURTHER OFF"); return; }
+  const f = flyers("fpv").sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0];
+  if (f) { launchSquad(f, "fpv", target, at); return; }
+  const r = flyers("recon")[0];
+  if (r) { launchSquad(r, "recon", null, at); return; }
+  B.toast("NO ONE IN THE SQUAD HAS A DRONE · BUY THEM IN THE BARRACKS (SQUAD)");
+}
+// the men's own judgement, every couple of seconds
+function squadThink() {
+  if (squadDronesUp() || PILOT.D) return;
+  const reds = B.units.filter(r => r.alive && r.team === "red");
+  // (armour: an FPV into it, whatever else is going on)
+  if (ST.tank && ST.tank.alive && ST.tank.aim) { const f = flyers("fpv")[0]; if (f) return void launchSquad(f, "fpv", ST.tank, null); }
+  if (!B.S.alarm || !reds.length) return;
+  // (a recon quad up once the shooting has started, while nothing is up)
+  if (!SQ.reconDone && flyers("recon").length) { SQ.reconDone = true; const near = reds.slice().sort((a, b) => a.pos.distanceTo(B.player().pos) - b.pos.distanceTo(B.player().pos))[0];
+    return void launchSquad(flyers("recon")[0], "recon", null, near.pos); }
+  // (an FPV into a man he can see, too far for his rifle to settle it: 60–260 m, and nobody of ours within 15 m of him)
+  for (const u of flyers("fpv")) for (const r of reds) { const d = r.pos.distanceTo(u.pos);
+    if (d < 60 || d > 260 || r.aboard || B.units.some(b => b.alive && b.team === "blue" && b.pos.distanceTo(r.pos) < 15)) continue;
+    if (B.visible && B.visible(u, r)) return void launchSquad(u, "fpv", r, null); }
+}
+function squadDrones(dt) {
+  SQ.next -= dt; if (SQ.next <= 0) { SQ.next = 2.5; if (B.S.time > 10 && !B.S.over) squadThink(); }
+  for (let i = SQ.list.length - 1; i >= 0; i--) {
+    const D = SQ.list[i]; D.t += dt;
+    for (const p of D.props) if (D.spinY) p.rotation.y += dt * 80; else p.rotation.z += dt * 80;
+    if (D.state === "gone") { SQ.list.splice(i, 1); continue; }
+    if (D.state === "fall") { D.vel.y -= 9.8 * dt; D.pos.addScaledVector(D.vel, dt); D.g.rotation.x += dt * 4;
+      if (D.pos.y < height(D.pos.x, D.pos.z) + 0.05) { D.state = "gone"; D.snd.stop(); } continue; }
+    D.snd.at(D.pos, 0, D.recon ? 0.35 : 0.8); D.bat -= dt;
+    const gy = height(D.pos.x, D.pos.z);
+    if (D.recon) {
+      // up, then a slow circle 45 m over where it was sent, marking every hostile under it; then home, and into his kit
+      const home = D.man.alive ? D.man.pos : null;
+      let want;
+      if (D.bat > 0 || !home) { const c = D.at || B.player().pos, a = D.t * 0.14;
+        want = new THREE.Vector3(c.x + Math.cos(a) * 30, height(c.x, c.z) + 45, c.z + Math.sin(a) * 30).sub(D.pos).clampLength(0, 11);
+        D.spotT -= dt; if (D.spotT <= 0) { D.spotT = 0.6; for (const r of B.units) if (r.alive && r.team === "red" && Math.hypot(r.pos.x - D.pos.x, r.pos.z - D.pos.z) < 75) { if (!r.sqSpotted) { r.sqSpotted = true; D.seen++; } B.spot && B.spot(r, "drone"); } }
+        if (D.bat < -30) { D.alive = false; D.state = "fall"; D.vel.set(0, 0, 0); B.toast(`${D.man.name} · RECON DRONE · BATTERY GONE`); continue; } }
+      else { const to = home.clone().setY(height(home.x, home.z) + 1.2).sub(D.pos); want = to.clone().clampLength(0, 10);
+        if (to.length() < 1.5) { D.alive = false; D.state = "gone"; D.snd.stop(); B.scene.remove(D.g); kitOf(D.man).recon++; C.save(); B.S.drones = Math.max(0, (B.S.drones || 0) - (C.PRICE.recon || 0));
+          B.toast(`${D.man.name} · RECON DRONE LANDED · ${D.seen} SPOTTED`); continue; } }
+      D.vel.lerp(want, Math.min(1, dt * 1.2)); D.pos.addScaledVector(D.vel, dt); D.g.rotation.y = Math.atan2(D.vel.x, D.vel.z);
+      continue;
+    }
+    // an FPV: up to 20 m, across, then the dive; the target gone, onto where it was going; battery out, down it comes
+    const T = D.target && (D.target.alive !== false) ? D.target : null;
+    const aim = T ? (T.top ? T.top() : T.chest || T.pos) : D.at;
+    if (!aim || D.bat <= 0) { D.alive = false; D.state = "fall"; continue; }
+    const to = aim.clone().sub(D.pos), flat = Math.hypot(to.x, to.z);
+    if (D.state === "up") { if (D.pos.y > gy + 12 || D.t > 3) D.state = "in"; }
+    if (D.state === "in" && flat < 40) D.state = "dive";
+    let want;
+    if (D.state === "up") want = new THREE.Vector3(0, 7, 0);
+    else if (D.state === "in") { want = to.clone().setY(0).normalize().multiplyScalar(26); want.y = (gy + 20 - D.pos.y) * 1.5; }
+    else want = to.clone().normalize().multiplyScalar(30);
+    D.vel.lerp(want, Math.min(1, dt * 2.5)); D.pos.addScaledVector(D.vel, dt);
+    D.g.rotation.set(0, Math.atan2(D.vel.x, D.vel.z), 0); D.g.rotateX(Math.min(0.8, D.vel.length() * 0.025));
+    if (to.length() < 1.3 || (D.state === "dive" && D.pos.y < gy + 0.2)) {
+      D.alive = false; D.state = "gone"; D.snd.stop(); B.scene.remove(D.g);
+      if (T && T.strike) T.strike(D.pos.clone()); else explode(D.pos.clone(), 5.5, 165, D.man, 0.8);
+    }
+  }
+}
+// co-op: the squad's drones in the air, as the guests are told of them (coop.js), by the man who flies each
+export const squadDroneList = () => SQ.list.filter(D => D.alive).map(D => ({ owner: D.man, p: D.pos, q: D.g.quaternion, recon: D.recon }));

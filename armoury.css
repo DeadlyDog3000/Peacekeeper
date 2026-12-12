@@ -103,3 +103,8 @@
 .mg-c button.iss { border-color: rgba(240,242,246,.55); color: var(--accent); } .mg-c button.iss:hover { background: rgba(240,242,246,.1); }
 .mg-c button.cur { border-color: rgba(200,230,160,.4); color: rgba(200,230,160,.8); background: rgba(200,230,160,.08); cursor: default; }
 .mg-c button.poor { border-color: rgba(210,110,90,.4); color: rgba(220,140,120,.75); cursor: default; }
+.man .up.drones { grid-column: 1 / -1; flex-wrap: wrap; gap: 10px; }
+.man .up.drones b { font-weight: 500; color: var(--accent); letter-spacing: .14em; margin-left: 8px; }
+.man .up.drones button.sell { border-color: rgba(240,242,246,.25); color: rgba(240,242,246,.6); }
+.man .up.drones .hint { margin-left: auto; font-size: 9px; }
+.mg-t u.lvl { text-decoration: none; color: #ffb74a; }

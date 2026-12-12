@@ -134,6 +134,9 @@ export function openArmoury(root, opt = {}) {
         <div class="up gunsel"><button class="mg-pick" data-pick="${i}">${opt.guns ? `<img src="${gunPic(opt.guns, m.gun, m.att, 200, 70)}" alt="">` : ""}<b>${C.WEAPONS[m.gun].name}</b><em>CHANGE · BUY</em></button>
           <select data-opt="${i}">${C.WEAPONS[m.gun].att.optic.filter(C.ownsAtt).map(a => `<option value="${a}" ${a === m.att.optic ? "selected" : ""}>${C.ATT.optic[a].name}</option>`).join("")}</select>
           <select data-muz="${i}">${C.WEAPONS[m.gun].att.muzzle.filter(C.ownsAtt).map(a => `<option value="${a}" ${a === m.att.muzzle ? "selected" : ""}>${C.ATT.muzzle[a].name}</option>`).join("")}</select></div>
+        <div class="up drones"><span>DRONES</span>${["fpv", "recon"].map(k => { const n = (m.drones || {})[k] || 0;
+          return `<b>${k === "fpv" ? "FPV" : "RECON"} ${n} / ${C.MAN_DRONES}</b>${n < C.MAN_DRONES ? `<button data-dr="${i}" data-k="${k}">+ ${money(C.PRICE[k])}</button>` : "<em>FULL</em>"}${n ? `<button class="sell" data-drs="${i}" data-k="${k}" title="Sell one back">−</button>` : ""}`; }).join("")}
+          <em class="hint">HE FLIES THEM HIMSELF · K SENDS ONE WHERE YOU LOOK</em></div>
       </div>`).join("")}
       ${P.squad.length < C.squadCap(P) ? `<button class="recruit" data-recruit>RECRUIT A SOLDIER<em>${money(C.PRICE.recruit)} · ${P.squad.length} / ${C.squadCap(P)}</em></button>`
         : P.squad.length < C.SQUAD_MAX ? `<p class="note">SQUAD ${P.squad.length} / ${C.squadCap(P)} · WIN A BATTLE TO LEAD ANOTHER MAN</p>` : ""}
@@ -144,6 +147,8 @@ export function openArmoury(root, opt = {}) {
     root.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => { click("press"); rifles(P.squad[+b.dataset.pick]); });
     root.querySelectorAll("[data-opt]").forEach(s => s.onchange = () => { const m = P.squad[+s.dataset.opt]; m.att.optic = s.value; changed(); });
     root.querySelectorAll("[data-muz]").forEach(s => s.onchange = () => { const m = P.squad[+s.dataset.muz]; m.att.muzzle = s.value; changed(); });
+    root.querySelectorAll("[data-dr]").forEach(b => b.onclick = () => { if (!C.buyManDrone(P.squad[+b.dataset.dr], b.dataset.k)) return flash(b, "NOT ENOUGH MONEY"); click("buy"); changed(); });
+    root.querySelectorAll("[data-drs]").forEach(b => b.onclick = () => { if (C.sellManDrone(P.squad[+b.dataset.drs], b.dataset.k)) changed(); });
     const r = root.querySelector("[data-recruit]"); if (r) r.onclick = () => { if (!C.buyRecruit()) return flash(r, "NOT ENOUGH MONEY"); changed(); };
   }
   // ---- a man's rifles: every gun the squad can carry, a card each; his own are issued with a click, the rest bought
@@ -154,10 +159,10 @@ export function openArmoury(root, opt = {}) {
     const draw = () => {
       const att = k => ({ ...C.defaultAtt(k), optic: C.ownsAtt("dot") && C.WEAPONS[k].att.optic.includes("dot") ? "dot" : C.defaultAtt(k).optic });
       el.innerHTML = `<div class="mg-box"><header><div><b>ARM ${m.name}</b><span>FUNDS ${money(P.money)} · ${(m.guns || ["m4"]).length} OWNED</span></div><button class="mg-x">DONE</button></header>
-        <div class="mg-grid">${C.SQUAD_GUNS.map(k => { const w = C.WEAPONS[k], st = C.statsFor(k, C.defaultAtt(k)), own = C.manOwns(m, k), on = m.gun === k, c = C.MAN_GUN[k];
+        <div class="mg-grid">${C.SQUAD_GUNS.map(k => { const w = C.WEAPONS[k], st = C.statsFor(k, C.defaultAtt(k)), own = C.manOwns(m, k), on = m.gun === k, c = C.manGunPrice(k), lv = C.shortBy(C.GUN_LEVEL[k]) ? C.GUN_LEVEL[k] : 0;
           return `<div class="mg-c ${on ? "on" : ""} ${own ? "own" : ""}">
             <div class="mg-pic">${opt.guns ? `<img src="${gunPic(opt.guns, k, C.defaultAtt(k), 320, 110)}" alt="">` : ""}</div>
-            <div class="mg-t"><b>${w.name}</b><span>${w.cls} · ${w.cal}</span></div>
+            <div class="mg-t"><b>${w.name}</b><span>${w.cls} · ${w.cal}${lv && !own ? ` · <u class="lvl">LEVEL ${lv}</u>` : ""}</span></div>
             <dl><dt>DAMAGE</dt><dd>${bar(st.dmgK, 110)}</dd><dt>RATE</dt><dd>${bar(w.rpm || 60, 950)}</dd><dt>RECOIL</dt><dd>${bar(st.recoilK, 2.2)}</dd><dt>MAGAZINE</dt><dd><em>${st.magSize}</em></dd></dl>
             <button data-k="${k}" class="${on ? "cur" : own ? "iss" : P.money >= c ? "buy" : "poor"}" ${on || (!own && P.money < c) ? "disabled" : ""}>${on ? "CARRYING" : own ? "ISSUE" : P.money >= c ? `BUY · ${money(c)}` : `${money(c)} · NOT ENOUGH`}</button></div>`; }).join("")}</div></div>`;
       el.querySelector(".mg-x").onclick = () => { el.remove(); changed(); };

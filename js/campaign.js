@@ -18,6 +18,23 @@ export const PRICE = {
     laser: { none: 0, peq: 350 }, mag: { std: 0, ext: 400 } },
   fpv: 250, recon: 100, recruit: 900, aim: [500, 900, 1500], armour: [400, 800, 1300],
 };
+// ---------------------------------------------------------------------------------------------------- level
+// experience from every battle (each kill, each headshot, the battle fought, more for a win); the level it makes
+// unlocks the better guns and vehicles. Not there yet, you can still buy one, but dearer: a quarter on its price for
+// each level short (two and a half times it at most)
+export const XP = { battle: 100, win: 400, kill: 40, head: 20, town: 300 };
+export const LEVEL_MAX = 30;
+export const xpFor = n => 250 * (n - 1) * n;                  // (the experience level n starts at: 2 at 500, 5 at 5,000, 10 at 22,500)
+export const levelOf = xp => { let n = 1; while (n < LEVEL_MAX && xp >= xpFor(n + 1)) n++; return n; };
+export const xpNow = (p = load()) => p.xp || 0;
+export const level = (p = load()) => levelOf(xpNow(p));
+export const GUN_LEVEL = { m4: 1, pistol: 1, mosin: 1, akm: 2, mp133: 2, vityaz: 3, l85: 4, ak12: 5, saiga: 6, g3: 7, svd: 9, rpg7: 10 };
+export const VEHICLE_LEVEL = { jeep: 2, jeepA: 4, bird: 6, heli: 8, tank: 12 };
+export const shortBy = need => Math.max(0, (need || 1) - level());
+export const markUp = need => Math.min(2.5, 1 + 0.25 * shortBy(need));
+const round50 = v => Math.round(v / 50) * 50;
+export const gunPrice = k => round50((PRICE.gun[k] || 0) * markUp(GUN_LEVEL[k]));
+export const manGunPrice = k => round50((MAN_GUN[k] || 0) * markUp(GUN_LEVEL[k]));
 export const TOWN_PRIZE = 2500;
 export const PAY = { kill: 25, head: 15, survivor: 150, squad: 15 };   // (a kill $25: the contract and the men brought home are the pay; killing is the job, not a bounty)
 export const SQUAD_MAX = 6;
@@ -155,6 +172,8 @@ export function load() {
   if (P) return P;
   try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && (s.v === 1 || s.v === 2)) P = s; } catch {}
   if (!P) P = fresh();
+  // (experience: from before levels, what the battles fought and won would have given)
+  if (P.xp == null) P.xp = (P.battles || 0) * XP.battle + (P.won || 0) * XP.win + (P.kills || 0) * XP.kill;
   // (a first-version save: its one loadout and pack become the first of the loadouts)
   if (P.v === 1) { const lo = P.loadout; lo.name = "LOADOUT 1"; lo.gear = { helmet: "ach", vest: "rig", pack: "patrol", radio: "hand" }; lo.orders = ["follow", "hold"]; lo.pack = P.pack;
     delete P.loadout; delete P.pack; P.loadouts = [lo]; P.cur = 0; P.owned.gear = ["ach", "rig", "assault", "patrol", "hand"]; P.owned.orders = ["follow", "hold", "move", "assault"]; P.v = 2; }
@@ -216,7 +235,7 @@ function vehicleBook() { const p = load(); p.vehicles = p.vehicles || {}; p.wrec
   return p; }
 export const ownsVehicle = k => !!vehicleBook().vehicles[k];
 export const vehicleWrecked = k => !!vehicleBook().wrecked[k];
-export const vehiclePrice = k => VEHICLES[k].price;
+export const vehiclePrice = k => round50(VEHICLES[k].price * markUp(VEHICLE_LEVEL[k]));
 export const wreckRepairPrice = k => Math.round(VEHICLES[k].price * 0.3 / 50) * 50;
 export function buyVehicle(k) { const p = vehicleBook(), c = vehiclePrice(k); if (p.money < c) return false; p.money -= c; p.vehicles[k] = true; delete p.wrecked[k]; save(); return true; }
 export function repairWreck(k) { const p = vehicleBook(), c = wreckRepairPrice(k); if (!p.wrecked[k] || p.money < c) return false; p.money -= c; delete p.wrecked[k]; save(); return true; }
@@ -239,7 +258,7 @@ export function gearStats(lo = load().loadout) { return { head: GEAR.helmet[lo.g
 // ---------------------------------------------------------------------------------------------------- buying
 export const ownsGun = k => load().owned.guns.includes(k);
 export const ownsAtt = a => load().owned.att.includes(a);
-export function buyGun(k) { const p = load(), c = PRICE.gun[k]; if (ownsGun(k) || p.money < c) return false; p.money -= c; p.owned.guns.push(k); save(); return true; }
+export function buyGun(k) { const p = load(), c = gunPrice(k); if (ownsGun(k) || p.money < c) return false; p.money -= c; p.owned.guns.push(k); save(); return true; }
 export function attPrice(slot, a) { return (PRICE.att[slot] || {})[a] ?? 0; }
 export function buyAtt(slot, a) { const p = load(), c = attPrice(slot, a); if (ownsAtt(a) || p.money < c) return false; p.money -= c; p.owned.att.push(a); save(); return true; }
 export function buyRecruit() {
@@ -257,9 +276,15 @@ export function upgrade(m, what) {
 // attachments you own
 export const SQUAD_GUNS = ["m4", "akm", "ak12", "vityaz", "l85", "g3", "mp133", "saiga", "mosin", "svd"];
 export const MAN_GUN = { m4: 0, akm: 450, ak12: 850, vityaz: 600, l85: 750, g3: 1100, mp133: 500, saiga: 950, mosin: 350, svd: 1800 };
+// a squad man's drones: FPVs and recon quads bought for him, carried in his kit and flown by him in battle (threats.js),
+// two of each at most. One flown is gone (paid back when the battle's won, as yours are); a recon quad that lands comes back
+export const MAN_DRONES = 2;
+export function buyManDrone(m, kind) { const p = load(), c = PRICE[kind]; m.drones = m.drones || { fpv: 0, recon: 0 };
+  if (!c || (m.drones[kind] || 0) >= MAN_DRONES || p.money < c) return false; p.money -= c; m.drones[kind] = (m.drones[kind] || 0) + 1; save(); return true; }
+export function sellManDrone(m, kind) { const p = load(); if (!m.drones || !(m.drones[kind] > 0)) return false; m.drones[kind]--; p.money += PRICE[kind]; save(); return true; }
 export const manOwns = (m, k) => k === "m4" || (m.guns || []).includes(k);
 export function equipMan(m, gun, att) { if (!manOwns(m, gun)) return false; m.gun = gun; m.att = att; save(); return true; }
-export function buyManGun(m, k) { const p = load(), c = MAN_GUN[k]; if (c === undefined || manOwns(m, k) || p.money < c) return false; p.money -= c; (m.guns = m.guns || ["m4"]).push(k); save(); return true; }
+export function buyManGun(m, k) { const p = load(), c = MAN_GUN[k] === undefined ? undefined : manGunPrice(k); if (c === undefined || manOwns(m, k) || p.money < c) return false; p.money -= c; (m.guns = m.guns || ["m4"]).push(k); save(); return true; }
 
 // what a squad man is, in the fight: how fast he finds a target and how true he shoots, how much a hit takes off him
 export function manStats(m) { const g = (GRADES[m.grade] || GRADES.steady).k; return { react: (1 - m.aim * 0.18) / g, spread: (1 - m.aim * 0.2) / g, armour: 1 - m.armour * 0.15 }; }
@@ -338,11 +363,12 @@ export function settle({ won, banked = false, kills, heads, squadKills = 0, bonu
   if (won && town) { pay += TOWN_PRIZE; lines.push({ t: "TOWN TAKEN · THE FRONT MOVES", v: TOWN_PRIZE }); }
   if (won && drones) { pay += drones; lines.push({ t: "DRONES PAID BACK", v: drones }); }
   p.money += pay - paid; p.earned += pay - paid; p.battles++; p.kills += kills; if (won) p.won++;
+  const lvl0 = level(p), xp = XP.battle + kills * XP.kill + heads * XP.head + (won ? XP.win : 0) + (won && town ? XP.town : 0); p.xp = (p.xp || 0) + xp;
   for (const s of squad) { const m = p.squad.find(x => x.id === s.id); if (!m) continue; m.battles++; m.kills += s.kills || 0; }
   const lost = squad.filter(s => !s.alive).map(s => s.id);
   p.squad = p.squad.filter(m => !lost.includes(m.id));
   if (order) p.orders = (p.orders || []).filter(o => o.id !== order.id);
   if (!p.orders || p.orders.length < 2) p.orders = null;
-  save(); return { pay, lost: lost.length, lines, money: p.money, forfeit: dead && !coop };
+  save(); return { pay, lost: lost.length, lines, money: p.money, forfeit: dead && !coop, xp, level: level(p), up: level(p) > lvl0 };
 }
 export { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt };

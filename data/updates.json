@@ -1,5 +1,18 @@
 [
  {
+  "v": "0.3.24",
+  "date": "2026-12-12",
+  "title": "Squad drones, friends and lobby chat, levels, and Peacekeeper in your browser",
+  "notes": [
+   "Drones for your squad: in SQUAD, buy each man up to two FPVs and two recon quads. He flies them himself: a recon quad up over the fight once the shooting starts, marking every hostile under it on your map, then home into his kit; an FPV into armour, or into a man he can see too far off for his rifle. K sends the next man's FPV at whatever you're looking at",
+   "FRIENDS: a new tab with your friend code. Add a friend by theirs; once they accept you see when they're on, whether they're in the menu or a battle, and JOIN puts you into their battle when it has room. Your solo battles are open to your friends unless you turn it off in OPTIONS (alone, a battle still pauses like a solo one, and pays like one)",
+   "Lobby chat in the FRIENDS tab, for everyone who's on",
+   "Levels: every battle earns experience (more for kills, headshots and a win), shown at the top of the menu. The better guns and vehicles each have a level: below it you can still buy one, but at a quarter more for every level short",
+   "The base's machine gunners hold their fire for tanks, helicopters, men out past the tree line and anyone shooting at them, and leave the rest of the fight to you",
+   "Play in your browser: the alpha page has a Play in your browser button. If the computer can't keep it smooth, the game says so and points you to the download"
+  ]
+ },
+ {
   "v": "0.3.23",
   "date": "2026-12-12",
   "title": "A cleaner crosshair; co-op waits for you to deploy; the fallen stay fallen",

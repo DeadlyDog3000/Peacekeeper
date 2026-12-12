@@ -26,7 +26,7 @@
 import * as THREE from "three";
 import * as FX from "./fx.js";
 import * as V from "./vehicles.js";
-import { height, MOTOR, BLOCK, COLLIDE, LIMIT, EDGE, roadX, BASE } from "./world.js";
+import { height, MOTOR, BLOCK, COLLIDE, LIMIT, EDGE, roadX, BASE, BELTS } from "./world.js";
 import { explode, TARGETS } from "./threats.js";
 import * as C from "../campaign.js";
 
@@ -743,19 +743,33 @@ function nestStep(n, dt, IN) {
     if (IN && IN.fire && n.fireT <= 0) { n.fireT = 0.085; nestRound(n, P, 0.006 + (IN.aim ? 0 : 0.004), true); }
     return;
   }
-  // (his man on it: on the nearest hostile in the arc he can see, the gun traversed to him at a man's pace, bursts)
+  // (his man on it: the gun traversed at a man's pace, bursts. He fires on armour and helicopters; on a man only if
+  //  he's out past the tree line from the gun, or shooting at the gun or the base — the fight in the fields and the
+  //  streets close by is the squad's, not his)
   const man = n.g.crew; if (!man || !man.alive || man.ai.off) return;
   const from = n.g.gun.muzzle.getWorldPosition(new THREE.Vector3());
   n.look -= dt;
   if (n.look <= 0) { n.look = 0.5; n.aim = null; let bd = 260;
-    for (const u of B.units) { if (!u.alive || u.team !== "red" || u.aboard) continue;
+    const t = B.S.time;
+    for (const T of TARGETS) { if (!T.alive || T.team === "blue" || !(T.air || T.armour) || !T.pos) continue;
+      const d = T.pos.distanceTo(from); if (d > 400) continue;
+      let a = Math.atan2(T.pos.x - from.x, T.pos.z - from.z) - n.yaw; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; if (Math.abs(a) > NEST_ARC) continue;
+      const aim = T.chest || T.pos, dir = aim.clone().sub(from), L = dir.length(); dir.normalize(); const h = B.cast(from.clone().addScaledVector(dir, 0.3), dir, L, man, true);
+      if (h.point && h.t < L - 2 && h.target !== T) continue;
+      n.aim = T; bd = -1; break; }
+    const belts = [-151, ...BELTS.map(b => b.z)];
+    const past = u => belts.some(z => (from.z < z - 2 && u.pos.z > z + 2) || (from.z > z + 2 && u.pos.z < z - 2));
+    const firing = u => u.ai && (u.ai.target === man || u.ai.target === n || u.ai.target === B.player() && DV.in === n)
+      || (man.hitBy === u && t - (man.hitT || -99) < 10) || (u.ai && u.ai.target && u.ai.target.crew && u.ai.target.ai && u.ai.target.ai.gunner);
+    if (bd >= 0) for (const u of B.units) { if (!u.alive || u.team !== "red" || u.aboard) continue;
+      if (!past(u) && !firing(u)) continue;
       const d = u.pos.distanceTo(from); if (d > bd) continue;
       let a = Math.atan2(u.pos.x - from.x, u.pos.z - from.z) - n.yaw; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; if (Math.abs(a) > NEST_ARC) continue;
       const dir = u.chest.sub(from), L = dir.length(); dir.normalize(); const h = B.cast(from.clone().addScaledVector(dir, 0.3), dir, L, man, true);
       if (h.point && h.t < L - 1 && h.unit !== u) continue;
       bd = d; n.aim = u; } }
   if (!n.aim || !n.aim.alive) { n.burst = 0; return; }
-  const to = n.aim.chest.sub(from); let dd = Math.atan2(to.x, to.z) - n.yaw - piv.rotation.y; while (dd > Math.PI) dd -= Math.PI * 2; while (dd < -Math.PI) dd += Math.PI * 2;
+  const to = n.aim.chest.clone().sub(from); let dd = Math.atan2(to.x, to.z) - n.yaw - piv.rotation.y; while (dd > Math.PI) dd -= Math.PI * 2; while (dd < -Math.PI) dd += Math.PI * 2;
   piv.rotation.y += Math.sign(dd) * Math.min(Math.abs(dd), dt * 1.6); lift(n).rotation.x = -THREE.MathUtils.clamp(Math.atan2(to.y, Math.hypot(to.x, to.z)), NEST_LO, NEST_HI);
   man.yaw = n.yaw + piv.rotation.y;
   if (Math.abs(dd) > 0.08 || n.fireT > 0) return;
@@ -928,7 +942,7 @@ function drawPortal() {
     else { btn = `NEED ${fmt(C.vehiclePrice(c.k) - money)} MORE`; cls = "off poor"; }
     return `<div class="pc"><div class="pc-l"><b>${c.name}</b><em>${c.sub}</em>
         <dl><dt>ARMOUR</dt><dd>${c.armour}</dd><dt>SEATS</dt><dd>${c.seats}</dd><dt>SPEED</dt><dd>${c.speed} km/h</dd><dt>ARMED</dt><dd>${c.arm}</dd></dl>
-        <span class="pc-price">${owned ? (C.vehicleWrecked(c.k) ? "OWNED · WRECKED" : "OWNED") : fmt(V0.price)}</span></div>
+        <span class="pc-price">${owned ? (C.vehicleWrecked(c.k) ? "OWNED · WRECKED" : "OWNED") : fmt(C.vehiclePrice(c.k)) + (C.shortBy(C.VEHICLE_LEVEL[c.k]) ? ` · LEVEL ${C.VEHICLE_LEVEL[c.k]} (+${Math.round((C.markUp(C.VEHICLE_LEVEL[c.k]) - 1) * 100)}% UNTIL THEN)` : "")}</span></div>
       <div class="pc-r">${PIC[c.k] ? `<img src="${PIC[c.k]}" alt="">` : ""}<button class="pc-go ${cls}" data-k="${c.k}" ${btn === "ORDER" ? "data-buy" : ""} ${cls.includes("off") ? "disabled" : ""}>${btn}</button></div></div>`; }).join("");
   portalEl.innerHTML = `<div class="pt"><div class="pt-scr">
     <header><div class="pt-band"><i></i><div><b>VEHICLE REQUEST</b><span>MOTOR POOL · ${B.VILLAGE ? B.VILLAGE + " · " : ""}FUNDS ${fmt(money)}</span></div></div><button class="pt-x">RETURN</button></header>

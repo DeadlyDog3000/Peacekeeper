@@ -137,7 +137,7 @@ export function openGunsmith(root, opt) {
       head.textContent = slot === "p" ? "PRIMARY WEAPON SYSTEM" : "SECONDARY WEAPON SYSTEM";
       box.className = "gs-list two";
       box.innerHTML = list.map(k => { const w = C.WEAPONS[k], own = C.ownsGun(k);
-        return `<button class="gs-card ${k === B.key ? "on" : ""}" data-gun="${k}"><img src="${gunIcon(opt.guns, k, C.defaultAtt(k))}" alt=""><b>${w.name}</b><span>${w.cls}</span>${own ? (k === A.key ? "<em class='eq'>EQUIPPED</em>" : "") : `<em>${money(C.PRICE.gun[k])}</em>`}</button>`; }).join("");
+        return `<button class="gs-card ${k === B.key ? "on" : ""}" data-gun="${k}"><img src="${gunIcon(opt.guns, k, C.defaultAtt(k))}" alt=""><b>${w.name}</b><span>${w.cls}</span>${own ? (k === A.key ? "<em class='eq'>EQUIPPED</em>" : "") : `<em>${money(C.gunPrice(k))}${C.shortBy(C.GUN_LEVEL[k]) ? ` · LVL ${C.GUN_LEVEL[k]}` : ""}</em>`}</button>`; }).join("");
       box.querySelectorAll("[data-gun]").forEach(b => b.onclick = () => { const k = b.dataset.gun; if (k === B.key) return; B = { key: k, att: C.defaultAtt(k) }; if (C.ownsGun(k) && k === A.key) B.att = { ...A.att }; changed(true); });
     } else {
       const s = panel, w = W(); head.textContent = SLOT_NAME[s];
@@ -152,7 +152,7 @@ export function openGunsmith(root, opt) {
 
   // ---- the cart: what B needs that isn't owned
   function cart() {
-    const out = []; if (!C.ownsGun(B.key)) out.push({ kind: "gun", id: B.key, name: C.WEAPONS[B.key].name, price: C.PRICE.gun[B.key] });
+    const out = []; if (!C.ownsGun(B.key)) out.push({ kind: "gun", id: B.key, name: C.WEAPONS[B.key].name, price: C.gunPrice(B.key) });
     for (const s of ["muzzle", "optic", "laser", "mag"]) { const a = B.att[s]; if (a && !C.ownsAtt(a)) out.push({ kind: "att", s, id: a, name: C.ATT[s][a].name, price: C.attPrice(s, a) }); }
     return out;
   }

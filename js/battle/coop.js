@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { room } from "../net.js";
 import { defaultAtt } from "../arms.js";
 import * as V from "./voice.js";
-import { myDrone, droneProxy } from "./threats.js";
+import { myDrone, droneProxy, squadDroneList } from "./threats.js";
 
 let X = null, R = null, role = null, sendT = 0, nid = 0;
 const remotes = [null, null, null];    // host: the guests' men, by their seat in the room
@@ -18,6 +18,11 @@ let selfId = -1, mySeat = null;                       // guest: his own man's id
 const f2 = v => Math.round(v * 100) / 100;
 
 export const coop = () => role;
+// (the host: how many guests are in now, and whether anyone has joined at all — alone, his battle is a solo one: it
+// pauses, and the pay is a solo battle's)
+let everJoined = false;
+export const guestCount = () => remotes.filter(Boolean).length;
+export const hadGuests = () => role === "guest" || everJoined;
 // callsigns: each man's own, kept on his machine; shown over the other players' heads
 const clean = v => String(v || "").toUpperCase().replace(/[^A-Z0-9 _.-]/g, "").trim().slice(0, 14);
 const myName = () => { try { return clean(localStorage.getItem("peacekeeper.callsign")) || "SOLDIER"; } catch { return "SOLDIER"; } };
@@ -29,7 +34,7 @@ export function initCoop(ctx) {
   R = room(ctx.code, role); V.start(R, role, ctx.toast);
   if (role === "host") {
     R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} · OPEN`))
-     .on("join", j => { const i = j.from; drop(i); const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
+     .on("join", j => { const i = j.from; drop(i); everJoined = true; const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
         const u = new X.Unit(X.guestT, "blue", "GUEST " + (i + 1), at, p.yaw); u.remote = true; u.seat = i; u.net = { p: at.clone(), yaw: p.yaw, pitch: 0 }; remotes[i] = u; id(u);
         R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed, point: X.point || "", kind: X.defend ? "defend" : "" }); namesT = 0; V.peer(i); })
      .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return; const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (first) X.toast(`${n} HAS JOINED`); })
@@ -107,6 +112,7 @@ export function coopUpdate(dt) {
     const u = X.units.map(o => [id(o), o.team === "red" ? 1 : 0, f2(o.pos.x), f2(o.pos.y), f2(o.pos.z), f2(o.yaw), f2(o.pitch), o.alive ? 1 : 0, o.prone ? 2 : o.crouch ? 1 : 0, o.speed > 3.5 ? 1 : 0]);
     const d = []; const mine = packDrone(myDrone()); if (mine) d.push([id(X.player()), ...mine]);
     for (const g of remotes) if (g && g.alive && g.netDrone) d.push([g.nid, ...g.netDrone]);
+    for (const q of squadDroneList()) d.push([id(q.owner), ...packDrone(q)]);
     R.send({ t: "snap", u, s: shots.splice(0), d });
     // (who's who, every few seconds: a guest who joins late learns every name)
     namesT -= 0.1; if (namesT <= 0) { namesT = 2; R.send({ t: "names", m: [[id(X.player()), myName()], ...remotes.filter(u => u && u.tagName).map(u => [id(u), u.tagName])] }); }

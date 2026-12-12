@@ -367,3 +367,29 @@ svg.zin .pt text.minor, .pt:hover text.minor, .pt.on text.minor { display: inlin
 #updList h4 { margin: 4px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
 #updList ul { margin: 0; padding-left: 16px; }
 #updList li { font-size: 12px; line-height: 1.45; margin: 3px 0; opacity: .88; }
+
+/* ---- FRIENDS: the friend list and the lobby's chat */
+.panel.fr { width: min(760px, 62vw); flex-direction: row; align-items: stretch; }
+.fr .card { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.tab i:empty { display: none; }
+.tab i { font-style: normal; display: inline-block; min-width: 16px; padding: 0 4px; margin-left: 4px; background: #ff6a55; color: #0a0b0d; font-size: 10px; border-radius: 8px; }
+.frhint { margin-left: auto; font-style: normal; font-size: 10px; letter-spacing: .2em; color: var(--dim); }
+#frCode { user-select: all; letter-spacing: .3em; }
+.frAdd, .chRow { display: flex; gap: 8px; padding: 10px 14px; }
+.frAdd input, .chRow input { flex: 1; min-width: 0; background: rgba(10,11,13,.8); color: var(--accent); border: 1px solid rgba(240,242,246,.25); font: inherit; font-size: 12px; letter-spacing: .14em; padding: 6px 8px; }
+.frNote { margin: 0 14px; min-height: 14px; font-size: 11px; letter-spacing: .12em; color: var(--dim); }
+#frList, #frAsks { overflow-y: auto; }
+#frList { flex: 1; }
+.frm { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.frm i { width: 8px; height: 8px; border-radius: 50%; background: rgba(240,242,246,.2); flex: none; }
+.frm.on i { background: #8fd16a; box-shadow: 0 0 6px #8fd16a; } .frm.bat i { background: #ffb74a; box-shadow: 0 0 6px #ffb74a; }
+.frm div { flex: 1; min-width: 0; } .frm b { display: block; font-size: 14px; font-weight: 500; letter-spacing: .12em; }
+.frm span { font-size: 10px; letter-spacing: .18em; color: var(--dim); }
+.frm button { padding: 5px 10px; font-size: 11px; }
+.frm .x { border-color: rgba(240,242,246,.2); color: var(--dim); }
+.frm.ask { background: rgba(255,183,74,.08); }
+.frEmpty { padding: 18px 14px; font-size: 12px; line-height: 1.6; color: var(--dim); letter-spacing: .06em; }
+#chLog { flex: 1; overflow-y: auto; padding: 8px 14px; font-size: 13px; line-height: 1.5; min-height: 120px; }
+#chLog p { margin: 0 0 4px; word-wrap: break-word; } #chLog p b { font-weight: 600; letter-spacing: .08em; margin-right: 6px; color: var(--accent); }
+#chLog p.mine b { color: #8fd16a; } #chLog p.sys { color: var(--dim); font-size: 11px; letter-spacing: .12em; }
+@media (max-width: 900px) { .panel.fr { flex-direction: column; width: auto; } }

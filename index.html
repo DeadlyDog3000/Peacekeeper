@@ -39,6 +39,7 @@
       <button class="tab on" data-tab="map">WAR MAP</button>
       <button class="tab" data-tab="loadout">LOADOUT</button>
       <button class="tab" data-tab="squad">SQUAD</button>
+      <button class="tab" data-tab="friends">FRIENDS <i id="frBadge"></i></button>
       <button class="tab" data-tab="options">OPTIONS</button>
       <button class="tab" data-tab="updates">UPDATES</button>
     </nav>
@@ -74,6 +75,23 @@
   <!-- SQUAD: the men you lead, stood with you on the roof; the card on the right hires, trains, armours and arms them -->
   <section id="pSquad" class="panel sq"><div class="card sqcard" id="sqBox"></div></section>
 
+  <!-- FRIENDS: your friend code, your friends (online, in the menu or a battle, JOIN when there's room), requests;
+       the lobby's chat beside it -->
+  <section id="pFriends" class="panel fr">
+    <div class="card frcard">
+      <div class="cardhead"><span>FRIENDS</span><b id="frCode">—</b><em class="frhint">YOUR FRIEND CODE</em></div>
+      <div class="frAdd"><input id="frIn" maxlength="7" placeholder="A FRIEND'S CODE" spellcheck="false" autocomplete="off"><button class="go" id="frSend">ADD FRIEND</button></div>
+      <p class="frNote" id="frNote"></p>
+      <div id="frAsks"></div>
+      <div id="frList"></div>
+    </div>
+    <div class="card chcard">
+      <div class="cardhead"><span>LOBBY</span><b>CHAT</b><em class="live" id="chOnline"></em></div>
+      <div id="chLog"></div>
+      <div class="chRow"><input id="chIn" maxlength="140" placeholder="SAY SOMETHING · ENTER TO SEND" spellcheck="false" autocomplete="off"><button class="go" id="chSend">SEND</button></div>
+    </div>
+  </section>
+
   <section id="pOptions" class="panel">
     <div class="card list">
       <div class="cardhead"><span>OPTIONS</span><b>SETTINGS</b></div>
@@ -82,6 +100,7 @@
       <label class="setting">FIELD OF VIEW <input type="range" min="60" max="100" value="75" id="optFov"></label>
       <label class="setting">SHADOWS <select id="optShadows"><option value="2">HIGH</option><option value="1">LOW</option><option value="0">OFF</option></select></label>
       <label class="setting">GRAPHICS <select id="optGfx"><option value="cinematic">CINEMATIC</option><option value="standard">STANDARD</option><option value="performance">PERFORMANCE</option></select></label>
+      <label class="setting">FRIENDS CAN JOIN MY BATTLES <select id="optOpen"><option value="1">YES</option><option value="0">NO</option></select></label>
       <label class="setting">TURN SOLDIER <span class="hint">drag him</span></label>
       <p class="credits">MODELS · "Tank T-80U" by javanilga, "Combat FPV drone" by Amaranthus_retroflexus and "Russian Transport Heli" by
         Mateusz Woliński (jeandiz), Sketchfab, CC BY 4.0 · M4A1, AKM and small arms from OpenGameArt, CC0 · pistol by Loafbrr · MakeHuman, CC0 ·

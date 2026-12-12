@@ -14,6 +14,10 @@
 //   WS   /pk/coop?room=CODE&role=host|guest
 //                           a co-op room: the host's battle is the real one; what the host sends goes to every guest,
 //                           what a guest sends goes to the host (marked with which guest). Four in a room at most.
+//   WS   /pk/lobby?id=ID     the lobby: everyone in the menu or a battle. Its chat (the last forty lines, kept in memory
+//                           only), and friends: each player has a friend code (made from his id, so it never shows the
+//                           id itself); a request sent by code, accepted on the other side, makes two friends. A friend
+//                           in a battle with room for more shows JOIN, and only friends are told his room.
 //
 // The enemy attacks by itself, now and then: one assault at a time, twenty to forty quiet minutes after the last ends; its garrison holds
 // out for two minutes, then calls for reinforcements for four. Won there, it holds; lost, or no one came, it's theirs.
@@ -21,6 +25,8 @@
 //
 // What it keeps: who holds each town and the battles under way (war.json beside it). Nothing about anyone: the beat
 // ids live in memory for two minutes, the addresses for the minute between results.
+// friends.json: for each friend code, the callsign last used with it, its friends' codes and the requests waiting
+// for it, and the day it was last seen (a code not seen for a year, with no friends, is forgotten). The chat isn't kept.
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto");
 // (the caller's address, for the rate limit: behind Caddy on this machine, the last X-Forwarded-For — Caddy's own entry)
@@ -136,6 +142,7 @@ const ROOMS = new Map();   // code -> { host, guests: [sock|null ×3] }
 const CODE = /^[A-Z0-9]{5}$/;
 server.on("upgrade", (req, socket) => {
   const url = new URL(req.url, "http://x");
+  if (url.pathname === "/pk/lobby") return lobby(req, socket, url);
   if (url.pathname !== "/pk/coop") return socket.destroy();
   const code = (url.searchParams.get("room") || "").toUpperCase(), role = url.searchParams.get("role");
   if (!CODE.test(code) || (role !== "host" && role !== "guest")) return socket.destroy();
@@ -157,6 +164,72 @@ server.on("upgrade", (req, socket) => {
     ws.onclose = () => { if (room.host.open) room.host.send({ t: "leave", from: i }); room.guests[i] = null; };
   }
 });
+// ---------------------------------------------------------------------------------------------------- the lobby
+// friends.json: { code: { n: callsign, f: [codes], q: [codes asking], d: day last seen } }
+const SFILE = path.join(__dirname, "friends.json");
+let SOC = {}; try { SOC = JSON.parse(fs.readFileSync(SFILE, "utf8")) || {}; } catch {}
+let sdirty = false;
+const ssave = () => { if (!sdirty) return; sdirty = false; fs.writeFile(SFILE + ".tmp", JSON.stringify(SOC), e => { if (!e) fs.rename(SFILE + ".tmp", SFILE, () => {}); }); };
+setInterval(ssave, 10000);
+const today = () => Math.floor(Date.now() / 864e5);
+// (forgotten: a code not seen for a year that has no friends)
+setInterval(() => { const d = today(); for (const c in SOC) { const r = SOC[c]; if (d - (r.d || 0) > 365 && !(r.f || []).length) { delete SOC[c]; sdirty = true; } } }, 6 * 3600e3);
+const FCODE = /^[A-Z2-9]{6}$/;
+const fcode = id => { const h = crypto.createHash("sha256").update("peacekeeper-friend:" + id).digest(); return Array.from(h.subarray(0, 6), b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join(""); };
+const rec = c => SOC[c] || (SOC[c] = { n: "SOLDIER", f: [], q: [], d: today() });
+const cleanName = v => String(v || "").toUpperCase().replace(/[^A-Z0-9 _.-]/g, "").trim().slice(0, 14) || "SOLDIER";
+const cleanMsg = v => String(v || "").replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 140);
+const LOBBY = new Map();     // code -> Set of sockets (a player in two windows counts once)
+const CHAT = [];             // the last forty lines: { n, m, at }
+const LOBIP = new Map();     // address -> sockets open (eight at most)
+function roomInfo(code) { const r = code && ROOMS.get(code); if (!r || !r.host || !r.host.open) return null; return { room: code, free: r.guests.filter(g => !g || !g.open).length }; }
+// what a player's friends see of him: online, where, and his battle's room if there's a place in it
+function statusOf(c) { const ss = LOBBY.get(c); if (!ss || !ss.size) return { online: false };
+  let best = null; for (const s of ss) { const st = s.st || {}; if (!best || (st.where === "battle" && best.where !== "battle")) best = st; }
+  const o = { online: true, where: best.where || "menu" };
+  if (best.where === "battle") { const ri = roomInfo(best.room); if (ri) { o.room = ri.room; o.free = ri.free; } o.point = best.point || ""; o.town = best.town || ""; }
+  return o; }
+function friendsOf(c) { const r = rec(c);
+  return { t: "friends", me: c, name: r.n, list: r.f.map(f => ({ code: f, name: (SOC[f] || {}).n || "SOLDIER", ...statusOf(f) })), asks: r.q.map(f => ({ code: f, name: (SOC[f] || {}).n || "SOLDIER" })) }; }
+const tell = (c, o) => { for (const s of LOBBY.get(c) || []) s.send(o); };
+const tellFriends = c => { tell(c, friendsOf(c)); for (const f of rec(c).f) if (LOBBY.has(f)) tell(f, friendsOf(f)); };
+const countOnline = () => { let n = 0; for (const ss of LOBBY.values()) if (ss.size) n++; return n; };
+// (every so often, the rooms filling and emptying: friends' JOIN buttons kept true)
+setInterval(() => { for (const c of LOBBY.keys()) tell(c, friendsOf(c)); }, 8000);
+function lobby(req, socket, url) {
+  const id = url.searchParams.get("id") || "", ip = ipOf(req);
+  if (!ID.test(id) || (LOBIP.get(ip) || 0) >= 8) return socket.destroy();
+  const ws = upgrade(req, socket); if (!ws) return;
+  LOBIP.set(ip, (LOBIP.get(ip) || 0) + 1);
+  const c = fcode(id), r = rec(c); r.d = today(); sdirty = true;
+  if (!LOBBY.has(c)) LOBBY.set(c, new Set()); LOBBY.get(c).add(ws);
+  ws.st = { where: "menu" }; let lastSay = 0, lastAsk = 0, said = 0;
+  ws.send({ t: "chat", list: CHAT.slice(-40), online: countOnline() }); tellFriends(c);
+  ws.onmessage = m => { if (m.length > 2000) return; const j = safe(m); if (!j) return; const now = Date.now();
+    if (j.t === "hi") { const n = cleanName(j.n); if (n !== r.n) { r.n = n; sdirty = true; }
+      ws.st = { where: j.where === "battle" ? "battle" : "menu", room: CODE.test(String(j.room || "")) ? j.room : null, point: String(j.point || "").slice(0, 24), town: cleanName(j.town).slice(0, 24) };
+      tellFriends(c); return; }
+    if (j.t === "say") { const msg = cleanMsg(j.m); if (!msg) return;
+      // (a line a second and a half at most, and twenty a minute)
+      if (now - lastSay < 1500) return ws.send({ t: "note", why: "SLOW DOWN" }); if (now - lastSay > 60e3) said = 0; if (++said > 20) return ws.send({ t: "note", why: "SLOW DOWN" });
+      lastSay = now; const line = { n: r.n, m: msg, at: now, c }; CHAT.push(line); if (CHAT.length > 40) CHAT.shift();
+      for (const ss of LOBBY.values()) for (const s of ss) s.send({ t: "chat", line }); return; }
+    const o = String(j.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!FCODE.test(o)) return ws.send({ t: "note", why: "A FRIEND CODE IS SIX LETTERS AND NUMBERS" });
+    if (j.t === "add") { if (o === c) return ws.send({ t: "note", why: "THAT'S YOUR OWN CODE" });
+      if (now - lastAsk < 3000) return ws.send({ t: "note", why: "SLOW DOWN" }); lastAsk = now;
+      if (!SOC[o]) return ws.send({ t: "note", why: "NO ONE HAS THAT CODE YET" });
+      const t = SOC[o]; if (t.f.includes(c)) return ws.send({ t: "note", why: "ALREADY FRIENDS" });
+      // (he'd asked you already: that's a yes both ways)
+      if (r.q.includes(o)) { r.q = r.q.filter(x => x !== o); if (!r.f.includes(o)) r.f.push(o); if (!t.f.includes(c)) t.f.push(c); sdirty = true; tellFriends(c); tellFriends(o); return; }
+      if (!t.q.includes(c)) { t.q.push(c); if (t.q.length > 50) t.q.shift(); sdirty = true; }
+      ws.send({ t: "note", why: "REQUEST SENT TO " + t.n }); tell(o, friendsOf(o)); return; }
+    if (j.t === "accept") { if (!r.q.includes(o) || !SOC[o]) return; r.q = r.q.filter(x => x !== o); if (!r.f.includes(o)) r.f.push(o); if (!SOC[o].f.includes(c)) SOC[o].f.push(c); r.f = r.f.slice(-200); sdirty = true; tellFriends(c); tellFriends(o); return; }
+    if (j.t === "decline") { r.q = r.q.filter(x => x !== o); sdirty = true; tell(c, friendsOf(c)); return; }
+    if (j.t === "remove") { r.f = r.f.filter(x => x !== o); if (SOC[o]) SOC[o].f = SOC[o].f.filter(x => x !== c); sdirty = true; tellFriends(c); tell(o, friendsOf(o)); return; }
+  };
+  ws.onclose = () => { const ss = LOBBY.get(c); if (ss) { ss.delete(ws); if (!ss.size) LOBBY.delete(c); } LOBIP.set(ip, Math.max(0, (LOBIP.get(ip) || 1) - 1)); if (!LOBIP.get(ip)) LOBIP.delete(ip); tellFriends(c); };
+}
 const safe = m => { try { const j = JSON.parse(m); return j && typeof j === "object" ? j : null; } catch { return null; } };
 
 // ---------------------------------------------------------------------------------------------------- a small WebSocket (RFC 6455)
@@ -199,4 +272,4 @@ function upgrade(req, socket) {
 }
 
 server.listen(PORT, "127.0.0.1", () => console.log(`peacekeeper server on ${PORT}`));
-process.on("SIGTERM", () => { dirty = true; save(); setTimeout(() => process.exit(0), 300); });
+process.on("SIGTERM", () => { dirty = true; save(); sdirty = true; ssave(); setTimeout(() => process.exit(0), 300); });

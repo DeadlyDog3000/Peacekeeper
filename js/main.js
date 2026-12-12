@@ -1,5 +1,5 @@
 // PEACEKEEPER — the main menu: tabs, the War Map card and the whole war map, loadout and options.
-import { startSoldier, setCamo, setHelmet, setShadows, setFov, S, soldierGuns, boneScreen, setGear, setPrimary, frameFull, setSquad, frameSquad } from "./soldier.js";
+import { startSoldier, setCamo, setHelmet, setShadows, setFov, S, soldierGuns, boneScreen, setGear, setPrimary, frameFull, setSquad, frameSquad, soldierRenderer } from "./soldier.js";
 import * as C from "./campaign.js";
 import { gunIcon, openGunsmith } from "./gunsmith.js";
 import { openGear, gearIcon } from "./gearui.js";
@@ -10,6 +10,8 @@ import { startMusic, setMusicVolume, renderMusic } from "./music.js";
 import { setClickVolume } from "./clicks.js";
 import { loadProjection, buildMap, sectorOf } from "./warmap.js";
 import { getWar, lastWar, keepBeating, room, newCode, deployTo, LIVE, STALE, testing } from "./net.js";
+import * as LB from "./lobby.js";
+import { watchSpeed } from "./browser.js";
 import * as W from "./war.js";
 
 const $ = id => document.getElementById(id);
@@ -42,10 +44,10 @@ function dressUp() { const L = C.load().loadout; setGear(L.gear); setPrimary(L.p
 const showSquad = () => setSquad(C.load().squad, { camo: S.kit.camo, cover: S.kit.helmet === "camo" ? null : { tan: 0x9c8a68, black: 0x1d1f22, green: 0x4a5240 }[S.kit.helmet] || null });
 // the SQUAD tab: the men's card on the right (hire, train, armour, arm), the camera back to take them all in
 function openSquad() { openArmoury($("sqBox"), { only: "squad", guns: soldierGuns(), onChange: () => { money(); showSquad(); } }); }
-const soldierReady = startSoldier().then(() => { setCamo(S.kit.camo); setHelmet(S.kit.helmet); dressUp(); loadoutUI(); }).catch(e => console.error(e));
+const soldierReady = startSoldier().then(() => { watchSpeed(soldierRenderer(), { wait: 9000 }); setCamo(S.kit.camo); setHelmet(S.kit.helmet); dressUp(); loadoutUI(); }).catch(e => console.error(e));
 
 // ---- tabs
-const PANELS = { map: "pMap", loadout: "pLoadout", squad: "pSquad", options: "pOptions", updates: "pUpdates" };
+const PANELS = { map: "pMap", loadout: "pLoadout", squad: "pSquad", friends: "pFriends", options: "pOptions", updates: "pUpdates" };
 for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", () => {
   for (const o of document.querySelectorAll(".tab")) o.classList.toggle("on", o === b);
   for (const k in PANELS) $(PANELS[k]).classList.toggle("on", k === b.dataset.tab);
@@ -192,7 +194,7 @@ async function deployAt(p, m = mode) {
   const q = new URLSearchParams({ sector: p.sector, name: p.name, point: p.id, war: m, int: W.intensity(S, p.id) });
   if (order && (!order.sector || order.sector === sectorOf(p.sector).name)) q.set("order", order.id);
   carry(q);
-  if (m === "solo") { q.set("kind", W.soloDeploy(p.id)); if (coopCode) q.set("host", coopCode); return go(q); }
+  if (m === "solo") { q.set("kind", W.soloDeploy(p.id)); if (coopCode) q.set("host", coopCode); else if (LB.openToFriends() && LB.L.up && LB.L.friends.length) q.set("host", newCode()); return go(q); }
   $("deploy").disabled = true; $("deploy").textContent = "CALLING IT IN…";
   const j = await deployTo(p.id);
   if (!j || j.error) { toast(j && j.error || "THE SERVER CAN'T BE REACHED"); if (j && j.war) fromServer(j.war); redraw(true); return; }
@@ -232,7 +234,13 @@ setMode(mode);
 // ---- loadout: the soldier under the light, a card for each part of his kit with a line to where it's carried
 const COVERS = { camo: ["COVERED", null], tan: ["TAN", "#9c8a68"], green: ["RANGER", "#4a5240"], black: ["BLACK", "#1d1f22"], none: ["NONE", "#000"] };
 const CALL = { primary: ["handR", [0, 0.05, 0.08]], secondary: ["hips", [-0.17, -0.05, 0.02]], equipment: ["chest", [0, 0.05, 0.14]], radio: ["chest", [0.13, 0.22, -0.2]], pack: ["chest", [-0.1, 0.0, -0.28]] };
-function money() { $("cash").innerHTML = `<b>$${C.load().money.toLocaleString("en-US")}</b> FUNDS`; }
+function money() { $("cash").innerHTML = `<b>$${C.load().money.toLocaleString("en-US")}</b> FUNDS`;
+  // (the level beside it: experience into this level, out of what the next needs)
+  const xp = C.xpNow(), n = C.level(), a = C.xpFor(n), b = C.xpFor(n + 1), top = n >= C.LEVEL_MAX;
+  const xe = document.querySelector("#profile .xp"), xb = document.querySelector("#profile .xpbar i");
+  if (xe) xe.innerHTML = top ? `<b>${xp.toLocaleString("en-US")}</b> EXP <span>(LVL. ${n} · MAX)</span>` : `<b>${(xp - a).toLocaleString("en-US")}</b>/${(b - a).toLocaleString("en-US")} EXP <span>(LVL. ${n})</span>`;
+  if (xb) xb.style.width = (top ? 100 : Math.max(1, (xp - a) / (b - a) * 100)).toFixed(1) + "%";
+  const cs = document.querySelector("#profile .callsign"); if (cs) { let v = ""; try { v = localStorage.getItem("peacekeeper.callsign") || ""; } catch {} cs.textContent = v; } }
 function loadoutUI() {
   const P = C.load(), lo = P.loadout, guns = soldierGuns() || {};
   money();
@@ -329,4 +337,46 @@ async function openUpdates() {
     const esc = t => String(t).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
     box.innerHTML = L.map(u => `<article class="up"><header><b>${esc(u.v)}</b><span>${esc(u.date)}</span></header><h4>${esc(u.title)}</h4><ul>${u.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul></article>`).join("");
   } catch { box.textContent = "THE UPDATE LOG COULDN'T BE READ"; }
+}
+
+// ---- FRIENDS: your code, your friends and the lobby's chat (js/lobby.js). A friend in a battle with room in it:
+// JOIN takes you into it, as a guest (the same as a room code typed in)
+{
+  const esc = v => String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  LB.connect({ where: "menu" });
+  const note = t => { $("frNote").textContent = t; clearTimeout(note.t); note.t = setTimeout(() => $("frNote").textContent = "", 5000); };
+  const where = f => !f.online ? "OFFLINE" : f.where === "battle" ? (f.room ? `IN BATTLE${f.town ? " · " + f.town : ""} · ${f.free ? f.free + " PLACE" + (f.free > 1 ? "S" : "") + " FREE" : "FULL"}` : `IN A BATTLE${f.town ? " · " + f.town : ""} · CLOSED TO FRIENDS`) : "IN THE MENU";
+  function drawFriends() {
+    const L = LB.L; $("frCode").textContent = L.me ? L.me.slice(0, 3) + "-" + L.me.slice(3) : "—";
+    $("frBadge").textContent = L.asks.length ? L.asks.length : "";
+    const asksH = L.asks.map(a => `<div class="frm ask"><i></i><div><b>${esc(a.name)}</b><span>WANTS TO BE FRIENDS · ${a.code}</span></div><button class="go" data-acc="${a.code}">ACCEPT</button><button class="go x" data-dec="${a.code}">NO</button></div>`).join("");
+    const fs = L.friends.slice().sort((a, b) => (b.online - a.online) || ((b.where === "battle") - (a.where === "battle")) || a.name.localeCompare(b.name));
+    const listH = fs.length ? fs.map(f => `<div class="frm ${f.online ? f.where === "battle" ? "bat" : "on" : ""}"><i></i><div><b>${esc(f.name)}</b><span>${where(f)}</span></div>
+        ${f.online && f.where === "battle" && f.room && f.free ? `<button class="go" data-join="${f.room}" data-n="${esc(f.name)}">JOIN</button>` : ""}<button class="go x" data-rm="${f.code}" title="Remove friend">×</button></div>`).join("")
+      : `<p class="frEmpty">${L.up ? "No friends yet. Give your friend code to a friend and put theirs in above: once they accept, you'll see when they're on and can join their battles." : "The lobby can't be reached right now. It comes back by itself."}</p>`;
+    // (drawn again only when something changed: the buttons stay put under the pointer)
+    if (asksH === drawFriends.a && listH === drawFriends.l) return; drawFriends.a = asksH; drawFriends.l = listH;
+    $("frAsks").innerHTML = asksH; $("frList").innerHTML = listH;
+    $("frAsks").querySelectorAll("[data-acc]").forEach(b => b.onclick = () => LB.accept(b.dataset.acc));
+    $("frAsks").querySelectorAll("[data-dec]").forEach(b => b.onclick = () => LB.decline(b.dataset.dec));
+    $("frList").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { if (b.dataset.sure) LB.unfriend(b.dataset.rm); else { b.dataset.sure = 1; b.textContent = "REMOVE?"; } });
+    $("frList").querySelectorAll("[data-join]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "JOINING…"; joinRoom(b.dataset.join, {}, `JOINING ${b.dataset.n}…`); });
+  }
+  function drawChat(j) {
+    const log = $("chLog"), L = LB.L, down = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+    const line = c => `<p class="${c.c === L.me ? "mine" : ""}"><b>${esc(c.n)}</b>${esc(c.m)}</p>`;
+    if (j && j.line) log.insertAdjacentHTML("beforeend", line(j.line)); else log.innerHTML = L.chat.length ? L.chat.map(line).join("") : `<p class="sys">NOTHING SAID YET · SAY HELLO</p>`;
+    while (log.children.length > 80) log.firstChild.remove();
+    if (down || !j || !j.line) log.scrollTop = log.scrollHeight;
+    $("chOnline").textContent = L.online ? `● ${L.online} ON` : "";
+  }
+  LB.on("friends", drawFriends); LB.on("chat", drawChat); LB.on("down", drawFriends); LB.on("note", j => note(j.why));
+  const send = () => { const v = $("chIn").value.trim(); if (!v) return; if (!LB.say(v)) return note("THE LOBBY CAN'T BE REACHED"); $("chIn").value = ""; };
+  $("chSend").onclick = send; $("chIn").addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") send(); });
+  const add = () => { const v = $("frIn").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (v.length !== 6) return note("A FRIEND CODE IS SIX LETTERS AND NUMBERS"); if (!LB.addFriend(v)) return note("THE LOBBY CAN'T BE REACHED"); $("frIn").value = ""; };
+  $("frSend").onclick = add; $("frIn").addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") add(); });
+  drawFriends(); drawChat();
+  // (the callsign changed: the lobby told)
+  const cs = $("callsign"); if (cs) cs.addEventListener("change", () => LB.setStatus({ where: "menu" }));
+  const oo = $("optOpen"); if (oo) { oo.value = LB.openToFriends() ? "1" : "0"; oo.onchange = () => { try { localStorage.setItem("peacekeeper.openBattles", oo.value); } catch {} }; }
 }

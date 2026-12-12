@@ -21,16 +21,18 @@ import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES
 import { loadOperatorAssets, operatorTemplate, Operator } from "../operator.js";
 import { GFX } from "../gfx.js";
 import * as C from "../campaign.js";
+import * as LB from "../lobby.js";
+import { watchSpeed } from "../browser.js";
 import { loadVehicles } from "./vehicles.js";
 import { openArmoury as armouryUI } from "../armouryui.js";
 import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, dmgAt } from "../arms.js";
 import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
-import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera } from "./threats.js";
+import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera, orderSquadDrone } from "./threats.js";
 import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, raiseAlarm } from "./intel.js";
 import { initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
-import { initCoop, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking } from "./coop.js";
+import { initCoop, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests } from "./coop.js";
 import { postResult } from "../net.js";
 import * as W from "../war.js";
 import { bakeLight, lightScene, GI } from "./light.js";
@@ -114,7 +116,7 @@ async function start() {
   ld(0.86, "DEPLOYING SQUAD");
   const guestT = COOP ? await operatorTemplate("blue", { camo: KIT.camo, cover, gun: "m4", head: "soldier3" }) : null;
   spawn(blue, GUEST ? [] : mates, red);
-  initThreats({ scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER,
+  initThreats({ scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER, visible,
     fpvs: () => PRO.pack.filter(i => i.kind === "fpv").length, useFpv: () => MED.use("fpv"),
     recons: () => PRO.pack.filter(i => i.kind === "recon").length, useRecon: () => MED.use("recon"), spot,
     // (a recon drone landed: into the pack again, its place found anew; not paid back twice)
@@ -123,6 +125,8 @@ async function start() {
     spawnRed: (at, yaw, o = {}) => new Unit(o.sniper && S.sniperT ? S.sniperT : S.reds[Math.floor(Math.random() * S.reds.length)], "red", o.sniper ? "SNIPER" : "HOSTILE", at, yaw) });
   initIntel({ S, units, player: () => player, camera, toast, visible, drone: dronePos });
   initDrive({ scene, units, player: () => player, hurt, kill, toast, cast, S, VIEW, IN, damageFlash, updateMoney, clearVillage, animate, VILLAGE: (Q.get("name") || "").toUpperCase() });
+  // (the lobby told where you are: a friend sees you're in a battle, and, hosting or in one, its room to join)
+  LB.connect({ where: "battle", room: COOP ? COOP.code : null, point: Q.get("point") || "", town: Q.get("name") || "" });
   if (COOP) initCoop({ role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate,
     sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
     layout: TH.layout, seed: TH.seed, chat: chatLine, point: Q.get("point") || "", defend: DEFENDING,
@@ -409,6 +413,7 @@ function fire(u, aimPoint, spread) {
 function hurt(v, dmg, by, head = false) {
   if (!v.alive || v.aboard || (v.isPlayer && Q.has("god"))) return;
   if (by && v.team === by.team) return;   // (no friendly fire: rounds that hit your own side do no harm)
+  if (by && by.team) { v.hitBy = by; v.hitT = S.time; }   // (who last shot at him: the base's gunners answer it, drive.js)
   // (co-op: a guest's round into the host's men goes to the host; the host's AI hitting a guest goes to that guest)
   if (guestHit(v, dmg, head)) { if (by.isPlayer) { S.hits++; FX.hitSound(); hitMark(false); } return; }
   if (hurtRemote(v, dmg, by, head)) return;
@@ -742,6 +747,7 @@ function controls() {
     if (e.code === "KeyG" && driving()) driveSwap();
     if (e.code === "KeyM" && !e.repeat) toggleMap();
     if (e.code === "KeyN" && !driving() && !e.repeat) callRecon();
+    if (e.code === "KeyK" && !driving() && !e.repeat && !GUEST) orderSquadDrone();
     // (squad orders and first aid: the TAB wheel only)
   });
   addEventListener("keyup", e => { if (e.code === "KeyT" && COOP) { talk(false); $("talk").classList.remove("on"); } IN.keys[e.code] = false;
@@ -782,7 +788,7 @@ function pause(on, first = false, quiet = false) {
   S.paused = on; $("pause").classList.toggle("on", on); if (on) { IN.keys = {}; IN.fire = IN.aim = false; }
   $("pauseTitle").textContent = first ? VILLAGE : "PAUSED"; $("resume").textContent = first ? "DEPLOY" : "RESUME";
   $("pauseSub").textContent = first ? `${SECTOR} SECTOR · ${MISSION.name} · ${MISSION.text.toUpperCase()}` : "";
-  if (!on) { FX.startAudio(); if (!quiet) renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); } }
+  if (!on) { FX.startAudio(); if (!quiet) renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); watchSpeed(renderer); } }
   else { IN.fire = IN.aim = false; if (document.pointerLockElement) document.exitPointerLock(); }
 }
 function reload(u) {
@@ -1119,7 +1125,7 @@ async function openArmoury(fromDeploy = false) {
 }
 function closeArmoury() {
   S.armoury = false; $("armoury").classList.remove("on"); C.save(); PACK0 = JSON.parse(JSON.stringify(PRO.pack));
-  if (!S.over) { renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); } }
+  if (!S.over) { renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); watchSpeed(renderer); } }
 }
 // the loadout changed at the armoury: the guns issued again, the one in his hands rebuilt
 function reissue() {
@@ -1135,7 +1141,8 @@ function frame() {
   const dt = STEP_DT || Math.min(clock.getDelta(), 0.05);
   // (in co-op the war doesn't wait: a man in the pause menu or at the armoury stands where he is while it goes on. It
   //  starts only when the host deploys, though, not behind the battle's opening card; a guest's war is the host's)
-  const run = COOP ? (GUEST || S.started) : !S.paused && !S.armoury;
+  // (hosting with no one in yet: a solo battle, paused by the menu like one)
+  const run = COOP ? (GUEST || (S.started && (guestCount() > 0 || (!S.paused && !S.armoury)))) : !S.paused && !S.armoury;
   if (run) {
     S.time += dt; if (S.sq.fireT > 0) S.sq.fireT -= dt;
     driveUpdate(dt, IN); clearStep(dt); coopUpdate(dt); stepFlags(dt); intelUpdate(dt); navFrame();
@@ -1253,7 +1260,7 @@ function end(won) {
   const secs = Math.round((performance.now() - S.t0) / 1000);
   $("endTitle").textContent = won ? "SECTOR SECURED" : "KILLED IN ACTION"; $("end").classList.toggle("won", won);
   $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
-  const men = units.filter(u => u.man), res = C.settle({ won, banked: true, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER, town: !!Q.get("point"), coop: !!COOP, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
+  const men = units.filter(u => u.man), res = C.settle({ won, banked: true, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER, town: !!Q.get("point"), coop: !!COOP && hadGuests(), squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
   // (back at the base the pack is made up again as it went in; what it cost comes off the pay shown)
   const rs = C.restock(PACK0); if (rs.cost || rs.short) { res.lines.push({ t: `PACK RESTOCKED${rs.bought ? ` · ${rs.bought} BOUGHT AGAIN` : ""}${rs.short ? ` · ${rs.short} NOT AFFORDED` : ""}`, v: -rs.cost }); res.pay -= rs.cost; res.money -= rs.cost; }
   const blue = units.filter(u => u.team === "blue" && !u.proxy);
@@ -1277,13 +1284,14 @@ function end(won) {
       <div class="ep-cols">
         <div class="ep-pay"><h2>PAY</h2>${ledger}
           <div class="lg tot ${res.forfeit ? "void" : ""}" style="animation-delay:${tDelay}s"><span>${res.forfeit ? "FORFEIT · ONLY THE KILLS WERE PAID" : "TOTAL"}</span><i></i><b data-n="${res.pay}" data-d="${tDelay}">$0</b></div>
-          <div class="ep-bal" style="animation-delay:${tDelay + 0.3}s">FUNDS NOW <b>${fmt(res.money)}</b></div></div>
+          <div class="ep-bal" style="animation-delay:${tDelay + 0.3}s">FUNDS NOW <b>${fmt(res.money)}</b></div>
+          <div class="ep-bal ep-xp ${res.up ? "up" : ""}" style="animation-delay:${tDelay + 0.5}s">+${(res.xp || 0).toLocaleString("en-US")} EXP · <b>${res.up ? "LEVEL UP · " : ""}LEVEL ${res.level}</b>${res.up ? " · NEW GUNS AND VEHICLES AT THEIR PRICE" : ""}</div></div>
         <div class="ep-roll"><h2>SQUAD</h2>${roll}</div>
       </div>
       <div class="btns"><button class="go" id="back">RETURN TO WAR MAP</button><button class="go ghost" id="again">REDEPLOY</button></div>
     </div>`;
   $("back").onclick = () => leave(); $("again").onclick = () => location.reload();
-  if (!player.alive && !COOP) updateMoneyDead();
+  if (!player.alive && !(COOP && hadGuests())) updateMoneyDead();
   // (the numbers counted up, each when it shows; a tick as each pay line lands)
   setTimeout(() => {
     for (const el of $("end").querySelectorAll("[data-n]")) { const n = +el.dataset.n, d = (+el.dataset.d || 0.8) * 1000, money = el.textContent.startsWith("$");
