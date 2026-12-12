@@ -334,6 +334,8 @@ export class Operator {
     this.proneK = (this.proneK || 0) + ((this.prone ? 1 : 0) - (this.proneK || 0)) * Math.min(1, dt * 4);
     if (this.proneK > 1e-3 || this.model.rotation.x) { const p = this.proneK < 1e-3 ? 0 : this.proneK; this.model.rotation.x = p * Math.PI / 2; this.model.position.set(0, p * 0.16, -p * 0.82); }
     if (this.bones.head) this.bones.head.scale.setScalar(this.hideHead ? 1e-3 : HEAD_SCALE);
+    // (and the neck with it, through his own eyes: crouched over his rifle the neck is ahead of his eye, not behind it)
+    if (this.bones.neck) this.bones.neck.scale.setScalar(this.hideHead ? 1e-3 : 1);
     this.root.updateMatrixWorld(true);
     // (a footfall: a foot coming down onto the ground, from the clip itself, so the sound lands with the foot)
     { const ry = this.root.position.y;
@@ -362,9 +364,13 @@ export class Operator {
     // (crouched, the back straightened out of the clip's hunch and the head up behind the sights: a tactical crouch,
     // the weight low on the legs, not folded over the knees)
     const W = this.weights || {}, ck = Math.min(1, (W.Crouch || 0) + (W.CrouchWalk || 0)) * (1 - pk), cl = { spine: 0.42, chest: 0.22, neck: 0.02, head: 0.1 };
+    // (through his own eyes, crouched: the chest and neck drawn back further still, so his head is behind the
+    //  sights where the eye is — leaned over them, the camera was inside his neck. Turning about the chest moves the head,
+    //  not the shoulder the rifle sits in, so the sights stay where they were)
+    const fk = this.fpView ? ck : 0, fb = { spine: 0, chest: 0.3, neck: 0.2, head: 0 };
     for (const [b, f, t] of [["spine", 0.25, 0.45], ["chest", 0.3, 0.55], ["neck", 0.25, -0.55], ["head", 0, -0.45]]) { const bn = this.bones[b]; if (!bn) continue;
       bn.updateWorldMatrix(true, false); bn.getWorldQuaternion(_q);
-      _q2.setFromAxisAngle(_a, -p * f - (lift[b] || 0) * pk - cl[b] * ck).multiply(_q); _q2.premultiply(_qT.setFromAxisAngle(UP, -tw * t));
+      _q2.setFromAxisAngle(_a, -p * f - (lift[b] || 0) * pk - cl[b] * ck - fb[b] * fk).multiply(_q); _q2.premultiply(_qT.setFromAxisAngle(UP, -tw * t));
       if (roll && (b === "spine" || b === "chest")) _q2.premultiply(_qT.setFromAxisAngle(fwdAx, roll * (b === "spine" ? 0.55 : 0.45)));
       bn.parent.getWorldQuaternion(_q); bn.quaternion.copy(_q.invert().multiply(_q2)); bn.updateWorldMatrix(false, true); }
   }

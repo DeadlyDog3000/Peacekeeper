@@ -41,13 +41,87 @@ Object.assign(THEATRES, {
 const Q = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 export const THEATRE_ID = THEATRES[Q.get("sector")] ? Q.get("sector") : "kharkiv";
 // (a battle for a town of the war is fought in that town: its name on the village)
-const BASE_TH = Q.get("point") && Q.get("name") ? { ...THEATRES[THEATRE_ID], village: Q.get("name").toUpperCase() } : THEATRES[THEATRE_ID];
+// Every town of the war its own ground, as the place is: its rivers, its mines' spoil heaps, a plant or works walled
+// into a compound, a city's streets, how badly it's been shelled, the woods round it, the lines dug across it. Over its
+// front's land and light (above); anything not said here is the front's. lay: village (a road through it; dense, a city's
+// edge), farm, fields (open ground, trenches), hamlet. compound: the walled machine-gun compound (only where it's said).
+const SLAG = [[150, 95, 34, 30], [-165, 120, 26, 22]];
+export const POINT_MAPS = {
+  sumy: { lay: "village", dense: true, ruin: 0.2, craters: 4 },
+  okhtyrka: { lay: "village", dense: true, ruin: 0.35 },
+  krasnopillia: { lay: "hamlet", woods: 0.45, ruin: 0.25 },
+  sudzha: { lay: "village", compound: true, ruin: 0.5, craters: 18 },                       // (the gas metering station)
+  kharkiv: { lay: "village", dense: true, ruin: 0.3, craters: 8 },
+  vovchansk: { lay: "village", ruin: 0.85, craters: 30, river: { z: 124, flood: false } },   // (the Vovcha)
+  chuhuiv: { lay: "village", river: { z: 116, flood: false }, woods: 0.3 },                  // (the Donets)
+  balakliia: { lay: "farm", compound: true, craters: 14 },                                   // (the arsenal)
+  kupiansk: { lay: "village", dense: true, ruin: 0.6 },                                      // (the Oskil, the front's)
+  izium: { lay: "village", hills: 1.5, river: { z: 110, flood: false }, ruin: 0.5 },
+  borova: { lay: "fields", river: { z: 104, flood: true }, trench: 70 },                     // (the Oskil reservoir)
+  svatove: { lay: "fields", river: null, trench: 80, mines: true },
+  troitske: { lay: "hamlet", river: null },
+  lyman: { lay: "village", woods: 0.7, ruin: 0.6 },
+  sloviansk: { lay: "village", dense: true, hills: 1.4, ruin: 0.25, woods: 0.2 },
+  kramatorsk: { lay: "village", dense: true, compound: true, ruin: 0.3 },                    // (the machine works)
+  siversk: { lay: "hamlet", woods: 0.5, trench: 76, ruin: 0.6 },
+  kreminna: { lay: "fields", woods: 0.85, trench: 70 },                                      // (the forest)
+  sievierodonetsk: { lay: "village", dense: true, compound: true, ruin: 0.75, river: { z: 150, flood: false } },   // (Azot)
+  lysychansk: { lay: "village", hills: 1.7, compound: true, ruin: 0.6 },                     // (the refinery)
+  kostiantynivka: { lay: "village", dense: true, compound: true, ruin: 0.5 },
+  chasiv_yar: { lay: "fields", hills: 1.4, ruin: 0.85, trench: 76 },
+  bakhmut: { lay: "village", dense: true, ruin: 0.95, craters: 44 },
+  horlivka: { lay: "village", dense: true, slag: SLAG, ruin: 0.5 },
+  druzhkivka: { lay: "village", compound: true, ruin: 0.35 },
+  pokrovsk: { lay: "village", dense: true, ruin: 0.6 },                                      // (the front's spoil heaps)
+  myrnohrad: { lay: "village", ruin: 0.55 },
+  dobropillia: { lay: "hamlet", ruin: 0.3 },
+  avdiivka: { lay: "village", compound: true, ruin: 0.95, craters: 40, trench: 74 },        // (the coke plant)
+  selydove: { lay: "farm", ruin: 0.5 },
+  pavlohrad: { lay: "village", dense: true, slag: null, ruin: 0.1, craters: 4 },
+  kurakhove: { lay: "village", compound: true, river: { z: 160, flood: true }, ruin: 0.7 }, // (the power station, its reservoir)
+  vuhledar: { lay: "village", dense: true, hills: 1.8, ruin: 0.85 },
+  velyka_novosilka: { lay: "hamlet", river: { z: 112, flood: false }, ruin: 0.6 },
+  volnovakha: { lay: "village", ruin: 0.8 },
+  huliaipole: { lay: "farm" },
+  orikhiv: { lay: "village", ruin: 0.7 },
+  zaporizhzhia: { lay: "village", dense: true, river: { z: 130, flood: false }, teeth: null, trench: null, mines: false, ruin: 0.15, craters: 6 },
+  polohy: { lay: "farm" },
+  tokmak: { lay: "fields" },
+  vasylivka: { lay: "hamlet" },
+  dnipro: { lay: "village", dense: true, ruin: 0.1, craters: 3, river: { z: 118, flood: false } },
+  nikopol: { lay: "village", ruin: 0.4 },
+  enerhodar: { lay: "village", dense: true, compound: true, river: { z: 160, flood: true } }, // (the power plant)
+  kakhovka: { lay: "hamlet" },
+  beryslav: { lay: "village", hills: 0.9 },
+  kherson: { lay: "village", dense: true, ruin: 0.4 },
+  mykolaiv: { lay: "village", dense: true, ruin: 0.2 },
+  oleshky: { lay: "village", river: { z: 110, flood: true }, woods: 0.4 },
+  hola_prystan: { lay: "hamlet", river: { z: 104, flood: true }, dense: false },
+  skadovsk: { lay: "fields", river: null, dense: false },
+  luhansk: { lay: "village", dense: true, ruin: 0.25 },
+  alchevsk: { lay: "village", dense: true, compound: true, slag: SLAG, river: null },       // (the steel works)
+  starobilsk: { lay: "farm" },
+  donetsk: { lay: "village", dense: true, slag: SLAG, ruin: 0.45 },
+  makiivka: { lay: "village", slag: SLAG, ruin: 0.4 },
+  mariupol: { lay: "village", compound: true, ruin: 0.85 },                                 // (Azovstal)
+  berdiansk: { lay: "village", teeth: null, trench: null, ruin: 0.2 },
+  melitopol: { lay: "village", dense: true, ruin: 0.2 },
+  henichesk: { lay: "hamlet", teeth: null },
+  nova_kakhovka: { lay: "village", river: { z: 112, flood: true }, ruin: 0.6 },
+  dzhankoi: { lay: "fields", compound: true },                                              // (the airfield)
+  simferopol: { lay: "village", dense: true, hills: 1.3, ruin: 0.1, craters: 3 },
+  sevastopol: { lay: "village", dense: true, hills: 1.6, compound: true, ruin: 0.15 },
+};
+const PM = Q.get("point") ? POINT_MAPS[Q.get("point")] : null;
+const withPoint = (th, m) => { if (!m) return th; const { lay, woods, ...o } = m; const t = { ...th, ...o, compound: !!m.compound };
+  if (woods !== undefined) t.trees = { ...th.trees, woods }; return t; };
+const BASE_TH = Q.get("point") && Q.get("name") ? withPoint({ ...THEATRES[THEATRE_ID], village: Q.get("name").toUpperCase() }, PM) : THEATRES[THEATRE_ID];
 // what kind of ground the fight is on: a village on its road, a farm, open fields with tree lines and trenches, a hamlet.
 // A town of the war is always the same place (its layout and its seed from its name); a free battle is any of them.
 // (?lay= and ?seed= say it outright: a co-op guest is sent to the host's)
 export const LAYOUTS = ["village", "farm", "fields", "hamlet"];
 const hash = t => { let h = 2166136261; for (const c of String(t)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const pk = Q.get("point");
-const lay = LAYOUTS.includes(Q.get("lay")) ? Q.get("lay") : pk ? LAYOUTS[hash(pk + ":lay") % LAYOUTS.length] : LAYOUTS[Math.floor(Math.random() * LAYOUTS.length)];
+const lay = LAYOUTS.includes(Q.get("lay")) ? Q.get("lay") : PM && PM.lay ? PM.lay : pk ? LAYOUTS[hash(pk + ":lay") % LAYOUTS.length] : LAYOUTS[Math.floor(Math.random() * LAYOUTS.length)];
 const seed = Q.get("seed") ? (+Q.get("seed") | 0) : pk ? BASE_TH.seed + hash(pk) % 997 : BASE_TH.seed + Math.floor(Math.random() * 997);
 export const TH = { ...BASE_TH, layout: lay, seed };

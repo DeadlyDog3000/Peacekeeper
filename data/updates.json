@@ -1,5 +1,17 @@
 [
  {
+  "v": "0.3.18",
+  "date": "2026-12-12",
+  "title": "Every town its own map; no tanks before they've seen you",
+  "notes": [
+   "Every town of the war is now its own map, as the place is: river towns on their river (Kherson, Zaporizhzhia, Izium, Nova Kakhovka…), the Donbas mining towns among their spoil heaps, works and plants as walled compounds (Avdiivka's coke plant, Azovstal, Azot, the Enerhodar power plant), cities with more streets, Bakhmut and Avdiivka in ruins, Kreminna in its forest, trenches and dragon's teeth where the lines were dug",
+   "A co-op guest is always sent to the host's own town map",
+   "Tanks, helicopters, drones and mortars only come once they've seen your side and got word out on the radio — in a defence too, where before they came at once",
+   "In co-op, every player's FPV and recon drones are seen by the others, props turning and motors heard",
+   "First person, crouched and aiming: you look down your sights again instead of into your own neck"
+  ]
+ },
+ {
   "v": "0.3.17",
   "date": "2026-12-12",
   "title": "Russians hold the houses; the compound; chat and voice in co-op",

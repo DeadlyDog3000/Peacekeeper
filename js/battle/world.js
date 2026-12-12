@@ -159,7 +159,7 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   step(0.25, { farm: "BUILDING THE FARM", fields: "DIGGING THE TRENCHES", hamlet: "BUILDING THE HAMLET" }[TH.layout] || "BUILDING VILLAGE");
   const stat = new THREE.Group(); ({ farm, fields, hamlet }[TH.layout] || village)(stat);
   // (some towns have a compound behind them: the town's own, so always the same towns)
-  COMPOUND.on = false; if (!(WATER && Math.abs(WATER.z - 100) < WATER.w + 30) && (Q_.has("compound") || (!Q_.has("nocompound") && rng() < 0.35))) compound(stat);
+  COMPOUND.on = false; if (!(WATER && Math.abs(WATER.z - 100) < WATER.w + 30) && (Q_.has("compound") || (!Q_.has("nocompound") && (TH.compound !== undefined ? TH.compound : rng() < 0.35)))) compound(stat);
   fieldworks(stat, scene);
   step(0.4, "PLACING COVER");
   await props(scene, stat);

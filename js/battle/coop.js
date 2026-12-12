@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { room } from "../net.js";
 import { defaultAtt } from "../arms.js";
 import * as V from "./voice.js";
+import { myDrone, droneProxy } from "./threats.js";
 
 let X = null, R = null, role = null, sendT = 0, nid = 0;
 const remotes = [null, null, null];    // host: the guests' men, by their seat in the room
@@ -30,18 +31,18 @@ export function initCoop(ctx) {
     R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} · OPEN`))
      .on("join", j => { const i = j.from; drop(i); const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
         const u = new X.Unit(X.guestT, "blue", "GUEST " + (i + 1), at, p.yaw); u.remote = true; u.seat = i; u.net = { p: at.clone(), yaw: p.yaw, pitch: 0 }; remotes[i] = u; id(u);
-        R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed }); namesT = 0; V.peer(i); })
+        R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed, point: X.point || "" }); namesT = 0; V.peer(i); })
      .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return; const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (first) X.toast(`${n} HAS JOINED`); })
      .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.tagName || u.name} HAS LEFT`); drop(j.from); V.gone(j.from); })
      // (a guest's line of chat: shown here, and passed on to everyone with his name)
      .on("chat", j => { const u = remotes[j.from], m = cleanChat(j.m); if (!m) return; const n = (u && (u.tagName || u.name)) || "GUEST"; X.chat(n, m); R.send({ t: "chat", n, m, s: j.from }); })
-     .on("me", j => { const u = remotes[j.from]; if (!u) return; take(u, j);
+     .on("me", j => { const u = remotes[j.from]; if (!u) return; take(u, j); u.netDrone = j.dr || null; if (j.dr) droneSeen(u.nid, j.dr);
         if (!j.a && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); X.toast(`${u.tagName || u.name} IS DOWN`); } })
      .on("shot", j => { const u = remotes[j.from]; if (u && u.alive) { fx(u, j.e); shots.push([u.nid, ...j.e]); } })
      .on("hit", j => { const u = remotes[j.from], v = byId.get(j.id); if (u && v && v.alive) X.hurt(v, Math.min(120, +j.dmg || 0), u, !!j.head); })
      .on("error", j => X.toast(j.why));
   } else {
-    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed))) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName() }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
+    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || ""))) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName() }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
      .on("chat", j => { if (j.s === mySeat) return; const m = cleanChat(j.m); if (m) X.chat(clean(j.n) || "PLAYER", m); })
      .on("names", j => { for (const [n, nm] of j.m || []) { if (n === selfId) continue; const c = clean(nm); tagNames.set(n, c); const u = byId.get(n); if (u) u.tagName = u.name = c; } })
      .on("snap", snap)
@@ -73,6 +74,7 @@ function snap(j) {
     if (!alive && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); } }
   // (anyone the host no longer has: gone)
   for (const [n, u] of byId) if (!seen.has(n) && u.alive) { u.alive = false; u.op.root.visible = false; }
+  for (const r of j.d || []) if (r[0] !== selfId) droneSeen(r[0], r.slice(1));
   for (const s of j.s || []) { const u = byId.get(s[0]); if (u && u.alive && s[0] !== selfId) fx(u, s.slice(1)); }
 }
 // a guest's round into one of the host's men: told to the host, who deals it
@@ -98,17 +100,19 @@ export function coopUpdate(dt) {
     u.yaw += Math.atan2(Math.sin(u.net.yaw - u.yaw), Math.cos(u.net.yaw - u.yaw)) * k; u.pitch += ((u.net.pitch || 0) - u.pitch) * k;
     const v = u.pos.clone().sub(before).divideScalar(Math.max(dt, 1e-3)), fw = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw)), rt = new THREE.Vector3(-Math.cos(u.yaw), 0, Math.sin(u.yaw));
     u.speed += (Math.hypot(v.x, v.z) - u.speed) * k; X.animate(u, v.dot(fw), v.dot(rt), u.net.run, false); }
-  drawTags();
+  drawTags(); drawDrones(dt);
   sendT -= dt; if (sendT > 0) return; sendT = 0.1;
   if (role === "host") {
     if (!remotes.some(Boolean)) { shots.length = 0; return; }
     const u = X.units.map(o => [id(o), o.team === "red" ? 1 : 0, f2(o.pos.x), f2(o.pos.y), f2(o.pos.z), f2(o.yaw), f2(o.pitch), o.alive ? 1 : 0, o.prone ? 2 : o.crouch ? 1 : 0, o.speed > 3.5 ? 1 : 0]);
-    R.send({ t: "snap", u, s: shots.splice(0) });
+    const d = []; const mine = packDrone(myDrone()); if (mine) d.push([id(X.player()), ...mine]);
+    for (const g of remotes) if (g && g.alive && g.netDrone) d.push([g.nid, ...g.netDrone]);
+    R.send({ t: "snap", u, s: shots.splice(0), d });
     // (who's who, every few seconds: a guest who joins late learns every name)
     namesT -= 0.1; if (namesT <= 0) { namesT = 2; R.send({ t: "names", m: [[id(X.player()), myName()], ...remotes.filter(u => u && u.tagName).map(u => [id(u), u.tagName])] }); }
   } else {
     const p = X.player(); if (!p) return;
-    R.send({ t: "me", p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, g: X.gunKey() });
+    R.send({ t: "me", p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, g: X.gunKey(), dr: packDrone(myDrone()) || 0 });
   }
 }
 
@@ -138,3 +142,23 @@ export function sendChat(text) {
 export const talk = on => { if (role) V.ptt(on); };
 export const talking = () => V.isTalking();
 export const leaveVoice = () => V.stop();
+
+// ---- the other players' drones: where each is flying (sent ten times a second with his man), drawn here with its
+// props turning and its motors heard; gone a second after the last word of it (landed, lost or gone off)
+const DRONES = new Map();   // by the owner's man id
+const packDrone = m => m ? [f2(m.p.x), f2(m.p.y), f2(m.p.z), f2(m.q.x), f2(m.q.y), f2(m.q.z), f2(m.q.w), m.recon ? 1 : 0] : null;
+function droneSeen(n, r) {
+  if (!Array.isArray(r) || r.length < 8) return;
+  let D = DRONES.get(n); const recon = !!r[7];
+  if (D && D.m.recon !== recon) { D.m.gone(); D = null; }
+  if (!D) { D = { m: droneProxy(recon), p: new THREE.Vector3(r[0], r[1], r[2]), q: new THREE.Quaternion() }; D.m.g.position.copy(D.p); DRONES.set(n, D); }
+  D.p.set(r[0], r[1], r[2]); D.q.set(r[3], r[4], r[5], r[6]).normalize(); D.t = 0;
+}
+function drawDrones(dt) {
+  const k = 1 - Math.exp(-dt * 12);
+  for (const [n, D] of DRONES) {
+    D.t += dt; if (D.t > 1 || X.S.over) { D.m.gone(); DRONES.delete(n); continue; }
+    const g = D.m.g; g.position.lerp(D.p, k); if (g.position.distanceTo(D.p) > 15) g.position.copy(D.p); g.quaternion.slerp(D.q, k);
+    D.m.spin(dt); D.m.snd.at(g.position, 20, 0.5);
+  }
+}

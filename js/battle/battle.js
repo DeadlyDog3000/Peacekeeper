@@ -123,8 +123,8 @@ async function start() {
   initDrive({ scene, units, player: () => player, hurt, kill, toast, cast, S, VIEW, IN, damageFlash, updateMoney, clearVillage, animate, VILLAGE: (Q.get("name") || "").toUpperCase() });
   if (COOP) initCoop({ role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate,
     sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
-    layout: TH.layout, seed: TH.seed, chat: chatLine,
-    goto: (sector, name, lay, seed) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); if (lay) { q.set("lay", lay); q.set("seed", seed); } location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
+    layout: TH.layout, seed: TH.seed, chat: chatLine, point: Q.get("point") || "",
+    goto: (sector, name, lay, seed, point) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); if (lay) { q.set("lay", lay); q.set("seed", seed); } if (point) q.set("point", point); else if (point === "") q.delete("point"); location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
     credit: head => { S.kills++; player.kills = (player.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); } });
   await rackGuns();
   if (CINE && post.on) {

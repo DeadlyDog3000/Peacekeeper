@@ -55,6 +55,7 @@ export const onRadio = u => !!(u.ai.radio && !B.S.alarm);
 export function raiseAlarm(by) { alarm(by); }
 function alarm(by) {
   if (B.S.alarm) return; B.S.alarm = true;
+  B.S.alarmBy = { t: +B.S.time.toFixed(1), by: by.name, saw: by.ai && by.ai.target ? (by.ai.target.isPlayer ? "PLAYER" : by.ai.target.name) : null, d: by.ai && by.ai.target ? Math.round(by.pos.distanceTo(by.ai.target.pos)) : null, sniper: !!(by.ai && by.ai.sniper), gunner: !!(by.ai && by.ai.gunner) };   // (for tests: who raised it)
   const at = (by.ai.lastSeen || B.player().pos).clone();
   for (const u of B.units) if (u.alive && u.team === "red" && !u.isPlayer) { u.ai.alert = Math.max(u.ai.alert, 90); u.ai.heard = at.clone(); u.ai.radio = null; }
   B.toast("THE COMPOUND IS ALERTED · THEY KNOW WHERE YOU ARE"); FX.radioSound && FX.radioSound();

@@ -36,7 +36,8 @@ export function initThreats(ctx) {
   const forced = Q.get("threat"); if (forced) B.ORDER.threats = forced.split(",").filter(t => C.THREATS[t]);
   ST.list = B.ORDER.threats || [];
   const soon = Q.has("threatnow"), when = (a, b) => soon ? 2 + R() * 3 : a + R() * (b - a);
-  // (drones, armour and the helicopter count from when they know you're there: the alarm raised, or at once in a defence)
+  // (mortars, drones, armour and the helicopter count from when they know you're there: one of them has seen your side and
+  //  got the alarm out on his radio. A defence too: you come in as reinforcements to a town they hold, unknown till seen)
   ST.at = { mortars: when(45, 130), drones: when(15, 50), armour: when(35, 100), heli: when(45, 120), ambush: soon ? 3 : 1e9 };
   if (ST.list.includes("mines")) layMines();
   if (ST.list.includes("snipers")) for (let i = 0, n = 1 + (R() < 0.5 ? 1 : 0); i < n; i++) sniper(i);
@@ -48,12 +49,12 @@ export function threatUpdate(dt) {
   if (!B) return;
   const t = B.S.time, P = B.player();
   // (how long they've known: nothing sent up or driven in before the alarm)
-  if (ST.knownAt == null && (B.S.alarm || B.ORDER.kind === "defend" || Q.has("threatnow"))) ST.knownAt = t;
+  if (ST.knownAt == null && (B.S.alarm || Q.has("threatnow"))) ST.knownAt = t;
   const tk = ST.knownAt == null ? -1 : t - ST.knownAt;
   // (a tank or helicopter killed: the next one is a good while coming, counted from the kill, not from when the last arrived)
   if (tk >= 0 && ST.tank && !ST.tank.alive && !ST.tank.restT) { ST.tank.restT = true; ST.at.armour = Math.max(ST.at.armour, tk + 120 + R() * 90); }
   if (tk >= 0 && ST.heli && !ST.heli.alive && !ST.heli.restT) { ST.heli.restT = true; ST.at.heli = Math.max(ST.at.heli, tk + 100 + R() * 80); }
-  if (has("mortars") && t > ST.at.mortars) mortars(dt);
+  if (has("mortars") && tk >= 0 && tk > ST.at.mortars) mortars(dt);
   if (has("drones") && tk >= 0 && tk > ST.at.drones) drones(dt);
   // (deeper into the war, more of them: each comes when the last is dead or gone, the wrecks still burning)
   if (has("armour") && tk >= 0 && tk > ST.at.armour && (ST.nT || 0) < (B.ORDER.tanks || 1) && (!ST.tank || !ST.tank.alive)) { if (ST.tank) ST.oldT.push(ST.tank); ST.tank = tank(); ST.nT = (ST.nT || 0) + 1; ST.at.armour = tk + 50 + R() * 60; }
@@ -564,6 +565,13 @@ function pilotBoom(at, target, dir = null) {
   if (target && target.onHit) target.onHit(target.air && !target.recon ? 600 : 50, B.player());
   // (on men: a fragmentation charge — a section in the open, or crouched behind a wall, goes down together)
   explode(p, 9, 240, B.player(), 0.9, true);
+}
+// co-op: the drone you're flying, as the others are told of it; and another player's drone drawn here (coop.js)
+export function myDrone() { const D = PILOT.D; return D && !D.lost ? { p: D.pos, q: D.g.quaternion, recon: !!PILOT.recon } : null; }
+export function droneProxy(recon) {
+  const m = (!recon && V.fpv()) || droneModel(recon); B.scene.add(m.g);
+  return { ...m, recon, snd: FX.engineLoop("drone"), spin(dt) { for (const p of m.props) if (m.spinY) p.rotation.y += dt * 90; else p.rotation.z += dt * 90; },
+    gone() { this.snd.stop(); B.scene.remove(m.g); } };
 }
 function pilotEnd() {
   const D = PILOT.D; if (!D) return;
