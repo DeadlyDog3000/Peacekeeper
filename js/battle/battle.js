@@ -16,6 +16,7 @@ import { setRenderer } from "../rk/core.js";
 import { post, renderFrame } from "../rk/post.js";
 import { TH } from "./theatre.js";
 import { route, navFrame } from "./nav.js";
+import { wheel, ICON } from "./radial.js";
 import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt } from "./world.js";
 import { loadOperatorAssets, operatorTemplate, Operator } from "../operator.js";
 import * as C from "../campaign.js";
@@ -57,7 +58,7 @@ if (!GUEST && INTENSITY > 1) {
 const MISSION = C.KINDS[ORDER.kind];
 // first aid: what's in the pack
 const MED = { get bandage() { return PRO.pack.filter(i => i.kind === "bandage").length; }, get dressing() { return PRO.pack.filter(i => i.kind === "dressing").length; },
-  use(k) { const i = PRO.pack.findIndex(x => x.kind === k); if (i >= 0) PRO.pack.splice(i, 1); C.save(); } };
+  use(k) { const i = PRO.pack.findIndex(x => x.kind === k); if (i >= 0) { PRO.pack.splice(i, 1); if (C.PRICE[k] && (k === "fpv" || k === "recon")) S.drones = (S.drones || 0) + C.PRICE[k]; } C.save(); } };
 const RED_FACES = ["soldier9", "soldier6", "soldier8"];
 const FLASH_SIZE = { m4: 1, l85: 1, akm: 1.25, ak12: 1.1, vityaz: 0.7, mp133: 1.7, saiga: 1.6, mosin: 1.6, rpg7: 2.4, g3: 1.4, svd: 1.5, pistol: 0.6 };
 const UP = new THREE.Vector3(0, 1, 0);
@@ -560,7 +561,7 @@ function freeCover(u, p, r) {
     best = c; bd = d; }
   return best;
 }
-// orders to the squad: Z follow me, X move there, T assault there (by bounds), H hold where you are
+// orders to the squad: Z follow me, L move there, T assault there (by bounds), H hold where you are
 function order(mode) {
   const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive); if (!mates.length) return;
   if (!LOADOUT.orders.includes(mode)) { toast(`${C.ORDERS[mode].name} · NOT ON YOUR RADIO`); return; }
@@ -622,13 +623,37 @@ function clearStep(dt) {
 // ---------------------------------------------------------------------------------------------------- the player
 const IN = { keys: {}, fire: false, pull: false, aim: false, dx: 0, dy: 0 };
 const VIEW = { yaw: 0, pitch: 0.02, aimK: 0, shake: 0, side: 1, fp: false, fpK: 0, lean: 0 };
+// the action wheel (Tab, radial.js): the squad's orders, and first aid
+let WH = null;
+function wheelNodes() {
+  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive).length;
+  const orders = Object.keys(C.ORDERS).map(k => { const o = C.ORDERS[k];
+    return { label: o.name, short: o.name.replace(" THERE", "").replace(" ME", ""), desc: o.desc, note: "KEY " + o.key, icon: ICON[k],
+      off: !mates ? "NO ONE LEFT TO ORDER" : !LOADOUT.orders.includes(k) ? "NOT ON YOUR RADIO · THE BARRACKS SELL IT" : null, act: () => order(k) }; });
+  const heal = [
+    { label: "BANDAGE", desc: "Stops the bleeding. Two and a half seconds.", note: MED.bandage + " IN THE PACK · KEY 3", icon: ICON.bandage,
+      off: !MED.bandage ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("bandage") },
+    { label: "FIELD DRESSING", short: "DRESSING", desc: "Heals a wound and stops the bleeding. Four and a half seconds.", note: MED.dressing + " IN THE PACK · KEY 4", icon: ICON.dressing,
+      off: !MED.dressing ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("dressing") } ];
+  return [
+    { label: "SQUAD ORDERS", short: "SQUAD", desc: mates ? `${mates} m${mates > 1 ? "en" : "an"} under your command` : "Your squad is gone", icon: ICON.squad, kids: () => orders },
+    { label: "FIRST AID", short: "HEAL", desc: `${MED.bandage} bandage${MED.bandage === 1 ? "" : "s"} · ${MED.dressing} dressing${MED.dressing === 1 ? "" : "s"}`, icon: ICON.heal, kids: () => heal } ];
+}
 function controls() {
   const cv = renderer.domElement;
+  WH = wheel($("wheel"));
+  WH.onDeny = n => toast(n.off);
+  // (shut when the game stops, he's down, or he's in a vehicle)
+  setInterval(() => { if (WH.on && (S.paused || S.over || S.armoury || !player.alive || driving())) WH.close(); }, 150);
   addEventListener("keydown", e => {
-    if (S.armoury) { if (e.code === "KeyF" && !e.repeat) startHold(); if (e.code === "Escape") { const b = $("armoury").querySelector("[data-close]"); if (b) b.click(); } return; }
+    if (e.code === "Tab") { e.preventDefault(); if (!e.repeat && !S.paused && !S.over && !S.armoury && player.alive && !driving()) { if (WH.on) WH.close(); else { WH.open(wheelNodes()); IN.fire = false; IN.aim = false; } } return; }
+    // (in the armoury or at the vehicle tablet: F, tapped, closes it — as Escape does)
+    if (S.armoury) { if (e.code === "KeyF" && !e.repeat) { const b = $("armoury").querySelector("[data-close]"); if (b && $("armoury").classList.contains("on")) b.click(); else { const pt = document.querySelector("#portal.on .pt-x"); if (pt) pt.click(); } return; } if (e.code === "Escape") { const b = $("armoury").querySelector("[data-close]"); if (b) b.click(); } return; }
     if (!S.paused) IN.keys[e.code] = true; if (S.paused || S.over || !player.alive) return;
     // C: crouch, or held, down flat; Space: up again
     if (e.code === "KeyC" && !e.repeat && !driving()) { clearTimeout(IN.proneT); const was = player.prone; IN.proneT = setTimeout(() => { player.prone = true; player.crouch = false; IN.proneT = null; }, 330); IN.cTap = () => { if (was) { player.prone = false; player.crouch = true; } else player.crouch = !player.crouch; }; }
+    // X: down flat to crawl, or up again from it
+    if (e.code === "KeyX" && !e.repeat && !driving() && !player.vault) { player.prone = !player.prone; player.crouch = false; }
     if (e.code === "Space" && !e.repeat && !driving() && !player.vault) { if (player.prone || player.crouch) { player.prone = false; player.crouch = false; } else tryVault(player); }
     if (e.code === "KeyK" && !driving()) clearVillage();
     if (e.code === "KeyR") reload(player);
@@ -648,10 +673,11 @@ function controls() {
   });
   addEventListener("keyup", e => { IN.keys[e.code] = false; if (e.code === "KeyC" && IN.proneT) { clearTimeout(IN.proneT); IN.proneT = null; IN.cTap && IN.cTap(); } });
   cv.addEventListener("mousedown", e => { if (S.paused || S.over || S.armoury) return; if (document.pointerLockElement !== cv) { cv.requestPointerLock(); return; }
+    if (WH.on) { if (e.button === 0) WH.click(); if (e.button === 2) WH.back(); return; }
     if (e.button === 0) { IN.fire = true; IN.pull = true; } if (e.button === 2) IN.aim = true; FX.startAudio(); });
   addEventListener("mouseup", e => { if (e.button === 0) IN.fire = false; if (e.button === 2) IN.aim = false; });
   cv.addEventListener("contextmenu", e => e.preventDefault());
-  addEventListener("mousemove", e => { if (document.pointerLockElement !== cv) return; IN.dx += e.movementX; IN.dy += e.movementY; });
+  addEventListener("mousemove", e => { if (document.pointerLockElement !== cv) return; if (WH.on) { WH.move(e.movementX, e.movementY); return; } IN.dx += e.movementX; IN.dy += e.movementY; });
   // the wheel: up into his eyes, down back over his shoulder
   addEventListener("wheel", e => { if (S.paused || S.armoury) return; VIEW.fp = e.deltaY < 0; }, { passive: true });
   document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement !== cv && !S.over && !S.paused && !S.armoury) pause(true); });
@@ -721,7 +747,8 @@ function updateHealing(u, dt) {
 // house's wall, nothing above 1.45 m, nothing deeper than 1.25 m, and only where there's room to land
 const VAULT = { reach: 1.0, high: 1.45, deep: 1.25 };
 function lowTop(x, z, g) {
-  let top = -1;
+  // (-Infinity: nothing here. The ground's height can be below zero, so a top can be too)
+  let top = -Infinity;
   for (const b of COLLIDE) {
     if (x < b.min.x - 0.04 || x > b.max.x + 0.04 || z < b.min.z - 0.04 || z > b.max.z + 0.04) continue;
     if (b.max.y <= g + 0.25 || b.min.y > g + 1.6) continue;
@@ -731,11 +758,11 @@ function lowTop(x, z, g) {
   return top;
 }
 function vaultAlong(u, dir) {
-  const g = u.pos.y; let enter = -1, leave = -1, top = -1;
+  const g = u.pos.y; let enter = -1, leave = -1, top = -Infinity;
   for (let t = 0.08; t <= VAULT.reach + VAULT.deep + 0.2; t += 0.04) {
     const h = lowTop(u.pos.x + dir.x * t, u.pos.z + dir.z * t, g);
     if (h === Infinity) return null;
-    if (h > 0) { if (enter < 0) { if (t > VAULT.reach) return null; enter = t; } top = Math.max(top, h); }
+    if (h > -Infinity) { if (enter < 0) { if (t > VAULT.reach) return null; enter = t; } top = Math.max(top, h); }
     else if (enter >= 0) { leave = t; break; }
   }
   if (enter < 0 || leave < 0 || leave - enter > VAULT.deep) return null;
@@ -1093,7 +1120,7 @@ function end(won) {
   const secs = Math.round((performance.now() - S.t0) / 1000);
   $("endTitle").textContent = won ? "SECTOR SECURED" : "KILLED IN ACTION"; $("end").classList.toggle("won", won);
   $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
-  const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, dead: !player.alive, met: S.met.length, order: ORDER.id ? ORDER : null, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
+  const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER.id ? ORDER : null, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
   const blue = units.filter(u => u.team === "blue" && !u.proxy && !u.remote);
   // the report: who, where, what it was; the stamp; the numbers; the pay, line by line; the squad, each man
   const TOWN = Q.get("point") ? (Q.get("name") || "").toUpperCase() : null, DEF = Q.get("kind") === "defend";
@@ -1138,5 +1165,5 @@ function end(won) {
 function updateMoneyDead() { S.pay = 0; updateMoney(); const em = $("money").querySelector("em"); if (em) { em.textContent = "PAY FORFEIT"; em.classList.add("on"); } }
 
 // the debug handle (as the menu has __pm)
-window.__bt = { end: won => end(won), step(n) { STEP_DT = 1 / 30; try { for (let i = 0; i < n; i++) frame(); } finally { STEP_DT = 0; } }, meet, TARGETS, get player() { return player; }, units, S, VIEW, IN, MED, LOADOUT, PRO, ORDER, order, blowCache, via, inBase, get camera() { return camera; }, get scene() { return scene; }, cast, pause, end, switchTo, reload, treat, openArmoury, closeArmoury, scopeView, SCV, kill, get renderer() { return renderer; }, THREE };
+window.__bt = { get WH() { return WH; }, end: won => end(won), step(n) { STEP_DT = 1 / 30; try { for (let i = 0; i < n; i++) frame(); } finally { STEP_DT = 0; } }, meet, TARGETS, get player() { return player; }, units, S, VIEW, IN, MED, LOADOUT, PRO, ORDER, order, blowCache, via, inBase, get camera() { return camera; }, get scene() { return scene; }, cast, pause, end, switchTo, reload, treat, openArmoury, closeArmoury, scopeView, SCV, kill, get renderer() { return renderer; }, THREE };
 start().catch(e => { console.error(e); $("ldStep").textContent = "FAILED: " + e.message; });

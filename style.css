@@ -338,3 +338,11 @@ svg.zin .pt text.minor, .pt:hover text.minor, .pt.on text.minor { display: inlin
 .sqcard .man { grid-template-columns: 1fr 1fr; gap: 10px 16px; }
 .sqcard .man .who { grid-column: 1 / -1; }
 .sqcard .man .gunsel { grid-column: 1 / -1; flex-wrap: wrap; }
+
+/* the app's own update: its alpha code, asked once */
+#appUpdate { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 9999; background: #0d1a10; border: 1px solid #6bd07a; color: #dff3e2;
+  font: 600 12px/1.5 'Oswald', sans-serif; letter-spacing: .08em; padding: 12px 16px; display: grid; gap: 6px; max-width: 90vw; }
+#appUpdate b { font-size: 14px; letter-spacing: .1em; } #appUpdate p { margin: 0; opacity: .8; }
+#appUpdate div { display: flex; gap: 8px; } #appUpdate input { flex: 1; background: #050806; border: 1px solid #355c3b; color: #fff; font: inherit; padding: 6px 8px; text-transform: uppercase; }
+#appUpdate button { background: #6bd07a; color: #07140a; border: 0; font: inherit; padding: 6px 12px; cursor: pointer; } #appUpdate button:disabled { opacity: .5; }
+#appUpdate em { font-style: normal; color: #ff8a6a; min-height: 0; }

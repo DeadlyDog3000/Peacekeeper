@@ -20,7 +20,7 @@ addEventListener("securitypolicyviolation", e => {
   STALE = true;
   const b = document.createElement("div"); b.id = "staleApp";
   b.style.cssText = "position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;background:#2a0d08;border:1px solid #ff5b3a;color:#ffd9cf;font:600 12px/1.5 'Oswald',sans-serif;letter-spacing:.08em;padding:10px 14px;display:flex;gap:14px;align-items:center;max-width:90vw";
-  b.innerHTML = "<span>THIS COPY OF PEACEKEEPER IS TOO OLD TO REACH THE WAR SERVER. DOWNLOAD THE NEW APP — YOUR ALPHA CODE STILL WORKS.</span>";
+  b.innerHTML = "<span>THIS PEACEKEEPER APP IS FROM BEFORE THE APP COULD UPDATE ITSELF, AND IT CAN'T REACH THE WAR SERVER. DOWNLOAD IT ONCE MORE WITH YOUR ALPHA CODE — FROM THEN ON IT UPDATES ITSELF.</span>";
   const go = document.createElement("button"); go.textContent = "GET THE NEW APP"; go.style.cssText = "background:#ff5b3a;color:#140604;border:0;font:inherit;padding:6px 10px;cursor:pointer";
   go.onclick = () => window.open(NEW_APP, "_blank"); b.appendChild(go); document.body.appendChild(b);
 });

@@ -285,3 +285,28 @@ $("optFov").addEventListener("input", e => setFov(+e.target.value));
 
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2400); }
+
+// ---- the app's own updates (app/main.js): a newer app is out but this tester's alpha code isn't known yet: asked for
+// here, once; with it the app downloads the new one and offers the restart, and every update after comes by itself
+if (location.protocol === "app:") {
+  let box = null;
+  const poll = async () => {
+    let st = null; try { st = await (await fetch("/__app/status", { cache: "no-store" })).json(); } catch { return; }
+    if (!st || !st.version || !st.needCode) { if (box && st && st.busy) box.querySelector("p").textContent = "DOWNLOADING THE NEW APP…"; if (box && st && !st.needCode && !st.busy) { box.remove(); box = null; } return; }
+    if (!box) {
+      box = document.createElement("div"); box.id = "appUpdate";
+      box.innerHTML = `<b>A NEW PEACEKEEPER APP (${st.version}) IS OUT</b><p>ENTER YOUR ALPHA CODE ONCE TO GET IT · AFTER THAT THE APP UPDATES ITSELF</p>
+        <div><input maxlength="24" placeholder="ALPHA CODE" spellcheck="false" autocomplete="off"><button>UPDATE</button></div><em></em>`;
+      document.body.appendChild(box);
+      const inp = box.querySelector("input"), btn = box.querySelector("button"), err = box.querySelector("em");
+      const go = async () => { btn.disabled = true; err.textContent = "";
+        let r = null; try { r = await (await fetch("/__app/code", { method: "POST", body: JSON.stringify({ code: inp.value }) })).json(); } catch {}
+        btn.disabled = false;
+        if (!r || !r.ok) { err.textContent = (r && r.error) || "SOMETHING WENT WRONG"; return; }
+        box.querySelector("p").textContent = "DOWNLOADING THE NEW APP…"; box.querySelector("div").remove(); };
+      btn.onclick = go; inp.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") go(); });
+    }
+    if (st.error) box.querySelector("em").textContent = st.error;
+  };
+  setTimeout(poll, 9000); setInterval(poll, 5000);
+}

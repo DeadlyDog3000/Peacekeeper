@@ -57,11 +57,23 @@ function nearest() {
   const ctx = document.createElement("canvas").getContext("2d"), ukr = new Path2D(COUNTRIES.find(c => c.name === "Ukraine").d);
   const inUkr = (lon, lat) => ctx.isPointInPath(ukr, ...px(lon, lat));
   const pIn = POINTS.map(p => inUkr(...p.at));
+  // (how far each cell is from Ukraine, in degrees of latitude: a chamfer pass each way over the grid)
+  const U = new Float32Array(G.nx * G.ny), hx = G.d * COS, hy = G.d, hd = Math.hypot(hx, hy);
+  for (let j = 0; j < G.ny; j++) for (let i = 0; i < G.nx; i++) U[j * G.nx + i] = inUkr(G.lon0 + (i + 0.5) * G.d, G.lat0 + (j + 0.5) * G.d) ? 0 : 1e9;
+  const relax = (c, n, w) => { if (U[n] + w < U[c]) U[c] = U[n] + w; };
+  for (let j = 0; j < G.ny; j++) for (let i = 0; i < G.nx; i++) { const c = j * G.nx + i;
+    if (i > 0) relax(c, c - 1, hx); if (j > 0) { relax(c, c - G.nx, hy); if (i > 0) relax(c, c - G.nx - 1, hd); if (i + 1 < G.nx) relax(c, c - G.nx + 1, hd); } }
+  for (let j = G.ny - 1; j >= 0; j--) for (let i = G.nx - 1; i >= 0; i--) { const c = j * G.nx + i;
+    if (i + 1 < G.nx) relax(c, c + 1, hx); if (j + 1 < G.ny) { relax(c, c + G.nx, hy); if (i + 1 < G.nx) relax(c, c + G.nx + 1, hd); if (i > 0) relax(c, c + G.nx - 1, hd); } }
+  const cellOf = ([lon, lat]) => Math.max(0, Math.min(G.ny - 1, Math.floor((lat - G.lat0) / G.d))) * G.nx + Math.max(0, Math.min(G.nx - 1, Math.floor((lon - G.lon0) / G.d)));
+  const pU = POINTS.map(p => U[cellOf(p.at)]);
   for (let j = 0; j < G.ny; j++) for (let i = 0; i < G.nx; i++) {
-    const lon = G.lon0 + (i + 0.5) * G.d, lat = G.lat0 + (j + 0.5) * G.d; let b = -1, bd = 1.0;
+    const lon = G.lon0 + (i + 0.5) * G.d, lat = G.lat0 + (j + 0.5) * G.d, c = j * G.nx + i; let b = -1, bd = 1.0;
     for (let k = 0; k < POINTS.length; k++) { const d = Math.hypot((POINTS[k].at[0] - lon) * COS, POINTS[k].at[1] - lat); if (d < bd) { bd = d; b = k; } }
-    // (a town over the border holds the ground just round it, not half a province)
-    NEAR[j * G.nx + i] = b >= 0 && !pIn[b] ? (bd < 0.42 ? b : -2) : b >= 0 && !inUkr(lon, lat) ? -2 : b;
+    // (a town over the border holds the ground just round it, not half a province — and the ground between it and the
+    //  border, so no strip of the other side is left behind it)
+    const holds = b >= 0 && !pIn[b] && (bd < 0.26 || (U[c] < pU[b] && bd < pU[b] + 0.06));
+    NEAR[c] = b >= 0 && !pIn[b] ? (holds ? b : -2) : b >= 0 && !inUkr(lon, lat) ? -2 : b;
   }
   return NEAR;
 }

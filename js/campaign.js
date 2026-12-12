@@ -18,7 +18,7 @@ export const PRICE = {
     laser: { none: 0, peq: 350 }, mag: { std: 0, ext: 400 } },
   fpv: 250, recon: 100, recruit: 900, aim: [500, 900, 1500], armour: [400, 800, 1300],
 };
-export const PAY = { kill: 100, head: 60, survivor: 150, squad: 50 };
+export const PAY = { kill: 25, head: 15, survivor: 150, squad: 15 };   // (a kill $25: the contract and the men brought home are the pay; killing is the job, not a bounty)
 export const SQUAD_MAX = 6;
 // (how many men he may lead: one to begin with, and a place more for every battle won, up to six)
 export const squadCap = (p = load()) => Math.min(SQUAD_MAX, 1 + (p.won || 0));
@@ -105,7 +105,7 @@ export const GEAR_SLOTS = { helmet: "HEADGEAR", vest: "BODY ARMOUR", pack: "PACK
 export const ORDERS = {
   follow: { name: "FOLLOW ME", key: "Z", price: 0, desc: "The squad keeps a wedge behind you and takes cover near you when it's shot at." },
   hold: { name: "HOLD", key: "H", price: 0, desc: "Stay where you are and fight from there." },
-  move: { name: "MOVE THERE", key: "X", price: 300, desc: "Each man to cover near where you're looking." },
+  move: { name: "MOVE THERE", key: "L", price: 300, desc: "Each man to cover near where you're looking." },
   assault: { name: "ASSAULT", key: "T", price: 700, desc: "Forward to where you're looking by bounds: half moves while half covers it." },
   suppress: { name: "SUPPRESS", key: "G", price: 500, desc: "Every man puts fire on where you're looking: heads down there while you move." },
   flank: { name: "FLANK", key: "Y", price: 900, desc: "Round the side of where you're looking, then in." },
@@ -188,8 +188,13 @@ export function wear(slot, id) {
 export const VEHICLES = { bird: { name: "THE LITTLE BIRD", price: 7000 }, tank: { name: "THE TANK", price: 30000 }, heli: { name: "THE BLACK HAWK", price: 18000 },
   jeep: { name: "THE HUMVEE", price: 3500 }, jeepA: { name: "THE ARMOURED HUMVEE", price: 5500 } };
 export const ownsVehicle = k => !!(load().vehicles || {})[k];
-export function buyVehicle(k) { const p = load(), c = VEHICLES[k].price; if (p.money < c) return false; p.money -= c; (p.vehicles = p.vehicles || {})[k] = true; save(); return true; }
-export function loseVehicle(k) { const p = load(); if (p.vehicles) { p.vehicles[k] = false; save(); } }
+// (one you'd bought at full price and lost: its replacement 40% off — the army's write-off, the rest on you)
+export const vehiclePrice = k => { const lost = (load().lostVehicles || {})[k]; return lost ? Math.round(VEHICLES[k].price * 0.6 / 50) * 50 : VEHICLES[k].price; };
+export const vehicleDiscounted = k => !!(load().lostVehicles || {})[k];
+export function buyVehicle(k) { const p = load(), c = vehiclePrice(k); if (p.money < c) return false; p.money -= c; (p.vehicles = p.vehicles || {})[k] = true; if (p.lostVehicles) delete p.lostVehicles[k]; save(); return true; }
+export function loseVehicle(k) { const p = load(); if (p.vehicles) { const had = p.vehicles[k]; p.vehicles[k] = false; if (had) (p.lostVehicles = p.lostVehicles || {})[k] = true; save(); } }
+// money spent in the field (a repair at the motor pool): false if there isn't enough
+export function spend(n) { const p = load(); if (p.money < n) return false; p.money -= n; save(); return true; }
 export const ownsOrder = k => load().owned.orders.includes(k);
 export function buyOrder(k) { const p = load(), c = ORDERS[k].price; if (ownsOrder(k) || p.money < c) return false; p.money -= c; p.owned.orders.push(k); save(); return true; }
 export const radioSlots = (lo = load().loadout) => GEAR.radio[lo.gear.radio].slots;
@@ -280,7 +285,8 @@ export function orders(sectors = []) {
 export function freeBattle(kind = "secure") { const diff = 1 + Math.floor(Math.random() * 2); return { id: null, kind, diff, pay: KINDS[kind].pay, ...brief(diff) }; }
 // the battle's end: pay, the dead struck off, the orders renewed
 // (killed, he's paid nothing at all: not for his kills, the squad's, the survivors or the contract)
-export function settle({ won, kills, heads, squadKills = 0, bonus = 0, order, squad, dead = false, met = 0 }) {
+// (a battle won pays back every drone flown in it, as kit the contract covers)
+export function settle({ won, kills, heads, squadKills = 0, bonus = 0, drones = 0, order, squad, dead = false, met = 0 }) {
   const p = load(); let pay = kills * PAY.kill + heads * PAY.head + squadKills * PAY.squad + bonus;
   const alive = squad.filter(s => s.alive);
   pay += alive.length * PAY.survivor;
@@ -291,6 +297,7 @@ export function settle({ won, kills, heads, squadKills = 0, bonus = 0, order, sq
   if (won && order) { pay += order.pay; lines.push({ t: "CONTRACT · " + (KINDS[order.kind] || { name: "ORDERS" }).name, v: order.pay }); }
   if (order && met) { const h = Math.round(order.pay * HAZARD * met / 50) * 50; pay += h; lines.push({ t: `HAZARD PAY · ${met} THREAT${met > 1 ? "S" : ""} MET`, v: h }); }
   if (dead) pay = 0;
+  if (won && drones) { pay += drones; lines.push({ t: "DRONES PAID BACK", v: drones }); }
   p.money += pay; p.earned += pay; p.battles++; p.kills += kills; if (won) p.won++;
   for (const s of squad) { const m = p.squad.find(x => x.id === s.id); if (!m) continue; m.battles++; m.kills += s.kills || 0; }
   const lost = squad.filter(s => !s.alive).map(s => s.id);

@@ -159,6 +159,13 @@ function vehicle(o) {
   // (rifle rounds: nothing to a tank, a little to a helicopter, some to a Humvee's armour; less to the armoured one)
   v.onHit = (dmg, by) => { if (!v.alive || (by && by.team === "blue")) return; hurtV(v, v.air ? dmg * 0.045 : v.jeep ? dmg * (v.m.armoured ? 0.025 : 0.04) : 0, by); };
   v.onBlast = p => { if (!v.alive) return; const d = v.pos.distanceTo(p); hurtV(v, (v.air ? 55 : v.jeep ? 60 : 24) * Math.max(0.25, 1 - d / 8), null); };
+  // (an RPG's warhead: a tank's side or rear goes in two, its front takes three; a Humvee goes in one, the armoured one
+  //  nearly; a helicopter is badly hurt)
+  v.rocket = (dir, by) => { if (!v.alive) return;
+    if (v.air) return hurtV(v, 60, by);
+    if (v.jeep) return hurtV(v, v.m.armoured ? 70 : 110, by);
+    const front = -(dir.x * Math.sin(v.yaw) + dir.z * Math.cos(v.yaw)) > 0.75;
+    hurtV(v, front ? 35 : 55, by); if (v.alive && DV.in === v) B.toast(front ? "RPG ON THE FRONT ARMOUR" : "RPG IN THE SIDE · GET HER OUT OF THERE"); };
   v.strike = p => { hurtV(v, v.air ? 120 : 45, null); explode(p, 5, 80, { team: "red", name: "FPV", pos: p, isPlayer: false, ai: {} }, 0.9); };
   place(v); TARGETS.push(v);
   return v;
@@ -189,7 +196,7 @@ function wreck(v, by) {
   }
   DV.cool[v.kind] = 45; DV[v.kind] = null;
   // (lost: it has to be bought again)
-  C.loseVehicle(v.kind); B.toast(`${C.VEHICLES[v.kind].name} IS LOST · A NEW ONE AT ITS POST FOR $${C.VEHICLES[v.kind].price.toLocaleString("en-US")}`);
+  C.loseVehicle(v.kind); B.toast(`${C.VEHICLES[v.kind].name} IS LOST · A NEW ONE AT ITS POST FOR $${C.vehiclePrice(v.kind).toLocaleString("en-US")}${C.vehicleDiscounted(v.kind) ? " (40% OFF)" : ""}`);
 }
 
 // ---------------------------------------------------------------------------------------------------- F
@@ -743,6 +750,11 @@ const CARDS = [
   { k: "tank", cat: "armour", name: "T-80U", sub: "a main battle tank, Ukrainian crew", armour: "HEAVY", seats: "3", speed: 60, arm: "125 mm · PKT COAX", need: "tank" },
 ];
 const PIC = {};
+// a repair at the motor pool: brought back near her pad or bay and stopped, the damage put right for money — about a
+// third of her price for a wreck's worth, less for less
+const home = k => k === "bird" ? DV.small : k === "heli" ? MOTOR.pad : MOTOR.lot;
+const repairCost = v => Math.max(50, Math.round(C.VEHICLES[v.kind].price * 0.3 * (100 - v.hp) / 100 / 50) * 50);
+const atHome = v => { const h = home(v.kind); return h && Math.hypot(v.m.g.position.x - h.x, v.m.g.position.z - h.z) < 45 && (v.air ? v.ground : Math.abs(v.speed) < 1); };
 function pictures() {
   // (each drawn once: the model in three-quarter view on its own small canvas, lit from above)
   if (PIC.done) return; PIC.done = true;
@@ -775,14 +787,16 @@ function drawPortal() {
     const V0 = C.VEHICLES[c.k], here = !!MOTOR[c.need], owned = C.ownsVehicle(c.k), out = DV[c.k], cool = DV.cool[c.k];
     let btn, cls = "";
     if (!here) { btn = "NOT ON THIS FRONT"; cls = "off"; }
+    else if (out && out.alive && out.hp < 99.5 && atHome(out)) { const rc = repairCost(out); btn = money >= rc ? `REPAIR ${fmt(rc)}` : `REPAIR: NEED ${fmt(rc - money)} MORE`; cls = money >= rc ? "own rep" : "off poor"; }
+    else if (out && out.alive && out.hp < 99.5) { btn = "BRING HER BACK HERE TO REPAIR"; cls = "off"; }
     else if (out) { btn = "ON THE FIELD"; cls = "off"; }
     else if (cool > 0) { btn = `READY IN ${Math.ceil(cool)} s`; cls = "off"; }
     else if (owned) { btn = "CALL IN"; cls = "own"; }
-    else if (money >= V0.price) btn = "ORDER";
-    else { btn = `NEED ${fmt(V0.price - money)} MORE`; cls = "off poor"; }
+    else if (money >= C.vehiclePrice(c.k)) btn = "ORDER";
+    else { btn = `NEED ${fmt(C.vehiclePrice(c.k) - money)} MORE`; cls = "off poor"; }
     return `<div class="pc"><div class="pc-l"><b>${c.name}</b><em>${c.sub}</em>
         <dl><dt>ARMOUR</dt><dd>${c.armour}</dd><dt>SEATS</dt><dd>${c.seats}</dd><dt>SPEED</dt><dd>${c.speed} km/h</dd><dt>ARMED</dt><dd>${c.arm}</dd></dl>
-        <span class="pc-price">${owned ? "OWNED" : fmt(V0.price)}</span></div>
+        <span class="pc-price">${owned ? "OWNED" : C.vehicleDiscounted(c.k) ? `<s>${fmt(V0.price)}</s> ${fmt(C.vehiclePrice(c.k))} · 40% OFF` : fmt(V0.price)}</span></div>
       <div class="pc-r">${PIC[c.k] ? `<img src="${PIC[c.k]}" alt="">` : ""}<button class="pc-go ${cls}" data-k="${c.k}" ${btn === "ORDER" ? "data-buy" : ""} ${cls.includes("off") ? "disabled" : ""}>${btn}</button></div></div>`; }).join("");
   portalEl.innerHTML = `<div class="pt"><div class="pt-scr">
     <header><div class="pt-band"><i></i><div><b>VEHICLE REQUEST</b><span>MOTOR POOL · ${B.VILLAGE ? B.VILLAGE + " · " : ""}FUNDS ${fmt(money)}</span></div></div><button class="pt-x">RETURN</button></header>
@@ -791,8 +805,10 @@ function drawPortal() {
   portalEl.querySelector(".pt-x").onclick = closePortal;
   for (const l of portalEl.querySelectorAll("nav label")) l.onclick = () => { portalCat = l.dataset.c; drawPortal(); };
   for (const b of portalEl.querySelectorAll(".pc-go")) b.onclick = () => {
-    const k = b.dataset.k, V0 = C.VEHICLES[k];
-    if (!C.ownsVehicle(k)) { if (!C.buyVehicle(k)) return; B.toast(`ORDERED ${V0.name} · ${fmt(V0.price)}`); if (B.updateMoney) B.updateMoney(); }
+    const k = b.dataset.k, V0 = C.VEHICLES[k], out = DV[k];
+    if (out && out.alive && b.classList.contains("rep")) { const rc = repairCost(out); if (!C.spend(rc)) return;
+      out.hp = 100; out.smoking = false; FX.driveSound("hatch", out.m.g.position, 0.8); B.toast(`${V0.name} REPAIRED · ${fmt(rc)}`); if (B.updateMoney) B.updateMoney(); drawPortal(); return; }
+    if (!C.ownsVehicle(k)) { const pr = C.vehiclePrice(k); if (!C.buyVehicle(k)) return; B.toast(`ORDERED ${V0.name} · ${fmt(pr)}`); if (B.updateMoney) B.updateMoney(); }
     closePortal(); spawn(k);
   };
 }

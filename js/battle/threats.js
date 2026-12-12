@@ -64,13 +64,14 @@ export function threatUpdate(dt) {
 
 // ---------------------------------------------------------------------------------------------------- damage
 // a blast at p: everyone within r hurt by how near (much less behind something solid), the ground shaken
-export function explode(p, r, dmg, by, size = 1) {
+// (frag: a fragmentation charge — a drone's — throws its splinters wide and over low cover: lethal across its radius)
+export function explode(p, r, dmg, by, size = 1, frag = false) {
   FX.blast(p, size, p.y - height(p.x, p.z) < 1.5); FX.boomSound(p, size);
   const cam = B.camera.position; B.VIEW.shake = Math.max(B.VIEW.shake, 2.2 * size * Math.max(0, 1 - cam.distanceTo(p) / (60 * size)));
   for (const u of B.units) { if (!u.alive) continue; const c = u.chest, d = c.distanceTo(p); if (d > r) continue;
     const o = p.clone().add(new THREE.Vector3(0, 0.4, 0)), dir = c.clone().sub(o), L = dir.length(); dir.normalize();
-    const h = B.cast(o, dir, L, null, false), shield = h.point && h.t < L - 0.4 ? 0.25 : 1;
-    B.hurt(u, dmg * Math.pow(1 - d / r, 1.2) * shield, by); }
+    const h = B.cast(o, dir, L, null, false), shield = h.point && h.t < L - 0.4 ? (frag ? 0.6 : 0.25) : 1;
+    B.hurt(u, dmg * Math.pow(1 - d / r, frag ? 0.5 : 1.2) * shield, by); }
   for (const tg of TARGETS) if (tg.alive && tg.pos.distanceTo(p) < r * 0.6 && tg.onBlast) tg.onBlast(p);
 }
 const shooter = (name, pos) => ({ team: "red", name, pos, isPlayer: false, ai: {}, man: null });
@@ -482,7 +483,8 @@ function pilotBoom(at, target, dir = null) {
     return;
   }
   if (target && target.onHit) target.onHit(target.air && !target.recon ? 600 : 50, B.player());
-  explode(p, 5.5, 165, B.player(), 0.8);
+  // (on men: a fragmentation charge — a section in the open, or crouched behind a wall, goes down together)
+  explode(p, 9, 240, B.player(), 0.9, true);
 }
 function pilotEnd() {
   const D = PILOT.D; if (!D) return;
@@ -691,6 +693,7 @@ function rocketUpdate(dt) {
         const T = ST.tank, fwd = new THREE.Vector3(Math.sin(T.g.rotation.y), 0, Math.cos(T.g.rotation.y)), front = -dir.dot(fwd) > 0.75;
         T.hp -= front ? 35 : 80; explode(p, 4, 160, r.by, 1.1);
         if (T.hp <= 0) killTank(T); else B.toast(front ? "HIT ON ITS FRONT · TAKE IT IN THE SIDE" : "HIT · THE TANK IS STILL MOVING");
+      } else if (h.target && h.target.rocket) { h.target.rocket(dir, r.by); explode(p, 6, 190, r.by, 1.15);
       } else { if (h.target && h.target.onHit) h.target.onHit(h.target.air ? 600 : 120, r.by, p); explode(p, 6, 190, r.by, 1.15); }
       continue;
     }

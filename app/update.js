@@ -98,4 +98,64 @@ async function check(userData, current, fetch) {
   } catch (e) { return null; }
 }
 
-module.exports = { pick, loaded, check, listFiles, manifestOk, dirOk, signed, sha, newer, REPO };
+// ---- the app itself. The game's updates above change only the game's files; the app around them (this code, Electron,
+// what the window may reach) is replaced whole, from the studio's alpha server: app.json there, signed with the same
+// key, gives the new app's version and its zip's SHA-256; the zip itself only with the tester's alpha code (asked once,
+// in the game, and kept in the app's data folder). Checked as the game's are before anything is unpacked; the new
+// Peacekeeper.app put in place of this one, this one kept aside until the next start, and the app restarted.
+const ALPHA = process.env.PK_APP_FEED || "https://45-76-245-44.sslip.io/alpha/";
+function appManifestOk(m) {
+  try {
+    if (!m || typeof m !== "object" || m.app !== true || typeof m.sig !== "string") return false;
+    if (!VERSION.test(m.version || "") || m.file !== `Peacekeeper-mac-${m.version}.zip` || !/^[0-9a-f]{64}$/.test(m.sha256 || "")) return false;
+    return crypto.verify(null, signed(m), PUB, Buffer.from(m.sig, "base64"));
+  } catch (e) { return false; }
+}
+// is there a newer app? resolves to its signed note, or null
+async function appNote(current, fetch) {
+  try { const r = await fetch(ALPHA + "app.json", { cache: "no-store" }); if (!r.ok) return null; const m = await r.json();
+    return appManifestOk(m) && newer(m.version, current) ? m : null; } catch (e) { return null; }
+}
+// the tester's alpha code, kept for the app's updates
+const codeFile = userData => path.join(userData, "alpha-code.json");
+const getCode = userData => readJSON(codeFile(userData), {}).code || null;
+function setCode(userData, code) { try { if (code) fs.writeFileSync(codeFile(userData), JSON.stringify({ code })); else fs.rmSync(codeFile(userData), { force: true }); } catch (e) {} }
+async function codeOk(code, fetch) {
+  try { const r = await fetch(ALPHA + "check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) }); return r.ok; } catch (e) { return null; } }
+// a newer app, fetched with the code and checked and unpacked, ready to go in: resolves to { version, app } (the unpacked
+// bundle); { badCode: true } if the server turned the code away; or null
+async function appCheck(userData, current, fetch, code) {
+  try {
+    const r = await fetch(ALPHA + "app.json", { cache: "no-store" }); if (!r.ok) return null;
+    const m = await r.json();
+    if (!appManifestOk(m) || !newer(m.version, current)) return null;
+    const W = path.join(userData, "app-update"), un = path.join(W, m.version), ready = path.join(un, "Peacekeeper.app");
+    if (fs.existsSync(path.join(un, ".ok")) && fs.existsSync(ready)) return { version: m.version, app: ready };
+    fs.rmSync(W, { recursive: true, force: true }); fs.mkdirSync(W, { recursive: true });
+    const z = await fetch(ALPHA + "download?code=" + encodeURIComponent(code || "")); if (z.status === 404) return { badCode: true }; if (!z.ok) return null;
+    const buf = Buffer.from(await z.arrayBuffer());
+    if (sha(buf) !== m.sha256) return null;
+    const zip = path.join(W, ".download.zip"); fs.writeFileSync(zip, buf);
+    execFileSync("ditto", ["-x", "-k", zip, un]); fs.rmSync(zip, { force: true });
+    const plist = fs.readFileSync(path.join(ready, "Contents", "Info.plist"), "utf8");
+    if (!plist.includes("<string>com.deadlydogproductions.peacekeeper</string>")) { fs.rmSync(un, { recursive: true, force: true }); return null; }
+    try { execFileSync("xattr", ["-dr", "com.apple.quarantine", ready]); } catch (e) {}
+    fs.writeFileSync(path.join(un, ".ok"), m.version);
+    return { version: m.version, app: ready };
+  } catch (e) { return null; }
+}
+// this app's bundle (…/Peacekeeper.app), and whether it can be replaced where it is
+function bundle(execPath) { const b = path.resolve(path.dirname(execPath), "..", ".."); return /\.app$/.test(b) ? b : null; }
+function canReplace(b) { try { if (!b || /AppTranslocation/.test(b)) return false; fs.accessSync(path.dirname(b), fs.constants.W_OK); return true; } catch (e) { return false; } }
+// the new app in place of this one: this one moved aside (into the app's data folder), the new one moved in
+function appInstall(userData, b, ready) {
+  const old = path.join(userData, "app-update", "previous.app");
+  fs.rmSync(old, { recursive: true, force: true });
+  try { fs.renameSync(b, old); } catch (e) { execFileSync("ditto", [b, old]); fs.rmSync(b, { recursive: true, force: true }); }
+  try { fs.renameSync(ready, b); } catch (e) {
+    try { execFileSync("ditto", [ready, b]); } catch (e2) { fs.rmSync(b, { recursive: true, force: true }); execFileSync("ditto", [old, b]); throw e2; } }
+}
+// (the app that was replaced, and the unpacked download, cleared away once the new one is running)
+function appTidy(userData, current) { try { const W = path.join(userData, "app-update"); for (const f of fs.readdirSync(W)) if (f === "previous.app" || !newer(f, current)) fs.rmSync(path.join(W, f), { recursive: true, force: true }); } catch (e) {} }
+
+module.exports = { pick, loaded, check, listFiles, manifestOk, dirOk, signed, sha, newer, REPO, appManifestOk, appNote, appCheck, appInstall, appTidy, bundle, canReplace, getCode, setCode, codeOk };

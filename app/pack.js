@@ -20,10 +20,12 @@ require("./files.js").copyGame(SRC, GAME);
     appBundleId: "com.deadlydogproductions.peacekeeper", appCategoryType: "public.app-category.action-games",
     appCopyright: "© 2026 Roan Fraese / DeadlyDog Productions",
     asar: true, prune: true,
-    ignore: [/^\/(build|dist|pack\.js|publish\.js)(\/|$)/, /\.DS_Store$/],
+    ignore: [/^\/(build|dist|pack\.js|publish\.js|publish-app\.js)(\/|$)/, /\.DS_Store$/],
   });
   const bundle = path.join(out, "Peacekeeper.app");
   execFileSync("codesign", ["--force", "--deep", "--sign", "-", bundle], { stdio: "inherit" });
+  // (PK_NOINSTALL=1: built only, for publish-app.js — this Mac's own copy left as it is)
+  if (process.env.PK_NOINSTALL) { console.log("built", bundle); return; }
   const dest = "/Applications/Peacekeeper.app";
   fs.rmSync(dest, { recursive: true, force: true });
   execFileSync("ditto", [bundle, dest]);
