@@ -1,5 +1,5 @@
 // PEACEKEEPER — the main menu: tabs, the War Map card and the whole war map, loadout and options.
-import { startSoldier, setCamo, setHelmet, setShadows, setFov, S, soldierGuns, boneScreen, setGear, frameFull } from "./soldier.js";
+import { startSoldier, setCamo, setHelmet, setShadows, setFov, S, soldierGuns, boneScreen, setGear, setPrimary, frameFull } from "./soldier.js";
 import * as C from "./campaign.js";
 import { gunIcon, openGunsmith } from "./gunsmith.js";
 import { openGear, gearIcon } from "./gearui.js";
@@ -8,7 +8,8 @@ import { paintCity } from "./city.js";
 import { CAMOS, camoCanvas } from "./camo.js";
 import { startMusic, setMusicVolume, renderMusic } from "./music.js";
 import { setClickVolume } from "./clicks.js";
-import { loadProjection, buildMap, SECTORS, frontKm } from "./warmap.js";
+import { loadProjection, buildMap, SECTORS, frontKm, applyWar } from "./warmap.js";
+import { getWar, lastWar, keepBeating, room, newCode } from "./net.js";
 
 const $ = id => document.getElementById(id);
 const SAVE = "peacekeeper.kit";
@@ -34,7 +35,9 @@ addEventListener("pk-load", e => ldSet(e.detail.p, e.detail.step));
 { let i = Math.floor(Math.random() * LD.tips.length); const tip = $("ldTip");
   const next = () => { tip.style.opacity = 0; setTimeout(() => { tip.textContent = LD.tips[i++ % LD.tips.length]; tip.style.opacity = 1; }, 400); };
   tip.textContent = LD.tips[i++ % LD.tips.length]; LD.tipTimer = setInterval(next, 4200); }
-const soldierReady = startSoldier().then(() => { setCamo(S.kit.camo); setHelmet(S.kit.helmet); setGear(C.load().loadout.gear); loadoutUI(); }).catch(e => console.error(e));
+// the soldier in the lobby as the loadout has him: his gear, and the gun he carries as the gunsmith fitted it
+function dressUp() { const L = C.load().loadout; setGear(L.gear); setPrimary(L.primary, L.pAtt); }
+const soldierReady = startSoldier().then(() => { setCamo(S.kit.camo); setHelmet(S.kit.helmet); dressUp(); loadoutUI(); }).catch(e => console.error(e));
 
 // ---- tabs
 const PANELS = { map: "pMap", loadout: "pLoadout", options: "pOptions" };
@@ -49,9 +52,12 @@ document.querySelector(".tab.on").dataset.was = "map";
 
 // ---- the war map
 await loadProjection();
+// (the war as everyone's fought it: the server's holds, or the last seen if it can't be reached in a moment and a half)
+applyWar(lastWar()); applyWar(await Promise.race([getWar(), new Promise(r => setTimeout(r, 1500))]));
+const warStats = w => { $("stSectors").textContent = SECTORS.filter(s => s.hold < 70).length; $("stOnline").textContent = w && typeof w.online === "number" ? w.online.toLocaleString() : "—"; };
 $("stFront").textContent = frontKm().toLocaleString() + " km";
-$("stSectors").textContent = SECTORS.filter(s => s.hold < 70).length;
-$("stOnline").textContent = (1800 + Math.floor(Math.random() * 900)).toLocaleString();
+warStats(lastWar());
+keepBeating(w => { applyWar(w); warStats(w); if (chosen) pick(chosen); });
 buildMap($("miniMap"), { onHover: s => { $("miniSector").textContent = s ? `${s.name} — ${s.hold}% HELD` : "Hover a sector"; }, onPick: s => { openMap(); pick(s); big.select(s.id); } });
 const big = buildMap($("bigMap"), { big: true, onPick: s => pick(s) });
 // (the map's in: once the soldier is too, the loading screen fades)
@@ -75,14 +81,32 @@ function pick(s) {
 function drawOrders() {
   const os = C.orders(SECTORS.map(s => s.name)), el = $("scOrders");
   if (order && !os.includes(order)) order = null;
-  el.innerHTML = os.map(o => `<button class="sco ${order === o ? "on" : ""}" data-o="${o.id}"><b>${C.KINDS[o.kind].name}</b><span>${o.sector || "ANY SECTOR"} · ${"▮".repeat(o.diff)}${"▯".repeat(3 - o.diff)}</span><em>$${o.pay.toLocaleString("en-US")}</em><p>${C.KINDS[o.kind].text}</p></button>`).join("");
+  el.innerHTML = os.map(o => `<button class="sco ${order === o ? "on" : ""}" data-o="${o.id}"><b>${C.KINDS[o.kind].name}</b><span>${o.sector || "ANY SECTOR"} · ${"▮".repeat(o.diff)}${"▯".repeat(3 - o.diff)}</span><em>$${o.pay.toLocaleString("en-US")}</em><p>${C.KINDS[o.kind].text}</p><i class="intel ${(o.intel || "").toLowerCase()}">INTEL: ${o.intel || "NONE"} · ${o.est ? `EST. ${o.est[0]}–${o.est[1]} HOSTILES` : "STRENGTH UNKNOWN"}${o.reported && o.reported.length ? " · REPORTED: " + o.reported.map(t => C.THREATS[t].name).join(", ") : ""}</i></button>`).join("");
   el.querySelectorAll("[data-o]").forEach(b => b.onclick = () => { order = os.find(o => o.id === b.dataset.o);
     const sec = SECTORS.find(s => s.name === order.sector); if (sec && sec !== chosen) { pick(sec); big.select(sec.id); } else drawOrders(); });
 }
 drawOrders();
+// CO-OP: host a room (a code for your friends; DEPLOY takes them with you), or join one by its code. A guest waits here
+// until the host is in the field, then follows him into the same sector
+let coopCode = null, coopRoom = null;
+// (a test server named on the menu's address goes on into the battle)
+const carry = q => { const v = new URLSearchParams(location.search).get("pkserver"); if (v) q.set("pkserver", v); };
+$("coopHost").onclick = () => { coopCode = coopCode ? null : newCode(); $("coopHost").textContent = coopCode ? "STOP HOSTING" : "HOST CO-OP";
+  $("coopMsg").innerHTML = coopCode ? `ROOM CODE <b>${coopCode}</b> · GIVE IT TO YOUR SQUAD, THEN DEPLOY` : ""; };
+$("coopJoin").onclick = () => {
+  const code = $("coopCode").value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(code)) { $("coopMsg").textContent = "A ROOM CODE IS FIVE LETTERS"; return; }
+  if (coopRoom) coopRoom.close();
+  const go = () => { $("coopMsg").textContent = "WAITING FOR THE HOST TO DEPLOY…";
+    coopRoom = room(code, "guest").on("hello", j => { coopRoom.close(); coopRoom = null;
+        const q = new URLSearchParams({ sector: j.sector, name: j.name, join: code }); carry(q); if (new URLSearchParams(location.search).has("mute")) q.set("mute", "");
+        location.href = "battle.html?" + q.toString().replace(/mute=(&|$)/, "mute$1"); })
+      .on("error", j => { $("coopMsg").textContent = j.why + " · TRYING AGAIN"; })
+      .on("close", () => { if (coopRoom) { coopRoom = null; setTimeout(() => { if (!coopRoom && $("coopCode").value.trim().toUpperCase() === code) go(); }, 3000); } }); };
+  go();
+};
 $("deploy").addEventListener("click", () => {
   if (!chosen) return;
-  const q = new URLSearchParams({ sector: chosen.id || "", name: chosen.name }); if (order) q.set("order", order.id); if (new URLSearchParams(location.search).has("mute")) q.set("mute", "");
+  const q = new URLSearchParams({ sector: chosen.id || "", name: chosen.name }); if (order) q.set("order", order.id); if (coopCode) q.set("host", coopCode); carry(q); if (new URLSearchParams(location.search).has("mute")) q.set("mute", "");
   location.href = "battle.html?" + q.toString().replace(/mute=(&|$)/, "mute$1");
 });
 
@@ -95,7 +119,7 @@ function loadoutUI() {
   money();
   // the loadouts down the left
   $("loCards").innerHTML = P.loadouts.map((l, i) => `<button class="lo-card ${i === P.cur ? "on" : ""}" data-lo="${i}"><img src="${gunIcon(guns, l.primary, l.pAtt, 240, 80)}" alt=""><b>${l.name}</b><span>${C.WEAPONS[l.primary].name} · ${C.WEAPONS[l.secondary].name}</span></button>`).join("");
-  document.querySelectorAll("[data-lo]").forEach(b => { b.onclick = () => { C.useLoadout(+b.dataset.lo); setGear(C.load().loadout.gear); loadoutUI(); };
+  document.querySelectorAll("[data-lo]").forEach(b => { b.onclick = () => { C.useLoadout(+b.dataset.lo); dressUp(); loadoutUI(); };
     b.ondblclick = () => { const n = prompt("Name this loadout", P.loadouts[+b.dataset.lo].name); if (n) { P.loadouts[+b.dataset.lo].name = n.toUpperCase().slice(0, 18); C.save(); loadoutUI(); } }; });
   const n = P.loadouts.length; $("loBuy").style.display = n >= C.LOADOUT_MAX ? "none" : ""; $("loBuyPrice").textContent = n >= C.LOADOUT_MAX ? "" : `NEW LOADOUT · $${C.LOADOUT_PRICE[n].toLocaleString("en-US")}`;
   // the cards round him
@@ -106,7 +130,7 @@ function loadoutUI() {
   set("radio", gearIcon("radio", lo.gear.radio, S.kit.camo), `${lo.orders.length} / ${C.radioSlots(lo)} ORDERS`);
   set("pack", gearIcon("pack", lo.gear.pack, S.kit.camo), `${C.GEAR.pack[lo.gear.pack].name} · SQUAD OF ${P.squad.length}`);
 }
-$("loBuy").onclick = () => { if (!C.buyLoadout()) { toast("NOT ENOUGH MONEY FOR ANOTHER LOADOUT"); return; } setGear(C.load().loadout.gear); loadoutUI(); toast("NEW LOADOUT · A COPY OF THE LAST ONE"); };
+$("loBuy").onclick = () => { if (!C.buyLoadout()) { toast("NOT ENOUGH MONEY FOR ANOTHER LOADOUT"); return; } dressUp(); loadoutUI(); toast("NEW LOADOUT · A COPY OF THE LAST ONE"); };
 // the lines from each card to the man, kept on him as he turns
 function lines() {
   requestAnimationFrame(lines);
@@ -121,10 +145,10 @@ lines();
 // a card opens its screen over everything
 const SCREEN = $("loScreen");
 function screen(kind) {
-  const guns = soldierGuns(), done = () => { SCREEN.classList.remove("on", "clear"); document.body.classList.remove("screen"); SCREEN.innerHTML = ""; setGear(C.load().loadout.gear); loadoutUI(); };
+  const guns = soldierGuns(), done = () => { SCREEN.classList.remove("on", "clear"); document.body.classList.remove("screen"); SCREEN.innerHTML = ""; dressUp(); loadoutUI(); };
   SCREEN.classList.add("on"); document.body.classList.add("screen"); SCREEN.classList.toggle("clear", kind === "equipment" || kind === "radio");
   if (kind === "primary" || kind === "secondary") openGunsmith(SCREEN, { guns, slot: kind === "primary" ? "p" : "s", onChange: money, onBack: done });
-  else if (kind === "equipment" || kind === "radio") openGear(SCREEN, { page: kind, onChange: () => { money(); setGear(C.load().loadout.gear); }, onBack: done,
+  else if (kind === "equipment" || kind === "radio") openGear(SCREEN, { page: kind, onChange: () => { money(); dressUp(); }, onBack: done,
     look: { camo: S.kit.camo, helmet: S.kit.helmet, camos: CAMOS, covers: COVERS, setCamo: k => { setCamo(k); save(); }, setHelmet: k => { setHelmet(k); save(); } } });
   else openArmoury(SCREEN, { guns, tab: "pack", onChange: money, onClose: done });
 }

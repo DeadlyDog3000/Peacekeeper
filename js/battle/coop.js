@@ -1,0 +1,99 @@
+// PEACEKEEPER — co-op in the field. The host's battle is the real one: his AI, his hostiles, his waves. Ten times a
+// second he sends every man's place, posture and the shots fired; each guest draws them as stand-ins (proxies) and
+// sends back his own man, his shots and what his rounds hit. The host deals the guests' hits and tells a guest when
+// he's hit; the end of the battle is the host's, and every guest's with it.
+//   battle.html?host=CODE   hosting (the menu's HOST CO-OP, then DEPLOY)
+//   battle.html?join=CODE   a guest (the menu sends him on when the host says where)
+import * as THREE from "three";
+import { room } from "../net.js";
+import { defaultAtt } from "../arms.js";
+
+let X = null, R = null, role = null, sendT = 0, nid = 0;
+const remotes = [null, null, null];    // host: the guests' men, by their seat in the room
+const byId = new Map();                // guest: the host's men by their id; host: every unit by id
+const shots = [];                      // shots fired since the last snapshot: [id, end x, y, z]
+let selfId = -1;                       // guest: his own man's id in the host's battle (not drawn twice)
+const f2 = v => Math.round(v * 100) / 100;
+
+export const coop = () => role;
+// ctx: { role, code, units, player(), Unit, guestT, redT(i), hurt, end, leave, toast, FX, S, animate, sector, name, gunKey() }
+export function initCoop(ctx) {
+  X = ctx; role = ctx.role;
+  R = room(ctx.code, role);
+  if (role === "host") {
+    R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} · OPEN`))
+     .on("join", j => { const i = j.from; drop(i); const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
+        const u = new X.Unit(X.guestT, "blue", "GUEST " + (i + 1), at, p.yaw); u.remote = true; u.seat = i; u.net = { p: at.clone(), yaw: p.yaw, pitch: 0 }; remotes[i] = u; id(u);
+        R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid }); X.toast(`${u.name} HAS JOINED`); })
+     .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.name} HAS LEFT`); drop(j.from); })
+     .on("me", j => { const u = remotes[j.from]; if (!u) return; take(u, j);
+        if (!j.a && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); X.toast(`${u.name} IS DOWN`); } })
+     .on("shot", j => { const u = remotes[j.from]; if (u && u.alive) { fx(u, j.e); shots.push([u.nid, ...j.e]); } })
+     .on("hit", j => { const u = remotes[j.from], v = byId.get(j.id); if (u && v && v.alive) X.hurt(v, Math.min(120, +j.dmg || 0), u, !!j.head); })
+     .on("error", j => X.toast(j.why));
+  } else {
+    R.on("hello", j => { if (j.sector && j.sector !== X.sectorId) return X.goto(j.sector, j.name); selfId = j.self; X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
+     .on("snap", snap)
+     .on("hurt", j => { const p = X.player(); X.hurt(p, +j.dmg || 0, { pos: new THREE.Vector3(j.from[0], 0, j.from[1]), team: "red", name: "HOSTILE", isPlayer: false, ai: {} }, !!j.head); })
+     .on("kill", j => X.credit(!!j.head))
+     .on("end", j => { if (typeof j.won === "boolean") X.end(j.won); else { X.toast(j.why || "THE HOST HAS LEFT"); setTimeout(X.leave, 3500); } })
+     .on("error", j => { X.toast(j.why); setTimeout(X.leave, 3500); })
+     .on("close", () => { if (!X.S.over) { X.toast("LOST THE HOST"); setTimeout(X.leave, 3500); } });
+  }
+  return R;
+}
+const id = u => u.nid || (u.nid = ++nid, byId.set(u.nid, u), u.nid);
+function drop(i) { const u = remotes[i]; if (!u) return; remotes[i] = null; byId.delete(u.nid); u.op.root.parent && u.op.root.parent.remove(u.op.root); const k = X.units.indexOf(u); if (k >= 0) X.units.splice(k, 1); }
+// a man's place as sent: where he's going to, eased there each frame
+function take(u, j) { u.net = u.net || {}; u.net.p = new THREE.Vector3(j.p[0], j.p[1], j.p[2]); u.net.yaw = j.y; u.net.pitch = j.pi; u.crouch = j.po === 1; u.prone = j.po === 2; u.net.run = !!j.r;
+  if (j.g && u.arm && u.arm.key !== j.g && u.netGun !== j.g) { u.netGun = j.g; try { u.op.setWeapon(j.g, defaultAtt(j.g)); } catch {} } }
+function fx(u, e) { const m = u.op.muzzle(new THREE.Vector3()), end = new THREE.Vector3(e[0], e[1], e[2]), dir = end.clone().sub(m).normalize();
+  u.op.kick = 1; X.FX.flash(m, u.op.aimDir(new THREE.Vector3()), 1, u.gun.flashK); X.FX.shotSound(m, u.gun, false);
+  if (Math.random() < 0.4 && m.distanceTo(end) > 12) X.FX.tracer(m.clone().addScaledVector(dir, 3), end); }
+
+// ---- the guest: the host's men drawn from his snapshot
+function snap(j) {
+  if (X.S.over) return;
+  const seen = new Set();
+  for (const r of j.u) { const [n, red, x, y, z, yaw, pitch, alive, po, run] = r; if (n === selfId) continue; seen.add(n);
+    let u = byId.get(n);
+    if (!u) { if (!alive) continue; u = new X.Unit(red ? X.redT(n) : X.guestT, red ? "red" : "blue", red ? "HOSTILE" : "SQUAD", new THREE.Vector3(x, y, z), yaw); u.proxy = true; u.nid = n; byId.set(n, u); }
+    take(u, { p: [x, y, z], y: yaw, pi: pitch, po, r: run });
+    if (!alive && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); } }
+  // (anyone the host no longer has: gone)
+  for (const [n, u] of byId) if (!seen.has(n) && u.alive) { u.alive = false; u.op.root.visible = false; }
+  for (const s of j.s || []) { const u = byId.get(s[0]); if (u && u.alive && s[0] !== selfId) fx(u, s.slice(1)); }
+}
+// a guest's round into one of the host's men: told to the host, who deals it
+export function guestHit(v, dmg, head) { if (role === "guest" && v.proxy) { R.send({ t: "hit", id: v.nid, dmg: f2(dmg), head: head ? 1 : 0 }); return true; } return false; }
+// a shot fired here: the host collects them for the snapshot, a guest sends his own
+export function coopShot(u, end) {
+  if (!role) return;
+  if (role === "host") shots.push([id(u), f2(end.x), f2(end.y), f2(end.z)]);
+  else if (u.isPlayer) R.send({ t: "shot", e: [f2(end.x), f2(end.y), f2(end.z)] });
+}
+// the host: a guest's man hit by one of his own AI (dealt on the guest's side, his armour and all)
+export function hurtRemote(v, dmg, by, head) { if (role !== "host" || !v.remote) return false; R.send({ t: "hurt", to: v.seat, dmg: f2(dmg), head: head ? 1 : 0, from: [f2(by.pos.x), f2(by.pos.z)] }); return true; }
+// the host: a guest's round made a kill — his to be paid for
+export function creditRemote(by, head) { if (role === "host" && by && by.remote) R.send({ t: "kill", to: by.seat, head: head ? 1 : 0 }); }
+export function coopEnd(won) { if (role === "host") R.send({ t: "end", won }); }
+
+// each frame: the stand-ins eased to where they were sent, walking as they go; ten times a second, the news sent
+export function coopUpdate(dt) {
+  if (!role) return;
+  const k = 1 - Math.exp(-dt * 12);
+  for (const u of X.units) { if (!u.net || !u.alive || !(u.proxy || u.remote)) continue;
+    const before = u.pos.clone(); u.pos.lerp(u.net.p, k); if (u.pos.distanceTo(u.net.p) > 12) u.pos.copy(u.net.p);
+    u.yaw += Math.atan2(Math.sin(u.net.yaw - u.yaw), Math.cos(u.net.yaw - u.yaw)) * k; u.pitch += ((u.net.pitch || 0) - u.pitch) * k;
+    const v = u.pos.clone().sub(before).divideScalar(Math.max(dt, 1e-3)), fw = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw)), rt = new THREE.Vector3(-Math.cos(u.yaw), 0, Math.sin(u.yaw));
+    u.speed += (Math.hypot(v.x, v.z) - u.speed) * k; X.animate(u, v.dot(fw), v.dot(rt), u.net.run, false); }
+  sendT -= dt; if (sendT > 0) return; sendT = 0.1;
+  if (role === "host") {
+    if (!remotes.some(Boolean)) { shots.length = 0; return; }
+    const u = X.units.map(o => [id(o), o.team === "red" ? 1 : 0, f2(o.pos.x), f2(o.pos.y), f2(o.pos.z), f2(o.yaw), f2(o.pitch), o.alive ? 1 : 0, o.prone ? 2 : o.crouch ? 1 : 0, o.speed > 3.5 ? 1 : 0]);
+    R.send({ t: "snap", u, s: shots.splice(0) });
+  } else {
+    const p = X.player(); if (!p) return;
+    R.send({ t: "me", p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, g: X.gunKey() });
+  }
+}

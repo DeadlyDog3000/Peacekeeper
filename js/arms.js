@@ -8,24 +8,26 @@ import * as THREE from "three";
 import { initMats, M, mesh, cyl } from "./kit.js";
 
 // ---------------------------------------------------------------------------------------------------- the guns
+// irons: the iron sights as the model has them, measured off its own geometry: [the rear aperture's (or notch's) middle,
+// the front post's tip], each [y, z]; the eye goes on the line through them (see buildGun), however far that is from level
 // muzzle: the bore's end [x, y, z]; sight: the iron sights' line (y) and the eye's place behind them (z); rail: where an
 // optic sits on top (y of the rail's top, z of its middle); side: the right-hand rail for a laser (y, z); hg: the
 // handguard's middle (y) and where the left hand holds it (z); butt: the end of the stock (z)
 export const WEAPONS = {
   m4: { vel: 910, mass: 3.1, railLen: [-0.07, 0.06], cls: "CARBINE", name: "M4A1", cal: "5.56×45mm NATO", kind: "rifle", rpm: 800, modes: ["auto", "semi"], dmg: 34, mag: 30, spare: 180, spread: 0.0035, hip: 0.03, recoil: 1, snd: "ar", vol: 1,
-    muzzle: [0, 0.08, 0.61], sight: [0.138, -0.16], rail: [0.105, 0.04], side: [0.075, 0.33], butt: -0.248, reload: 2.2,
+    muzzle: [0, 0.08, 0.61], sight: [0.138, -0.16], irons: [[0.129, -0.01], [0.143, 0.41]], rail: [0.105, 0.04], side: [0.075, 0.33], butt: -0.248, reload: 2.2,
     att: { muzzle: ["flash", "comp", "supp", "supp2"], optic: ["iron", "dot", "holo", "acog", "scope"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "The squad's carbine: light, quick, controllable on automatic." },
   akm: { vel: 715, mass: 3.6, railLen: [-0.06, 0.03], cls: "ASSAULT RIFLE", name: "AKM", cal: "7.62×39mm", kind: "rifle", rpm: 600, modes: ["auto", "semi"], dmg: 41, mag: 30, spare: 150, spread: 0.0055, hip: 0.034, recoil: 1.35, snd: "ak", vol: 1.05,
-    muzzle: [0, 0.062, 0.682], sight: [0.111, -0.08], rail: [0.108, 0.08], side: [0.075, 0.4], butt: -0.292, reload: 2.5,
+    muzzle: [0, 0.062, 0.682], sight: [0.111, -0.08], irons: [[0.111, 0.22], [0.115, 0.62]], rail: [0.108, 0.08], side: [0.075, 0.4], butt: -0.292, reload: 2.5,
     att: { muzzle: ["flash", "comp", "supp", "supp2"], optic: ["iron", "dot", "holo", "acog", "scope"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "Heavier round, heavier kick. Hits hard through cover." },
   g3: { vel: 800, mass: 4.4, railLen: [-0.06, 0.05], cls: "BATTLE RIFLE", name: "G3A3", cal: "7.62×51mm NATO", kind: "rifle", rpm: 550, modes: ["auto", "semi"], dmg: 56, mag: 20, spare: 120, spread: 0.003, hip: 0.037, recoil: 1.75, snd: "g3", vol: 1.15,
-    muzzle: [0, 0.103, 0.701], sight: [0.158, -0.13], rail: [0.14, 0.08], side: [0.095, 0.35], butt: -0.322, hg: [0.101, 0.25], reload: 2.6,
+    muzzle: [0, 0.103, 0.701], sight: [0.158, -0.13], irons: [[0.148, -0.01], [0.15, 0.55]], rail: [0.14, 0.08], side: [0.095, 0.35], butt: -0.322, hg: [0.101, 0.25], reload: 2.6,
     att: { muzzle: ["flash", "comp", "supp", "supp2"], optic: ["iron", "dot", "holo", "acog", "scope"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "A battle rifle. Two shots where a carbine needs three; hard to hold on automatic." },
   l85: { vel: 940, mass: 4.1, railLen: [-0.05, 0.07], cls: "BULLPUP RIFLE", name: "L85A1", cal: "5.56×45mm NATO", kind: "rifle", rpm: 700, modes: ["auto", "semi"], dmg: 34, mag: 30, spare: 180, spread: 0.0028, hip: 0.031, recoil: 0.9, snd: "ar", vol: 0.95,
-    muzzle: [0, 0.099, 0.434], sight: [0.195, -0.2], rail: [0.2, -0.06], side: [0.1, 0.24], butt: -0.354, hg: [0.1, 0.19], reload: 2.6,
+    muzzle: [0, 0.099, 0.434], sight: [0.195, -0.2], irons: [[0.194, -0.12], [0.197, 0.22]], rail: [0.2, -0.06], side: [0.1, 0.24], butt: -0.354, hg: [0.1, 0.19], reload: 2.6,
     att: { muzzle: ["flash", "comp", "supp", "supp2"], optic: ["iron", "dot", "holo", "acog", "scope"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "A bullpup: a full-length barrel in a short gun. Accurate, steady." },
   svd: { vel: 830, mass: 4.3, railLen: [0, 0], cls: "DESIGNATED MARKSMAN RIFLE", name: "SVD", cal: "7.62×54mmR", kind: "rifle", rpm: 160, modes: ["semi"], dmg: 82, mag: 10, spare: 60, spread: 0.0012, hip: 0.045, recoil: 2.3, snd: "svd", vol: 1.2,
@@ -33,7 +35,7 @@ export const WEAPONS = {
     att: { muzzle: ["flash", "supp2"], optic: ["pso"], laser: ["none"], mag: ["std"] },
     desc: "Marksman's rifle with its own 4× PSO-1. Semi-automatic, one round in the chest is enough." },
   pistol: { vel: 253, mass: 1.1, railLen: [0, 0], cls: "PISTOL", name: "M1911", cal: ".45 ACP", kind: "pistol", rpm: 420, modes: ["semi"], dmg: 38, mag: 8, spare: 40, spread: 0.008, hip: 0.02, recoil: 1.6, snd: "pistol", vol: 0.85,
-    muzzle: [0, 0.068, 0.19], sight: [0.096, -0.3], rail: [0.09, -0.03], side: [0.058, 0.115], butt: 0, reload: 1.7,
+    muzzle: [0, 0.068, 0.19], sight: [0.096, -0.3], irons: [[0.095, -0.01], [0.096, 0.17]], rail: [0.09, -0.03], side: [0.058, 0.115], butt: 0, reload: 1.7,
     att: { muzzle: ["none", "supp"], optic: ["iron", "rmr"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "Sidearm. When the rifle runs dry, it's faster to draw than to reload." },
 };
@@ -209,6 +211,13 @@ export function buildGun(guns, key, att = defaultAtt(key)) {
     const r = optic(att.optic, g);
     if (r) info.eye.set(0, w.rail[0] + r.y, w.rail[1] + oz + r.eye);
     info.opticObj = g;
+  }
+  // (on the irons: the eye a hand's breadth behind the rear sight — the pistol's at arm's length — on the line through
+  //  the rear sight and the front post's tip; info.tilt, how far that line climbs from the bore's, for the hold to
+  //  take out, so it's the sights that point where he looks)
+  else if (w.irons && (!op || att.optic === "iron")) {
+    const [[yr, zr], [yf, zf]] = w.irons, t = Math.atan2(yf - yr, zf - zr), back = w.kind === "pistol" ? -w.sight[1] : 0.1;
+    info.eye.set(0, yr - Math.sin(t) * back, zr - Math.cos(t) * back); info.tilt = t;
   }
   if (op && op.builtin) info.opticObj = null;
   info.scope = !!(op && op.scope);

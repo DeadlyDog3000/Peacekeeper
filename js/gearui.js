@@ -18,8 +18,8 @@ export function gearIcon(slot, id, camo) {
   initMats();
   const cam = () => camoGear(camoTexture(camo, 2.4)), key = `gear:${slot}:${id}:${camo}`;
   let obj;
-  if (slot === "helmet") { const t = TINT[id]; obj = helmet(new THREE.MeshStandardMaterial({ color: t || 0xcfcfcf, roughness: 0.85, map: t ? null : camoTexture(camo, 1.2) })); }
-  else if (slot === "vest") { const m = TINT[id] ? new THREE.MeshStandardMaterial({ color: TINT[id], roughness: 0.9 }) : cam(); obj = carrier(m); }
+  if (slot === "helmet") { const t = TINT[id]; obj = helmet(new THREE.MeshStandardMaterial({ color: t || 0xcfcfcf, roughness: 0.85, map: t ? null : camoTexture(camo, 1.2) }), id); }
+  else if (slot === "vest") { const m = TINT[id] ? new THREE.MeshStandardMaterial({ color: TINT[id], roughness: 0.9 }) : cam(); obj = carrier(m, null, id); }
   else if (slot === "pack") { obj = new THREE.Group(); const b = backpack(cam(), { assault: 1, patrol: 0.96 / 0.88, ruck: 1.08 / 0.88 }[id]); obj.add(b); obj.rotation.y = Math.PI; }
   else if (slot === "radio") { obj = new THREE.Group();
     if (id === "hand") { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.035), M.poly); g.add(b); const a = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.12, 8), M.rubber); a.position.set(0.018, 0.13, 0); g.add(a); obj.add(g); }

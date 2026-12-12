@@ -16,7 +16,7 @@ export const PRICE = {
   gun: { m4: 0, pistol: 0, akm: 700, l85: 1100, g3: 1600, svd: 2600 },
   att: { muzzle: { flash: 0, none: 0, comp: 250, supp: 600, supp2: 1100 }, optic: { iron: 0, pso: 0, dot: 300, holo: 450, rmr: 350, acog: 900, scope: 1400 },
     laser: { none: 0, peq: 350 }, mag: { std: 0, ext: 400 } },
-  recruit: 900, aim: [500, 900, 1500], armour: [400, 800, 1300],
+  fpv: 250, recruit: 900, aim: [500, 900, 1500], armour: [400, 800, 1300],
 };
 export const PAY = { kill: 100, head: 60, survivor: 150, squad: 50 };
 export const SQUAD_MAX = 6;
@@ -40,6 +40,7 @@ export function itemSize(it) {
   if (it.kind === "mag") return it.type === "m1911" ? [1, 1] : [1, 2];
   if (it.kind === "bandage") return [1, 1];
   if (it.kind === "dressing") return [2, 1];
+  if (it.kind === "fpv") return [3, 2];
   return [1, 1];
 }
 // the rounds a magazine of this type holds, as the gun that takes it is fitted (an extended one holds half again)
@@ -120,7 +121,10 @@ function fresh() {
     squad: [Object.assign(recruit(0), { name: NAMES[0], face: FACES[0] })],
     nextName: 1, orders: null, packV: 2 };
 }
-export function recruit(i = 0) { return { id: Math.random().toString(36).slice(2, 8), name: NAMES[i % NAMES.length], face: FACES[i % FACES.length], aim: 0, armour: 0, gun: "m4", att: { ...defaultAtt("m4"), optic: "dot" }, kills: 0, battles: 0 }; }
+// (a new man's worth isn't known until he's been under fire: green, steady or a veteran, found out after his first fight)
+export const GRADES = { green: { name: "GREEN", k: 0.82 }, steady: { name: "STEADY", k: 1 }, veteran: { name: "VETERAN", k: 1.22 } };
+export function recruit(i = 0) { const r = Math.random(); return { id: Math.random().toString(36).slice(2, 8), name: NAMES[i % NAMES.length], face: FACES[i % FACES.length], aim: 0, armour: 0, gun: "m4", att: { ...defaultAtt("m4"), optic: "dot" }, kills: 0, battles: 0, grade: r < 0.35 ? "green" : r < 0.82 ? "steady" : "veteran" }; }
+export const gradeKnown = m => (m.battles || 0) > 0;
 let P = null;
 export function load() {
   if (P) return P;
@@ -204,7 +208,7 @@ export function upgrade(m, what) {
 export function equipMan(m, gun, att) { if (!ownsGun(gun)) return false; m.gun = gun; m.att = att; save(); return true; }
 
 // what a squad man is, in the fight: how fast he finds a target and how true he shoots, how much a hit takes off him
-export function manStats(m) { return { react: 1 - m.aim * 0.18, spread: 1 - m.aim * 0.2, armour: 1 - m.armour * 0.15 }; }
+export function manStats(m) { const g = (GRADES[m.grade] || GRADES.steady).k; return { react: (1 - m.aim * 0.18) / g, spread: (1 - m.aim * 0.2) / g, armour: 1 - m.armour * 0.15 }; }
 
 // ---------------------------------------------------------------------------------------------------- orders
 // three contracts on offer at a time, each for a sector; done or failed, new ones come
@@ -214,24 +218,53 @@ export const KINDS = {
   hvt: { name: "HIGH-VALUE TARGET", text: "A hostile commander is in the village. Kill him; the rest may run.", pay: 2000 },
   defend: { name: "HOLD THE CROSSROADS", text: "Take the village, then hold it against the counter-attack.", pay: 2300 },
 };
+// What's waiting is never known for certain. Each contract has its truth — how many hostiles, and what else is there —
+// and the intel on it, which may be good, fair or poor: a count to within one, to within a few, or none at all; the
+// threats it reports, some of them (poor intel misses most and may report what isn't there). The briefing shows the
+// intel; the battle is the truth, each threat made known on the radio when it shows itself, each one met paid extra.
+export const THREATS = {
+  drones: { name: "DRONES", radio: "DRONE OVERHEAD · GET UNDER COVER" },
+  armour: { name: "ARMOUR", radio: "ARMOUR ON THE ROAD · STAY OFF IT" },
+  heli: { name: "HELICOPTER", radio: "ENEMY HELICOPTER INBOUND · TROOPS ABOARD" },
+  snipers: { name: "SNIPERS", radio: "SNIPER · HE'S IN THE TREES" },
+  mortars: { name: "MORTARS", radio: "INCOMING · MORTARS" },
+  ambush: { name: "AMBUSH", radio: "CONTACT REAR · IT'S AN AMBUSH" },
+  reinforced: { name: "REINFORCEMENTS", radio: "MORE OF THEM COMING · A LOT MORE" },
+  mines: { name: "MINES", radio: "MINES · WATCH YOUR STEP" },
+};
+export const HAZARD = 0.15;   // (each threat met: this much of the contract's pay again)
+const pickN = (arr, n) => arr.slice().sort(() => Math.random() - 0.5).slice(0, n);
+function brief(diff) {
+  const R = Math.random, hostiles = 9 + diff * 2 + Math.floor(R() * 8) - 3;
+  const nT = Math.min(3, Math.floor(R() * (diff + 1.4))), threats = pickN(Object.keys(THREATS), nT);
+  const intel = R() < 0.3 ? "POOR" : R() < 0.65 ? "FAIR" : "GOOD", w = { POOR: 0, FAIR: 3, GOOD: 1 }[intel];
+  const est = intel === "POOR" ? null : [Math.max(4, hostiles - Math.floor(R() * (w + 1))), hostiles + Math.floor(R() * (w + 1))];
+  // (what the intel says is there: good, most of the truth; fair, some; poor, little — and now and then a false report)
+  const seen = threats.filter(() => R() < { POOR: 0.2, FAIR: 0.5, GOOD: 0.85 }[intel]);
+  if (R() < { POOR: 0.4, FAIR: 0.2, GOOD: 0.05 }[intel]) { const f = pickN(Object.keys(THREATS).filter(t => !threats.includes(t)), 1)[0]; if (f) seen.push(f); }
+  return { hostiles, threats, intel, est, reported: seen };
+}
 export function orders(sectors = []) {
   const p = load();
-  if (!p.orders || !p.orders.length) {
+  if (!p.orders || !p.orders.length || p.orders.some(o => !o.intel)) {
     const kinds = Object.keys(KINDS), out = [];
     for (let i = 0; i < 3; i++) { const k = kinds[Math.floor(Math.random() * kinds.length)], diff = 1 + Math.floor(Math.random() * 3);
       const sec = sectors.length ? sectors[Math.floor(Math.random() * sectors.length)] : null;
-      out.push({ id: Math.random().toString(36).slice(2, 8), kind: k, diff, sector: sec, pay: Math.round(KINDS[k].pay * (0.7 + diff * 0.3) / 50) * 50 }); }
+      out.push({ id: Math.random().toString(36).slice(2, 8), kind: k, diff, sector: sec, pay: Math.round(KINDS[k].pay * (0.7 + diff * 0.3) / 50) * 50, ...brief(diff) }); }
     p.orders = out; save();
   }
   return p.orders;
 }
+// a battle with no contract: still not what it seems
+export function freeBattle(kind = "secure") { const diff = 1 + Math.floor(Math.random() * 2); return { id: null, kind, diff, pay: KINDS[kind].pay, ...brief(diff) }; }
 // the battle's end: pay, the dead struck off, the orders renewed
 // (killed, he's paid nothing at all: not for his kills, the squad's, the survivors or the contract)
-export function settle({ won, kills, heads, squadKills = 0, bonus = 0, order, squad, dead = false }) {
+export function settle({ won, kills, heads, squadKills = 0, bonus = 0, order, squad, dead = false, met = 0 }) {
   const p = load(); let pay = kills * PAY.kill + heads * PAY.head + squadKills * PAY.squad + bonus;
   const alive = squad.filter(s => s.alive);
   pay += alive.length * PAY.survivor;
   if (won && order) pay += order.pay;
+  if (order && met) pay += Math.round(order.pay * HAZARD * met / 50) * 50;
   if (dead) pay = 0;
   p.money += pay; p.earned += pay; p.battles++; p.kills += kills; if (won) p.won++;
   for (const s of squad) { const m = p.squad.find(x => x.id === s.id); if (!m) continue; m.battles++; m.kills += s.kills || 0; }

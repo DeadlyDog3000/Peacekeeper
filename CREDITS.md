@@ -3,7 +3,8 @@
 Peacekeeper is made by DeadlyDog Productions. Everything not listed here is its own.
 
 - **Models** — see `models/CREDITS.md` (MakeHuman/MPFB CC0 rig and heads; OpenGameArt M4A1, AKM and small arms, public
-  domain; Loafbrr's pistol, credited by name; Poly Haven props, textures and sky, CC0).
+  domain; Loafbrr's pistol, credited by name; javanilga's T-80U, Amaranthus_retroflexus' FPV drone and jeandiz's Mi-8, CC BY 4.0;
+  Poly Haven props, textures and sky, CC0).
 - **Trees** — Forester: Reckoning's trees (DeadlyDog Productions), with its ambientCG (CC0) needle, leaf and pine-bark
   photographs in `art/tex/`.
 - **Gunshots** — The Free Firearm Sound Library, CC0 (https://opengameart.org/content/the-free-firearm-sound-library).

@@ -40,6 +40,12 @@ export const SECTORS = [
   { id: "kherson", name: "KHERSON", at: [32.6, 46.62], hold: 66, text: "The city on the right bank, shelled from the left. Snipers across the water." },
 ];
 
+// the war as the server has it (net.js): each sector's hold, and the line moved with it — a point of hold is about a
+// kilometre and a half of ground, east where we've gained, west where we've lost, near each sector
+const START = Object.fromEntries(SECTORS.map(s => [s.id, s.hold]));
+export function applyWar(w) { if (!w || !w.sectors) return; for (const s of SECTORS) if (typeof w.sectors[s.id] === "number") s.hold = Math.round(w.sectors[s.id]); }
+const live = pts => pts.map(([lon, lat]) => { let best = null, bd = 1e9; for (const s of SECTORS) { const d = Math.hypot(s.at[0] - lon, s.at[1] - lat); if (d < bd) { bd = d; best = s; } }
+  const k = Math.max(0, 1 - bd / 1.2); return [lon + (best.hold - START[best.id]) * 0.02 * k, lat]; });
 const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 const path = pts => pts.map(([lon, lat], i) => (i ? "L" : "M") + px(lon, lat).map(v => v.toFixed(1)).join(",")).join("");
 
@@ -58,10 +64,11 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   for (const d of GRATICULE) el("path", { class: "grat", d }, world);
   for (const c of COUNTRIES) el("path", { class: "land " + (SIDE[c.name] || ""), d: c.d, "data-name": c.name }, world);
   // the glow of the fighting under the front
-  el("path", { d: path(FRONT), stroke: "#ff3a10", "stroke-width": 40, fill: "none", opacity: 0.35, filter: "url(#soft)" }, world);
-  el("path", { class: "occupied", d: path(HELD) + "Z", "clip-path": `url(#ukrClip${big ? "B" : "S"})` }, world);
-  el("path", { class: "front", d: path(FRONT) }, world);
-  el("path", { class: "front dash", d: path(FRONT) }, world);
+  const LF = live(FRONT), LH = live(FRONT).concat(HELD.slice(FRONT.length));
+  el("path", { d: path(LF), stroke: "#ff3a10", "stroke-width": 40, fill: "none", opacity: 0.35, filter: "url(#soft)" }, world);
+  el("path", { class: "occupied", d: path(LH) + "Z", "clip-path": `url(#ukrClip${big ? "B" : "S"})` }, world);
+  el("path", { class: "front", d: path(LF) }, world);
+  el("path", { class: "front dash", d: path(LF) }, world);
 
   // countries' names
   const NAMES = [["UKRAINE", 31.2, 49.3], ["RUSSIA", 43.5, 55.2, "big"], ["BELARUS", 27.9, 53.4], ["POLAND", 19.4, 52.1], ["ROMANIA", 24.8, 45.9],
@@ -108,7 +115,14 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   // the view: the eastern front framed; the big map pans and zooms
   const [cx, cy] = big ? px(34.8, 48.6) : px(33.5, 49.0);
   let view = big ? { x: cx - 470, y: cy - 260, w: 940, h: 520 } : { x: cx - 330, y: cy - 330, w: 660, h: 640 };
-  const setView = () => svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`);
+  // (the view kept on the map: what shows on screen — more than the viewBox one way, as it's sliced to fill — never runs
+  // past the edge of the land drawn, where the coast and the borders stop in a straight line)
+  const setView = () => {
+    if (big && svg.clientWidth) { const sc = Math.max(svg.clientWidth / view.w, svg.clientHeight / view.h), vw = svg.clientWidth / sc, vh = svg.clientHeight / sc;
+      if (vw > MAP_W || vh > MAP_H) { const f = Math.min(MAP_W / vw, MAP_H / vh); view.w *= f; view.h *= f; return setView(); }
+      const cx = view.x + view.w / 2, cy = view.y + view.h / 2;
+      const nx = Math.max(vw / 2, Math.min(MAP_W - vw / 2, cx)), ny = Math.max(vh / 2, Math.min(MAP_H - vh / 2, cy)); view.x += nx - cx; view.y += ny - cy; }
+    svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); };
   setView();
   if (big) {
     let drag = null;

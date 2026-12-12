@@ -10,6 +10,7 @@ import { setRenderer } from "./rk/core.js";
 import { post, renderFrame } from "./rk/post.js";
 import { fitHead } from "./face.js";
 import { makeGlove, wearGlove, wrap, meshDist, seatPalm } from "./hands.js";
+import { buildGun } from "./arms.js";
 import { M, initMats, mesh, helmet, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse } from "./kit.js";
 
 const Q = new URLSearchParams(location.search);
@@ -451,6 +452,15 @@ export function setYaw(y) { yawGoal = y; }
 export function frameFull(on) { VIEW.full = on; VIEW.zoomGoal = 0; if (camera) resize(); }
 // the guns loaded (for the armoury's pictures and the gunsmith)
 export const soldierGuns = () => guns;
+// the gun he holds: the loadout's primary, as fitted out in the gunsmith; the gloves fitted to it again
+export function setPrimary(key, att) {
+  if (!guns || !guns[key] || !gear.gloves) return;
+  const sig = key + JSON.stringify(att || {}); if (gear.rifleSig === sig) return;
+  let obj; try { obj = buildGun(guns, key, att || undefined).obj; } catch (e) { console.warn("lobby gun", e); return; }
+  if (gear.rifle) scene.remove(gear.rifle);
+  gear.rifle = obj; gear.rifleSig = sig; scene.add(obj);
+  gunDist = null; for (const sd of ["R", "L"]) gear.gloves[sd].fitted = false;
+}
 // where a bone is on the screen, in CSS pixels (for the loadout's callout lines)
 export function boneScreen(name, off = [0, 0, 0]) {
   const b = bones[name]; if (!b || !camera) return null;
@@ -460,6 +470,10 @@ export function boneScreen(name, off = [0, 0, 0]) {
 // the loadout's pack (bigger or smaller) and its radio, on the back
 export function setGear(g) {
   if (!gear.pack || !g) return;
+  // (the helmet and the vest he has on, rebuilt in place when they change)
+  const swap = (k, make) => { const old = gear[k]; if (!old) return; const n = make(); n.position.copy(old.position); n.quaternion.copy(old.quaternion); n.scale.copy(old.scale); n.visible = old.visible; old.parent.add(n); old.parent.remove(old); gear[k] = n; };
+  if (g.helmet && gear.helmetKind !== g.helmet) { swap("helmet", () => helmet(helmetCover, g.helmet)); gear.helmetKind = g.helmet; }
+  if (g.vest && gear.vestKind !== g.vest) { swap("carrier", () => carrier(gear.camoMats[0], null, g.vest)); gear.vestKind = g.vest; }
   const k = ({ assault: 0.88, patrol: 0.96, ruck: 1.08 }[g.pack] || 0.88) / 0.88;
   // (the pack's body rebuilt at its size, in the old one's place; the straps stay fitted)
   if (gear.packK !== k) { const old = gear.pack, n = backpack(gear.camoMats[0], k); n.position.copy(old.position); n.quaternion.copy(old.quaternion); n.scale.copy(old.scale);

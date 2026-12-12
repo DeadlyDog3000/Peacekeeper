@@ -1,8 +1,9 @@
 // PEACEKEEPER — the menus' clicks: real mechanical ones, made from what a click is. The contact's snap (a few
 // milliseconds of bright noise), the small hard body it's in ringing for an instant (two damped partials), and the low
-// thock of the plunger landing; then, a moment later, the quieter, higher click of the release. Four of them:
-//   hover — a soft tick, a fingertip resting on a switch       press — a firm, tactile switch
-//   buy   — a heavy latch: a deep thock and a short steel ring  back  — a lower, softer press
+// faint knock of the plunger landing; then, a moment later, the quieter, higher click of the release. Light and crisp,
+// a small switch under a fingertip, nothing deep:
+//   hover — a faint tick   tick — an item snapping into a cell   press — a light tactile switch
+//   buy   — a bright little latch, two clicks and a short ring   back — a slightly lower press
 // Each rendered once, then played a few percent off in pitch and level, so no two sound quite alike.
 // Any button, tab, card or tile in the page clicks by itself (delegated); `click(kind)` plays one by hand.
 const Q = new URLSearchParams(location.search);
@@ -29,16 +30,17 @@ function render(ac, spec) {
   return b;
 }
 const SPECS = {
-  hover: { len: 0.05, peak: 0.16, seed: 3, events: [{ at: 0.001, snap: 1, snapT: 0.0006, ring: [[4300, 0.25, 0.004], [7100, 0.12, 0.002]] }] },
-  press: { len: 0.16, peak: 0.55, seed: 7, events: [
-    { at: 0.001, snap: 1, snapT: 0.0009, ring: [[3150, 0.5, 0.006], [5400, 0.25, 0.003]], thock: [165, 0.9, 0.018] },
-    { at: 0.062, snap: 0.45, snapT: 0.0006, ring: [[3600, 0.22, 0.004], [6200, 0.1, 0.002]] }] },
-  buy: { len: 0.32, peak: 0.7, seed: 11, events: [
-    { at: 0.001, snap: 1, snapT: 0.0012, ring: [[1850, 0.35, 0.03], [2730, 0.22, 0.022], [4400, 0.15, 0.008]], thock: [105, 1.2, 0.03] },
-    { at: 0.085, snap: 0.6, snapT: 0.0008, ring: [[2100, 0.18, 0.02], [5200, 0.1, 0.004]], thock: [140, 0.4, 0.012] }] },
-  back: { len: 0.14, peak: 0.45, seed: 5, events: [
-    { at: 0.001, snap: 0.8, snapT: 0.0008, ring: [[2350, 0.45, 0.006], [4100, 0.2, 0.003]], thock: [125, 0.9, 0.02] },
-    { at: 0.055, snap: 0.35, snapT: 0.0006, ring: [[2700, 0.18, 0.004]] }] },
+  hover: { len: 0.03, peak: 0.1, seed: 3, events: [{ at: 0.001, snap: 1, snapT: 0.0003, ring: [[7400, 0.18, 0.0015], [10800, 0.08, 0.001]] }] },
+  tick: { len: 0.03, peak: 0.16, seed: 9, events: [{ at: 0.001, snap: 1, snapT: 0.0004, ring: [[6100, 0.3, 0.002], [9300, 0.12, 0.0012]] }] },
+  press: { len: 0.07, peak: 0.34, seed: 7, events: [
+    { at: 0.001, snap: 1, snapT: 0.0005, ring: [[5200, 0.35, 0.0025], [8600, 0.15, 0.0015]], thock: [520, 0.12, 0.004] },
+    { at: 0.034, snap: 0.4, snapT: 0.0004, ring: [[6400, 0.16, 0.0018], [9800, 0.06, 0.001]] }] },
+  buy: { len: 0.12, peak: 0.42, seed: 11, events: [
+    { at: 0.001, snap: 1, snapT: 0.0006, ring: [[4300, 0.35, 0.006], [6900, 0.2, 0.004], [9900, 0.08, 0.002]], thock: [600, 0.15, 0.005] },
+    { at: 0.045, snap: 0.55, snapT: 0.0005, ring: [[5100, 0.2, 0.004], [8200, 0.08, 0.002]] }] },
+  back: { len: 0.06, peak: 0.28, seed: 5, events: [
+    { at: 0.001, snap: 0.9, snapT: 0.0005, ring: [[4200, 0.3, 0.0025], [7000, 0.12, 0.0015]], thock: [450, 0.1, 0.004] },
+    { at: 0.03, snap: 0.3, snapT: 0.0004, ring: [[5000, 0.12, 0.0018]] }] },
 };
 
 function init() {

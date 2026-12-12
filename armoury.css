@@ -53,6 +53,8 @@
 .grid .it.gun { background: linear-gradient(180deg, rgba(70,74,80,.5), rgba(28,30,34,.75)); }
 .grid .it.drag { z-index: 5; cursor: grabbing; box-shadow: 0 8px 20px rgba(0,0,0,.6); opacity: .92; }
 .grid .it.bad { border-color: #ff8a7a; }
+.grid .it.out { opacity: .45; border-style: dashed; }
+.grid .it.drag:not(.out) { transition: left .05s ease-out, top .05s ease-out; }
 .packwrap .note { font-size: 10px; letter-spacing: .2em; color: rgba(240,242,246,.5); margin-top: 8px; }
 .packwrap .supply { width: 300px; }
 .packwrap .supply button { display: grid; grid-template-columns: 46px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; }

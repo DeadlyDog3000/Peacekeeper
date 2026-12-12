@@ -7,13 +7,19 @@
 // Textures and props: Poly Haven (CC0). Sky: Poly Haven's Kloofendal Overcast (CC0).
 import * as THREE from "three";
 import { forestInstances, SWAY } from "./trees.js";
+import { TH } from "./theatre.js";
 import { GLTFLoader } from "../../lib/loaders/GLTFLoader.js";
 import { mergeGeometries } from "../../lib/utils/BufferGeometryUtils.js";
 
-export const SIZE = 700;
+export const SIZE = 1200;
+// the ground the fight may cover: past LIMIT the radio calls you back, past EDGE nothing goes on (no man, tank or aircraft)
+export const LIMIT = 470, EDGE = 500;
 export const COLLIDE = [], BLOCK = [];   // {min: Vector3, max: Vector3, mat: "wall"|"metal"|"wood"|"dirt"}
-export const COVER = [];                  // places to fight from: {p: Vector3, face: yaw toward the south (the attackers)}
+export const COVER = [];
+// the houses as places to go into: the room inside the walls (its floor, its turn), the door from outside and inside
+export const INTERIORS = [];                  // places to fight from: {p: Vector3, face: yaw toward the south (the attackers)}
 let rng = mulberry(7);
+export { TH };
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const R = (a, b) => a + (b - a) * rng();
 
@@ -25,26 +31,54 @@ const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1, y * 2.1) * 0.28 + vn
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const roadX = z => 5 * Math.sin(z * 0.011) + 2 * Math.sin(z * 0.031 + 1);
 // the forward operating base: a walled square south of the tree belt, west of the road, its gate toward the village
-export const BASE = { x: roadX(-182) - 18, z: -182, hw: 14, hd: 11 };
-const baseFlat = (x, z) => (1 - smooth(BASE.hw - 1, BASE.hw + 7, Math.abs(x - BASE.x))) * (1 - smooth(BASE.hd - 1, BASE.hd + 7, Math.abs(z - BASE.z)));
+export const BASE = { x: roadX(-250) - 18, z: -250, hw: 14, hd: 11 };
+// the base's motor pool, on the fronts that have one (TH.motor, or ?motor to test): a helipad west of the wall, a
+// vehicle lot behind it to the south, each levelled
+export const MOTOR = { tank: !!(TH.motor && TH.motor.tank) || /[?&]motor/.test(typeof location !== "undefined" ? location.search : ""),
+  heli: !!(TH.motor && TH.motor.heli) || /[?&]motor/.test(typeof location !== "undefined" ? location.search : ""),
+  pad: { x: BASE.x - 42, z: BASE.z + 2 }, lot: { x: BASE.x + 3, z: BASE.z - 27 } };
+const FLATS = [{ x: BASE.x, z: BASE.z, hw: BASE.hw, hd: BASE.hd }];
+if (MOTOR.heli) FLATS.push({ x: MOTOR.pad.x, z: MOTOR.pad.z, hw: 11, hd: 11 });
+if (MOTOR.tank) FLATS.push({ x: MOTOR.lot.x, z: MOTOR.lot.z, hw: 10, hd: 8 });
+const flatK = (F, x, z) => (1 - smooth(F.hw - 1, F.hw + 7, Math.abs(x - F.x))) * (1 - smooth(F.hd - 1, F.hd + 7, Math.abs(z - F.z)));
 export function height(x, z) {
-  const f = baseFlat(x, z);
-  return f > 0 ? rawHeight(x, z) * (1 - f) + BASE_H * f : rawHeight(x, z);
+  // (inside a house: its floor)
+  for (const F of INTERIORS) { const dx = x - F.x, dz = z - F.z; if (dx * dx + dz * dz > F.r2) continue;
+    const lx = dx * F.c - dz * F.s, lz = dx * F.s + dz * F.c; if (Math.abs(lx) < F.hw && Math.abs(lz) < F.hd) return F.y; }
+  let h = rawHeight(x, z);
+  for (const F of FLATS) { const f = flatK(F, x, z); if (f > 0) h = h * (1 - f) + F.h * f; }
+  return h;
+}
+// the front's own ground: shell holes in the fields (never on the road, in the base or in a house), the mines' spoil
+// heaps, a river across the north (waist-deep: it can be waded), its shore flooded on the Dnipro
+const CRATERS = (() => { const r = mulberry(TH.seed * 13 + 1), out = [];
+  for (let i = 0; out.length < (TH.craters || 0) && i < 400; i++) { const x = (r() - 0.5) * 300, z = -150 + r() * 270, rad = 1.6 + r() * 2.8;
+    if (Math.abs(x - roadX(z)) < 8 || Math.hypot(x - BASE.x, z - BASE.z) < 30 || (Math.abs(x - roadX(z)) < 30 && z > -60 && z < 62)) continue; out.push([x, z, rad]); }
+  return out; })();
+export const WATER = TH.river ? { z: TH.river.z, y: -0.7, w: TH.river.flood ? 26 : 9 } : null;
+function features(x, z, h) {
+  for (const [cx, cz, r] of CRATERS) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1.6) h += d < 1 ? -0.85 * r * 0.45 * (1 - d * d) : 0.22 * r * 0.3 * Math.sin((d - 1) / 0.6 * Math.PI); }
+  if (TH.slag) for (const [sx, sz, hh, rr] of TH.slag) { const d = Math.hypot(x - sx, z - sz) / rr; if (d < 1.4) h = Math.max(h, h * 0.3 + hh * Math.pow(Math.max(0, 1 - d * 0.75), 1.6) * (0.92 + fbm(x * 0.08, z * 0.08) * 0.16)); }
+  if (WATER) { const d = Math.abs(z - WATER.z), k = 1 - smooth(WATER.w, WATER.w + 10, d); h = h * (1 - k) + Math.min(h, WATER.y - (TH.river.flood ? 0.35 : 1.0) * (1 - smooth(0, WATER.w, d)) - 0.1) * k; }
+  return h;
 }
 function rawHeight(x, z) {
-  const big = (fbm(x * 0.009 + 3, z * 0.009) - 0.5) * 16, small = (fbm(x * 0.06, z * 0.06) - 0.5) * 0.9;
+  const big = (fbm(x * 0.009 + 3, z * 0.009) - 0.5) * 16 * TH.hills, small = (fbm(x * 0.06, z * 0.06) - 0.5) * 0.9;
   const out = smooth(55, 120, Math.hypot(x * 0.85, z * 0.6));          // 0 in the village, 1 out in the fields
   let h = big * (0.18 + 0.82 * out) + small;
   const dr = Math.abs(x - roadX(z)), rk = 1 - smooth(3, 7.5, dr);       // the road: smoothed and worn down a little
   h = h * (1 - rk * 0.7) - rk * 0.18;
-  return h;
+  return features(x, z, h);
 }
-const BASE_H = rawHeight(BASE.x, BASE.z) + 0.05;
+for (const F of FLATS) F.h = rawHeight(F.x, F.z) + 0.05;
 const splatAt = (x, z) => {
   const road = 1 - smooth(1.5, 3.0, Math.abs(x - roadX(z)));
-  const mud = smooth(0.58, 0.72, fbm(x * 0.03 + 9, z * 0.03)) * 0.8;
+  let mud = Math.min(1, smooth(0.58, 0.72, fbm(x * 0.03 + 9, z * 0.03)) * 0.8 * TH.mud);
+  for (const [cx, cz, r] of CRATERS) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1.9) mud = Math.max(mud, 1 - smooth(1.0, 1.9, d)); }
+  if (WATER) mud = Math.max(mud, 1 - smooth(WATER.w, WATER.w + 8, Math.abs(z - WATER.z)));
   const dry = smooth(0.35, 0.75, fbm(x * 0.015 - 4, z * 0.015 + 2));
-  return [road, mud, dry];
+  let slag = 0; if (TH.slag) for (const [sx, sz, , rr] of TH.slag) slag = Math.max(slag, 1 - smooth(0.9, 1.25, Math.hypot(x - sx, z - sz) / rr));
+  return [road, mud, dry, slag];
 };
 
 // ---------------------------------------------------------------------------------------------------- textures
@@ -98,22 +132,28 @@ async function loadHDR(url) {
 
 // ---------------------------------------------------------------------------------------------------- build
 export async function buildWorld(scene, renderer, step = () => {}) {
-  rng = mulberry(7);
+  rng = mulberry(TH.seed);
   COLLIDE.length = BLOCK.length = COVER.length = 0;
   step(0.1, "SURVEYING TERRAIN");
   const sky = await loadHDR("models/tex/sky.hdr");
-  scene.background = sky; scene.backgroundIntensity = 0.72; scene.backgroundBlurriness = 0.0;
+  scene.background = sky; scene.backgroundIntensity = TH.sky; scene.backgroundBlurriness = 0.0;
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(sky).texture; scene.environmentIntensity = 0.75; pm.dispose();
-  scene.fog = new THREE.FogExp2(0xa3a9ac, 0.0029);
+  scene.fog = new THREE.FogExp2(TH.fog[0], TH.fog[1]);
+  // the haze at the horizon: a shell round the eye in the fog's own colour, solid below the skyline and thinning up
+  // into the sky, so the land never ends in a line against it (the sky itself takes no fog)
+  { const hz = new THREE.Mesh(new THREE.SphereGeometry(860, 48, 24), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(TH.fog[0]) } }, transparent: true, depthWrite: false, fog: false, side: THREE.BackSide,
+      vertexShader: "varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "uniform vec3 c; varying vec3 vD; void main() { float e = normalize(vD).y; gl_FragColor = vec4(c, 1.0 - smoothstep(-0.005, 0.14, e));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
+    hz.name = "haze"; hz.frustumCulled = false; hz.renderOrder = -1; hz.onBeforeRender = (r, s, cam) => { hz.position.copy(cam.position); hz.updateMatrixWorld(); }; scene.add(hz); }
   // the light: a high, veiled sun from the south-west, the sky's grey from everywhere
-  const sun = new THREE.DirectionalLight(0xfff1de, 2.1); sun.position.set(-60, 90, -50);
+  const sun = new THREE.DirectionalLight(TH.sun[0], TH.sun[1]); sun.position.set(-60, 90, -50);
   sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); const sc = sun.shadow.camera; sc.left = sc.bottom = -55; sc.right = sc.top = 55; sc.near = 1; sc.far = 260;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
   scene.add(new THREE.HemisphereLight(0xb9c4cc, 0x4a4434, 0.55));
-  terrain(scene);
+  terrain(scene); water(scene);
   step(0.25, "BUILDING VILLAGE");
-  const stat = new THREE.Group(); village(stat);
+  const stat = new THREE.Group(); village(stat); fieldworks(stat, scene);
   step(0.4, "PLACING COVER");
   await props(scene, stat);
   mergeStatic(stat, scene);
@@ -124,17 +164,18 @@ export async function buildWorld(scene, renderer, step = () => {}) {
 }
 
 function terrain(scene) {
-  const N = 350, g = new THREE.PlaneGeometry(SIZE, SIZE, N, N); g.rotateX(-Math.PI / 2);
-  const p = g.attributes.position, sp = new Float32Array(p.count * 3), uv = g.attributes.uv;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, height(x, z)); const s = splatAt(x, z); sp.set(s, i * 3); uv.setXY(i, x / 4, z / 4); }
-  g.setAttribute("splat", new THREE.BufferAttribute(sp, 3)); g.computeVertexNormals();
+  const N = 480, g = new THREE.PlaneGeometry(SIZE, SIZE, N, N); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position, sp = new Float32Array(p.count * 4), uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, height(x, z)); const s = splatAt(x, z); sp.set(s, i * 4); uv.setXY(i, x / 4, z / 4); }
+  g.setAttribute("splat", new THREE.BufferAttribute(sp, 4)); g.computeVertexNormals();
   const m = new THREE.MeshStandardMaterial({ map: tex("leafy_grass", "diff"), normalMap: tex("leafy_grass", "nor"), roughness: 0.97, metalness: 0, normalScale: new THREE.Vector2(0.8, 0.8) });
   const T2 = { tDry: tex("sparse_grass", "diff"), tRoad: tex("dirt", "diff"), tMud: tex("brown_mud_02", "diff") };
   m.onBeforeCompile = sh => {
     for (const k in T2) sh.uniforms[k] = { value: T2[k] };
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 splat; varying vec3 vSplat; varying vec3 vWp;")
+    sh.uniforms.uTint = { value: new THREE.Vector3(...TH.tint) }; sh.uniforms.uDry = { value: TH.dry };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 splat; varying vec4 vSplat; varying vec3 vWp;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvSplat = splat; vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D tDry, tRoad, tMud; varying vec3 vSplat; varying vec3 vWp;")
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D tDry, tRoad, tMud; uniform vec3 uTint; uniform float uDry; varying vec4 vSplat; varying vec3 vWp;")
       .replace("#include <map_fragment>", `
         vec2 wuv = vWp.xz / 4.0;
         vec3 gA = texture2D(map, wuv).rgb, gB = texture2D(map, wuv * 0.23 + 0.31).rgb;
@@ -144,20 +185,29 @@ function terrain(scene) {
         vec3 road = texture2D(tRoad, vec2((vWp.x - rx) / 6.0 + 0.5, vWp.z / 6.0)).rgb;
         vec3 mud = texture2D(tMud, wuv * 0.7).rgb;
         road = mix(vec3(dot(road, vec3(0.3, 0.59, 0.11))), road, 0.5) * vec3(0.92, 0.9, 0.86);
-        vec3 col = mix(grass, dry, vSplat.z * 0.45);
+        vec3 col = mix(grass, dry, vSplat.z * uDry) * uTint;
         col = mix(col, mud, vSplat.y);
+        // (the mines' spoil: black-grey shale, with the mud's grain in it)
+        col = mix(col, vec3(dot(mud, vec3(0.3, 0.59, 0.11))) * vec3(0.55, 0.53, 0.52), vSplat.w);
         col = mix(col, road, smoothstep(0.0, 1.0, vSplat.x));
         // (big, slow changes of colour across the fields, so no copy of the texture is seen twice)
         float macro = texture2D(map, vWp.xz * 0.0071).g; col *= 0.82 + macro * 0.42;
         diffuseColor.rgb *= col;`);
   };
   const t = new THREE.Mesh(g, m); t.receiveShadow = true; t.name = "terrain"; scene.add(t);
+  // (and past the map's edge the land goes on into the haze: the same ground, coarser, out to three times the map;
+  // inside the map it sinks out of sight under the real terrain, and on the map's edge the two meet vertex to vertex)
+  const SK = SIZE * 2.5, SN = 250, sk = new THREE.PlaneGeometry(SK, SK, SN, SN); sk.rotateX(-Math.PI / 2);
+  { const q = sk.attributes.position, ssp = new Float32Array(q.count * 4), H = SIZE / 2 - 0.01;
+    for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = q.getZ(i), inside = Math.abs(x) < H && Math.abs(z) < H; q.setY(i, height(x, z) - (inside ? 4 : 0)); ssp.set(splatAt(x, z), i * 4); }
+    sk.setAttribute("splat", new THREE.BufferAttribute(ssp, 4)); sk.computeVertexNormals(); }
+  const skirt = new THREE.Mesh(sk, m); skirt.receiveShadow = true; skirt.name = "skirt"; scene.add(skirt);
 }
 
 // ---- houses
 const WALLS = ["white_rough_plaster", "painted_plaster_wall", "blue_plaster_weathered", "yellow_plaster", "white_rough_plaster"];
 const ROOFS = ["rusty_corrugated_iron", "grey_roof_01"];
-const glassMat = new THREE.MeshStandardMaterial({ color: 0x15191c, roughness: 0.08, metalness: 0.4, envMapIntensity: 1.2 });
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x15191c, roughness: 0.08, metalness: 0.4, envMapIntensity: 1.2, transparent: true, opacity: 0.38, depthWrite: false });
 const frameMats = [0x3d6e9a, 0xe7e4da, 0x4f7a54].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
 const darkMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 1 });
 const add = (parent, geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
@@ -166,13 +216,42 @@ function aabb(list, cx, cz, hw, hd, y0, y1, ry, kind) {
   list.push({ min: new THREE.Vector3(cx - ex, y0, cz - ez), max: new THREE.Vector3(cx + ex, y1, cz + ez), kind });
 }
 function house(parent, x, z, ry, o = {}) {
-  const w = o.w || R(8, 11), d = o.d || R(6.5, 8), h = o.h || R(2.9, 3.3), y = height(x, z) - 0.1;
+  const w = o.w || R(8, 11), d = o.d || R(6.5, 8), h = o.h || R(2.9, 3.3);
+  // (its floor level with the highest of the ground under it, the plinth taking up the slope)
+  const c0 = Math.cos(ry), s0 = Math.sin(ry), W2 = (lx, lz) => [x + lx * c0 + lz * s0, z - lx * s0 + lz * c0];
+  const y = Math.max(...[[0, 0], [w / 2, d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([a, b]) => height(...W2(a, b)))) - 0.04;
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
   const wall = pbr(o.wall || WALLS[Math.floor(rng() * WALLS.length)]), roofM = pbr(o.roof || ROOFS[Math.floor(rng() * ROOFS.length)], { side: THREE.DoubleSide });
   const fr = frameMats[Math.floor(rng() * frameMats.length)];
   // the walls on a plinth a metre deep (the ground slopes under some), and the plinth's darker band
-  add(g, boxGeo(w, h + 1, d), wall, 0, (h + 1) / 2 - 1, 0);
-  add(g, boxGeo(w + 0.08, 0.5, d + 0.08), pbr("red_brick_03"), 0, -0.1, 0);
+  // the walls (20 cm, their outer faces where the old solid block's were), open at the door and the windows; the plinth
+  // under them down into the ground; the floor boards, the ceiling
+  const T = 0.2, nwin = Math.max(2, Math.floor(w / 3)), WIN = { y0: h * 0.55 - 0.66, y1: h * 0.55 + 0.66, w: 1.16 };
+  const wins = s => [...Array(nwin)].map((_, i) => -w / 2 + (i + 0.5) * (w / nwin)).filter(wx => !(s === 1 && Math.abs(wx) < 1));
+  const piece = (x0, x1, y0, y1, z0, z1) => { if (x1 - x0 < 0.01 || y1 - y0 < 0.01) return;
+    add(g, boxGeo(x1 - x0, y1 - y0, z1 - z0), wall, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    const [cx, cz] = W2((x0 + x1) / 2, (z0 + z1) / 2); for (const L of [COLLIDE, BLOCK]) aabb(L, cx, cz, (x1 - x0) / 2, (z1 - z0) / 2, y + y0, y + y1, ry, "wall"); };
+  // (a long wall along x at z0..z1, with its holes: windows, and the door on the front)
+  const longWall = (s, holes) => { const z0 = s > 0 ? d / 2 - T : -d / 2, z1 = z0 + T; holes.sort((a, b) => a.x0 - b.x0); let cx = -w / 2;
+    for (const H of holes) { piece(cx, H.x0, 0, h, z0, z1); piece(H.x0, H.x1, 0, H.y0, z0, z1); piece(H.x0, H.x1, H.y1, h, z0, z1); cx = H.x1; }
+    piece(cx, w / 2, 0, h, z0, z1); };
+  for (const s of [-1, 1]) longWall(s, wins(s).map(wx => ({ x0: wx - WIN.w / 2, x1: wx + WIN.w / 2, y0: WIN.y0, y1: WIN.y1 })).concat(s === 1 ? [{ x0: 0.38, x1: 1.42, y0: 0, y1: 2.12 }] : []));
+  for (const s of [-1, 1]) piece(s > 0 ? w / 2 - T : -w / 2, s > 0 ? w / 2 : -w / 2 + T, 0, h, -d / 2 + T, d / 2 - T);
+  add(g, boxGeo(w + 0.08, 1.1, d + 0.08), pbr("red_brick_03"), 0, -0.55, 0);
+  add(g, boxGeo(w - 2 * T, 0.06, d - 2 * T), pbr("weathered_planks"), 0, 0.03, 0);
+  add(g, boxGeo(w - 2 * T, 0.05, d - 2 * T), wall, 0, h - 0.02, 0);
+  // inside: a wall across with a doorway, a table by the front windows, a bed and a cupboard in the far room
+  { const px = -w * 0.12; piece(px - 0.07, px + 0.07, 0, h, -d / 2 + T, -0.5); piece(px - 0.07, px + 0.07, 0, h, 0.5, d / 2 - T); piece(px - 0.07, px + 0.07, 2.1, h, -0.5, 0.5);
+    const wood = pbr("weathered_planks"), fur = (fw, fh, fd, lx, lz, solid = true) => { add(g, boxGeo(fw, fh, fd, 1.2), wood, lx, fh / 2 + 0.06, lz); if (solid) { const [cx, cz] = W2(lx, lz); aabb(COLLIDE, cx, cz, fw / 2, fd / 2, y, y + fh + 0.06, ry, "wood"); } };
+    fur(1.4, 0.06, 0.8, w * 0.22, d / 2 - 1.3, false); for (const [a, b] of [[-0.62, -0.34], [0.62, -0.34], [-0.62, 0.34], [0.62, 0.34]]) add(g, boxGeo(0.06, 0.72, 0.06), wood, w * 0.22 + a, 0.42, d / 2 - 1.3 + b);
+    { const [cx, cz] = W2(w * 0.22, d / 2 - 1.3); aabb(COLLIDE, cx, cz, 0.7, 0.4, y, y + 0.8, ry, "wood"); }
+    fur(0.95, 1.9, 0.45, (px - w / 2) / 2, -d / 2 + T + 0.25);
+    fur(0.95, 0.48, 1.95, -w / 2 + T + 0.5, d / 2 - T - 1.1); }
+  // (to the game: its room, its door, the floor to stand on)
+  const F = { x, z, y: y + 0.06, ry, c: Math.cos(ry), s: Math.sin(ry), hw: w / 2 - T, hd: d / 2 - T, r2: (w * w + d * d) / 4 + 1 };
+  { const [ix, iz] = W2(0.9, d / 2 - 0.9), [ox, oz] = W2(0.9, d / 2 + 1.1); F.din = new THREE.Vector3(ix, F.y, iz); F.dout = new THREE.Vector3(ox, height(ox, oz), oz); }
+  // (two places to fight from inside, at the front windows)
+  for (const wx of wins(1).slice(0, 2)) { const [cx, cz] = W2(wx, d / 2 - 0.75); COVER.push({ p: new THREE.Vector3(cx, 0, cz), in: F }); }
   // the gable roof along its length: two slopes with eaves, the gable ends filled
   const rise = d * 0.42, half = d / 2 + 0.45, slope = Math.hypot(half, rise), ang = Math.atan2(rise, half);
   if (!o.ruined) {
@@ -189,16 +268,13 @@ function house(parent, x, z, ry, o = {}) {
   for (const s of [-1, 1]) add(g, gable, wall2, s * w / 2, h, 0);
   // the chimney
   add(g, boxGeo(0.5, 1.4, 0.5), pbr("red_brick_03"), w * R(-0.3, 0.3), h + rise * 0.6, R(-0.5, 0.5));
-  // windows on the long sides, a door at the front
-  const nwin = Math.max(2, Math.floor(w / 3));
-  for (const s of [-1, 1]) for (let i = 0; i < nwin; i++) {
-    const wx = -w / 2 + (i + 0.5) * (w / nwin); if (s === 1 && Math.abs(wx) < 1) continue;
-    window_(g, wx, h * 0.55, s * (d / 2), s, fr);
-  }
-  const door = add(g, boxGeo(1.0, 2.1, 0.08), pbr("weathered_planks"), 0.9, 1.05, d / 2 + 0.02);
+  // windows on the long sides, the door at the front (standing open, against the wall inside)
+  for (const s of [-1, 1]) for (const wx of wins(s)) window_(g, wx, h * 0.55, s * (d / 2), s, fr);
+  const door = add(g, boxGeo(1.0, 2.1, 0.06), pbr("weathered_planks"), 0.42, 1.08, d / 2 - T - 0.5); door.rotation.y = Math.PI / 2 - 0.15;
   add(g, boxGeo(1.6, 0.12, 1.2), pbr("red_brick_03"), 0.9, 0.06, d / 2 + 0.6);
-  // what it is to the game: a solid box, a wall for bullets; and cover along its corners
-  aabb(COLLIDE, x, z, w / 2, d / 2, y - 1, y + h + rise, ry, "wall"); aabb(BLOCK, x, z, w / 2, d / 2, y - 1, y + h + rise * 0.7, ry, "wall");
+  // the roof: a lid for bullets from above
+  aabb(BLOCK, x, z, w / 2, d / 2, y + h, y + h + rise * 0.7, ry, "wall");
+  INTERIORS.push(F);
   const c = Math.cos(ry), s_ = Math.sin(ry);
   for (const [lx, lz] of [[w / 2 + 0.6, d / 2 + 0.6], [-w / 2 - 0.6, d / 2 + 0.6], [w / 2 + 0.6, -d / 2 - 0.6], [-w / 2 - 0.6, -d / 2 - 0.6]])
     COVER.push({ p: new THREE.Vector3(x + lx * c + lz * s_, 0, z - lx * s_ + lz * c) });
@@ -251,13 +327,14 @@ function sandbags(parent, x, z, ry, len = 3.2, rows = 5) {
 
 // the village: houses either side of the road, gardens fenced, sheds behind, a big tin barn to the east, a shelled house
 export const HOUSES = [];
+export const houseAt = p => INTERIORS.find(F => { const dx = p.x - F.x, dz = p.z - F.z; if (dx * dx + dz * dz > F.r2) return false; const lx = dx * F.c - dz * F.s, lz = dx * F.s + dz * F.c; return Math.abs(lx) < F.hw + 0.1 && Math.abs(lz) < F.hd + 0.1; }) || null;
 function village(stat) {
   const rows = [-48, -28, -8, 14, 34, 54];
   rows.forEach((z, i) => {
     for (const side of [-1, 1]) {
       if (rng() < 0.12) continue;
       const rx = roadX(z), x = rx + side * R(15, 19), ry = side < 0 ? Math.PI / 2 : -Math.PI / 2;
-      const ruined = (i === 2 && side === 1) || (i === 4 && side === -1);
+      const ruined = (i === 2 && side === 1) || (i === 4 && side === -1) || rng() < TH.ruin;
       house(stat, x, z + R(-2, 2), ry, { ruined }); HOUSES.push(new THREE.Vector3(x, 0, z));
       // the garden: a picket fence along the road with a gate, and the sides back to the shed
       const fx = rx + side * 7.5;
@@ -266,15 +343,24 @@ function village(stat) {
       if (rng() < 0.75) shed(stat, x + side * 9, z + R(-4, 4), ry + R(-0.1, 0.1));
     }
   });
-  // second row, set back
-  for (const [x, z] of [[-48, -20], [-44, 22], [46, -36], [52, 44]]) { house(stat, x, z, R(0, 2) < 1 ? 0 : Math.PI / 2); HOUSES.push(new THREE.Vector3(x, 0, z)); }
+  // second row, set back (a town's edge: a third row behind it)
+  const back = [[-48, -20], [-44, 22], [46, -36], [52, 44]].concat(TH.dense ? [[-64, -44], [-66, 2], [-62, 40], [68, -14], [70, 24], [-30, 64], [30, 66]] : []);
+  for (const [x, z] of back) { house(stat, x, z, R(0, 2) < 1 ? 0 : Math.PI / 2, { ruined: rng() < TH.ruin }); HOUSES.push(new THREE.Vector3(x, 0, z)); }
   // the barn
   { const x = 46, z = 6, y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); stat.add(g);
-    add(g, boxGeo(12, 6.5, 24), pbr("rusty_corrugated_iron", { metal: true }), 0, 2.75, 0);
-    add(g, boxGeo(12.6, 0.06, 24.6), pbr("grey_roof_01"), 0, 6.05, 0);
-    add(g, boxGeo(0.06, 4, 5), darkMat, -6.02, 2, 0);
-    COLLIDE.push({ min: new THREE.Vector3(x - 6, y - 1, z - 12), max: new THREE.Vector3(x + 6, y + 6, z + 12), kind: "metal" });
-    BLOCK.push({ min: new THREE.Vector3(x - 6, y - 1, z - 12), max: new THREE.Vector3(x + 6, y + 6, z + 12), kind: "metal" });
+    // (its tin walls round an earth floor, the big doorway on the west side open)
+    const tin = pbr("rusty_corrugated_iron", { metal: true, side: THREE.DoubleSide }), T = 0.12, H = 6;
+    const wallBox = (x0, x1, z0, z1, y0, y1) => { add(g, boxGeo(x1 - x0, y1 - y0, z1 - z0), tin, (x0 + x1) / 2, (y0 + y1) / 2 - 0.5, (z0 + z1) / 2);
+      for (const L of [COLLIDE, BLOCK]) L.push({ min: new THREE.Vector3(x + x0, y + y0 - 0.5, z + z0), max: new THREE.Vector3(x + x1, y + y1 - 0.5, z + z1), kind: "metal" }); };
+    wallBox(6 - T, 6, -12, 12, 0, H + 0.5); wallBox(-6, 6, -12, -12 + T, 0, H + 0.5); wallBox(-6, 6, 12 - T, 12, 0, H + 0.5);
+    wallBox(-6, -6 + T, -12, -2.5, 0, H + 0.5); wallBox(-6, -6 + T, 2.5, 12, 0, H + 0.5); wallBox(-6, -6 + T, -2.5, 2.5, 4.5, H + 0.5);
+    add(g, boxGeo(12.6, 0.06, 24.6), pbr("grey_roof_01"), 0, 6.05, 0); BLOCK.push({ min: new THREE.Vector3(x - 6, y + 5.9, z - 12), max: new THREE.Vector3(x + 6, y + 6.1, z + 12), kind: "metal" });
+    add(g, boxGeo(12 - 2 * T, 0.08, 24 - 2 * T), pbr("brown_mud_02"), 0, 0.04, 0);
+    // (bales stacked inside, and an old tractor's worth of crates)
+    for (const [bx, bz, bh] of [[3.5, -8, 2.2], [3.5, -5.4, 1.1], [-3, 8, 1.1], [3.8, 7, 2.2]]) { add(g, boxGeo(2.2, bh, 1.4, 1.5), pbr("weathered_planks"), bx, bh / 2, bz);
+      for (const L of [COLLIDE, BLOCK]) L.push({ min: new THREE.Vector3(x + bx - 1.1, y, z + bz - 0.7), max: new THREE.Vector3(x + bx + 1.1, y + bh, z + bz + 0.7), kind: "wood" }); }
+    INTERIORS.push({ x, z, y: y + 0.08, ry: 0, c: 1, s: 0, hw: 6 - T, hd: 12 - T, r2: 36 + 144 + 1, din: new THREE.Vector3(x - 4.8, y + 0.08, z), dout: new THREE.Vector3(x - 7.6, height(x - 7.6, z), z) });
+    COVER.push({ p: new THREE.Vector3(x - 4.6, 0, z - 3.4), in: INTERIORS[INTERIORS.length - 1] });
     COVER.push({ p: new THREE.Vector3(x - 6.8, 0, z - 12.8) }, { p: new THREE.Vector3(x + 6.8, 0, z - 12.8) }); }
   // the checkpoint at the southern edge: sandbags either side of the road, more in the village
   const cz = -66, cx = roadX(cz);
@@ -282,6 +368,31 @@ function village(stat) {
   sandbags(stat, cx + 3, 0, 0.2, 3.2); sandbags(stat, cx - 4, 26, -0.1, 3.6); sandbags(stat, 30, -20, 0.4, 3.2); sandbags(stat, -30, 4, -0.3, 3.2);
   // the attackers' side too: a low wall of them by the trees where the squad comes in
   sandbags(stat, roadX(-118) + 9, -118, 0, 3.6);
+}
+
+// ---- what the war has dug and set out across the fields: a trench line of sandbags (a gap for the road), dragon's
+// teeth in staggered rows, minefield signs on stakes
+let CONC = null;
+function fieldworks(stat, scene) {
+  if (TH.trench) { const z0 = TH.trench;
+    for (let x = -96; x < 96; x += 4.2) { const z = z0 + Math.sin(x * 0.21) * 2.6; if (Math.abs(x - roadX(z)) < 6) continue; sandbags(stat, x, z, Math.atan2(Math.cos(x * 0.21) * 2.6 * 0.21, 1) * -1 + 0, 4.2, 4); } }
+  if (TH.teeth) { CONC ||= pbr("white_rough_plaster", { color: 0x8f8c84 }); const g = new THREE.ConeGeometry(0.85, 1.25, 4, 1); g.translate(0, 0.55, 0); g.rotateY(Math.PI / 4); const list = [];
+    for (let row = 0; row < 3; row++) for (let x = -110; x < 110; x += 3.2) { const xx = x + (row % 2) * 1.6, z = TH.teeth + row * 2.6; if (Math.abs(xx - roadX(z)) < 5) continue;
+      const y = height(xx, z); list.push(new THREE.Matrix4().compose(new THREE.Vector3(xx, y - 0.1, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(-0.2, 0.2)), new THREE.Vector3().setScalar(R(0.9, 1.1))));
+      COLLIDE.push({ min: new THREE.Vector3(xx - 0.6, y - 0.2, z - 0.6), max: new THREE.Vector3(xx + 0.6, y + 1.1, z + 0.6), kind: "wall" }); BLOCK.push({ min: new THREE.Vector3(xx - 0.5, y - 0.2, z - 0.5), max: new THREE.Vector3(xx + 0.5, y + 0.9, z + 0.5), kind: "wall" });
+      if (row === 0 && Math.abs(xx) < 60 && rng() < 0.25) COVER.push({ p: new THREE.Vector3(xx, 0, z - 1.2), low: true }); }
+    const im = new THREE.InstancedMesh(g, CONC, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); }
+  if (TH.mines) { const t = signTex("МІНИ", "#b3261e", "#f4efe6", 256, 128), sm = new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }), post = new THREE.MeshStandardMaterial({ color: 0x5a4a3a, roughness: 1 });
+    const z0 = (TH.teeth || 86) - 5;
+    for (let x = -100; x < 100; x += R(14, 22)) { const z = z0 + R(-1.5, 1.5); if (Math.abs(x - roadX(z)) < 6) continue; const y = height(x, z);
+      add(stat, new THREE.CylinderGeometry(0.035, 0.04, 1.1, 6), post, x, y + 0.5, z);
+      const s = add(stat, new THREE.PlaneGeometry(0.42, 0.21), sm, x, y + 0.95, z - 0.045, Math.PI); s.rotation.z = R(-0.12, 0.12); } }
+}
+function water(scene) {
+  if (!WATER) return;
+  const g = new THREE.PlaneGeometry(SIZE, WATER.w * 2 + 24, 1, 1); g.rotateX(-Math.PI / 2);
+  const m = new THREE.MeshStandardMaterial({ color: TH.river.flood ? 0x4a5650 : 0x34433f, roughness: 0.06, metalness: 0.15, transparent: true, opacity: TH.river.flood ? 0.82 : 0.9, envMapIntensity: 1.1 });
+  const w = new THREE.Mesh(g, m); w.position.set(0, WATER.y, WATER.z); w.receiveShadow = true; w.name = "water"; scene.add(w);
 }
 
 // ---------------------------------------------------------------------------------------------------- props
@@ -316,16 +427,28 @@ async function props(scene, stat) {
   // fallen trunks and rocks out in the fields: the only cover on the way in
   for (const [x, z, r] of [[-14, -96, 0.3], [16, -104, 2.6], [-4, -130, 1.2], [22, -82, 1.9], [-26, -78, 0.8]]) await place("dead_tree_trunk", x, z, r, 1.3, { box: [1.5, 0.22, 0.3], kind: "wood", cover: 0.7 });
   for (const [x, z, r] of [[-38, -110, 0], [34, -128, 2], [-60, -60, 1], [62, -90, 3]]) await place("rock_moss_set_01", x, z, r, 0.55, { box: [2.2, 2.2, 0.6], kind: "wall" });
-  // the power line along the east side of the road, its wires sagging between poles
-  const tops = [];
-  for (let z = -170; z <= 130; z += 34) { const x = roadX(z) + 10.5;
-    await place("modular_electricity_poles", x, z, Math.PI / 2, 1, { only: /^preset_02_/, shift: new THREE.Vector3(4.5, 0, 0), box: [0.15, 0.15, 6], kind: "wood", block: false });
-    tops.push(new THREE.Vector3(x, height(x, z) + 5.75, z)); }
+  // the power line along the east side of the road: creosoted wooden poles, a crossarm with its two braces and three
+  // glass-and-porcelain insulators, a can transformer on every third; the wires sag from insulator to insulator
+  const tops = [], poleM = new THREE.MeshStandardMaterial({ color: 0x4a3c2e, roughness: 0.95, map: tex("weathered_planks", "diff") }),
+    armM = new THREE.MeshStandardMaterial({ color: 0x5a4a38, roughness: 0.9 }), insM = new THREE.MeshStandardMaterial({ color: 0x6f8a86, roughness: 0.25, metalness: 0.1 }),
+    canM = new THREE.MeshStandardMaterial({ color: 0x77807a, roughness: 0.6, metalness: 0.5 });
+  const poleG = new THREE.CylinderGeometry(0.11, 0.15, 8.2, 10), armG = new THREE.BoxGeometry(1.9, 0.1, 0.1), braceG = new THREE.BoxGeometry(0.05, 0.75, 0.04), insG = new THREE.CylinderGeometry(0.045, 0.06, 0.14, 10);
+  let n = 0;
+  for (let z = -170; z <= 130; z += 34) { const x = roadX(z) + 10.5; if (WATER && Math.abs(z - WATER.z) < WATER.w + 2) continue;
+    const y = height(x, z) - 0.6, g = new THREE.Group(); g.position.set(x, y, z); g.rotation.z = R(-0.025, 0.025); stat.add(g);
+    add(g, poleG, poleM, 0, 4.1, 0); add(g, armG, armM, 0, 7.55, 0);
+    for (const s of [-1, 1]) { const b = add(g, braceG, armM, s * 0.32, 7.22, 0.06); b.rotation.z = s * 0.75; }
+    const ins = [];
+    for (const ox of [-0.85, 0, 0.85]) { add(g, insG, insM, ox, ox === 0 ? 8.27 : 7.67, 0); ins.push(new THREE.Vector3(x + ox, y + (ox === 0 ? 8.32 : 7.72), z)); }
+    if (n++ % 3 === 1) { add(g, new THREE.CylinderGeometry(0.28, 0.28, 0.85, 14), canM, 0.36, 6.3, 0); add(g, new THREE.BoxGeometry(0.12, 0.5, 0.12), canM, 0.2, 6.3, 0); }
+    COLLIDE.push({ min: new THREE.Vector3(x - 0.15, y, z - 0.15), max: new THREE.Vector3(x + 0.15, y + 8.2, z + 0.15), kind: "wood" });
+    tops.push(ins); }
   const wm = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 }), wires = [];
-  for (let i = 0; i < tops.length - 1; i++) for (const off of [-0.55, 0, 0.55]) {
-    const a = tops[i].clone().add(new THREE.Vector3(off, 0, 0)), b = tops[i + 1].clone().add(new THREE.Vector3(off, 0, 0)), pts = [];
-    for (let k = 0; k <= 16; k++) { const t = k / 16; pts.push(a.clone().lerp(b, t).add(new THREE.Vector3(0, -Math.sin(t * Math.PI) * 0.9, 0))); }
-    wires.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.012, 4));
+  for (let i = 0; i < tops.length - 1; i++) for (let k = 0; k < 3; k++) {
+    const a = tops[i][k], b = tops[i + 1][k], pts = [];
+    if (a.distanceTo(b) > 60) continue;
+    for (let j = 0; j <= 16; j++) { const t = j / 16; pts.push(a.clone().lerp(b, t).add(new THREE.Vector3(0, -Math.sin(t * Math.PI) * 0.9, 0))); }
+    wires.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.009, 4));
   }
   scene.add(new THREE.Mesh(mergeGeometries(wires), wm));
   await base(stat, place);
@@ -457,7 +580,7 @@ async function instanced(scene, id, mats, { shadow = true } = {}) {
     mats.forEach((m, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(m, o.matrixWorld)));
     im.castShadow = shadow; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); });
 }
-const blocked = (x, z, r) => COLLIDE.some(b => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) || Math.abs(x - roadX(z)) < 5;
+const blocked = (x, z, r) => !!houseAt({ x, z }) || COLLIDE.some(b => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) || Math.abs(x - roadX(z)) < 5;
 // a painted canvas as a texture whose clear pixels carry the paint's colour (mipmaps of straight canvas alpha go black
 // at the edges: the grass and leaves had dark fringes, black at a distance)
 function bled(cv, fill) {
@@ -531,9 +654,15 @@ async function trees(scene) {
   // gardens: an oak or a birch behind each house
   for (const h of HOUSES) for (let i = 0; i < 2; i++) { const side = Math.sign(h.x - roadX(h.z)) || 1; const k = pick([["oak", 2], ["birch", 1]]); tree(h.x + side * R(5, 14), h.z + R(-9, 9), k, k === "oak" ? R(8, 12) : R(11, 15)); }
   // shelter belts: lines of trees along the field edges, west and east, and one across the south where the squad starts
-  const belt = () => pick([["birch", 3], ["oak", 2], ["pine", 2]]), bh = k => k === "oak" ? R(10, 14) : k === "pine" ? R(14, 19) : R(13, 18);
-  for (let z = -165; z < 120; z += R(4, 6.5)) { let k = belt(); tree(-92 + R(-3, 3), z, k, bh(k)); k = belt(); tree(96 + R(-3, 3), z, k, bh(k)); }
-  for (let x = -92; x < 92; x += R(3, 4.5)) if (Math.abs(x - roadX(-150)) > 6) { let k = belt(); tree(x, -151 + R(-1.5, 1.5), k, bh(k)); if (rng() < 0.6) { k = belt(); tree(x + R(-1.2, 1.2), -146.5 + R(-1.2, 1.2), k, bh(k) * 0.85); } }
+  const TK = TH.trees.k, belt = () => pick(TH.trees.belt), bh = k => k === "oak" ? R(10, 14) : k === "pine" || k === "spruce" ? R(14, 19) : R(13, 18);
+  const wet = z => WATER && Math.abs(z - WATER.z) < WATER.w + 3;
+  for (let z = -165; z < 120; z += R(4, 6.5) / TK) { if (wet(z)) continue; let k = belt(); tree(-92 + R(-3, 3), z, k, bh(k)); k = belt(); tree(96 + R(-3, 3), z, k, bh(k)); }
+  // (the shelter belt where the squad comes in stays on every front: it hides the base)
+  for (let x = -92; x < 92; x += R(3, 4.5)) if (Math.abs(x - roadX(-150)) > 6) { let k = belt(); tree(x, -151 + R(-1.5, 1.5), k, bh(k)); if (rng() < 0.6 * Math.min(1, TK)) { k = belt(); tree(x + R(-1.2, 1.2), -146.5 + R(-1.2, 1.2), k, bh(k) * 0.85); } }
+  // woods: stands of trees out in the fields where the land runs to them, never in the village or on the road
+  if (TH.trees.woods) for (let i = 0; i < 9000 && L.length < 1100; i++) { const x = R(-180, 180), z = R(-140, 170);
+    if (fbm(x * 0.018 + 40, z * 0.018) < 1 - TH.trees.woods * 0.75 || Math.hypot(x * 0.85, z * 0.6) < 68 || Math.abs(x - roadX(z)) < 9 || wet(z) || Math.hypot(x - BASE.x, z - BASE.z) < 32) continue;
+    const k = belt(); tree(x, z, k, bh(k)); }
   for (const m of forestInstances(L)) { m.frustumCulled = false; scene.add(m); }
   // bushes along the belts, the fences and the gardens
   for (let i = 0; i < 2400 && S.length < 420; i++) { const x = R(-110, 110), z = R(-170, 110); if (blocked(x, z, 0.8)) continue;
@@ -542,7 +671,9 @@ async function trees(scene) {
   plant(scene, KB, S, false);
   // the far woods: a ring well outside the fight, the same trees with fewer boughs
   const far = [];
-  for (let i = 0; i < 900; i++) { const a = R(0, Math.PI * 2), r = R(215, 320), x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9 - 20; if (Math.abs(x - roadX(z)) < 6) continue;
+  // (out past the boundary too, into the haze, so the skyline is a treeline every way you look)
+  for (let i = 0; i < 4600; i++) { const a = R(0, Math.PI * 2), r = R(215, 880), x = Math.cos(a) * r, z = Math.sin(a) * r * 0.9 - 20; if (Math.abs(x) > 1400 || Math.abs(z) > 1400) continue;
+    if (fbm(x * 0.006 + 11, z * 0.006) < 0.42 || Math.hypot(x - BASE.x, z - BASE.z) < 60 || (MOTOR.heli && Math.hypot(x - MOTOR.pad.x, z - MOTOR.pad.z) < 40)) continue; if (Math.abs(x - roadX(z)) < 6) continue;
     const kind = pick([["pine", 3], ["birch", 2], ["oak", 2], ["spruce", 1]]); far.push({ x, y: height(x, z), z, h: kind === "oak" ? R(11, 15) : R(14, 21), kind, rot: R(0, 6.28) }); }
   for (const m of forestInstances(far, true)) { m.frustumCulled = false; m.castShadow = false; scene.add(m); }
   scene.userData.sway = SWAY;

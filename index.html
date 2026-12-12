@@ -77,6 +77,9 @@
       <label class="setting">FIELD OF VIEW <input type="range" min="60" max="100" value="75" id="optFov"></label>
       <label class="setting">SHADOWS <select id="optShadows"><option value="2">HIGH</option><option value="1">LOW</option><option value="0">OFF</option></select></label>
       <label class="setting">TURN SOLDIER <span class="hint">drag him</span></label>
+      <p class="credits">MODELS · "Tank T-80U" by javanilga, "Combat FPV drone" by Amaranthus_retroflexus and "Russian Transport Heli" by
+        Mateusz Woliński (jeandiz), Sketchfab, CC BY 4.0 · M4A1, AKM and small arms from OpenGameArt, CC0 · pistol by Loafbrr · MakeHuman, CC0 ·
+        Poly Haven, CC0. Full list in CREDITS.md.</p>
     </div>
   </section>
 
@@ -93,6 +96,9 @@
       <div class="scorders"><span class="tag">ORDERS · CHOOSE A CONTRACT</span><div id="scOrders"></div></div>
       <div class="scbar"><i id="scHold"></i></div>
       <div class="sclegend"><span class="blu">ALLIED</span><span id="scPct">—</span><span class="red">HOSTILE</span></div>
+      <div class="coop"><span class="tag">CO-OP · UP TO FOUR</span>
+        <div class="coopRow"><button class="go ghost" id="coopHost">HOST CO-OP</button><input id="coopCode" maxlength="5" placeholder="CODE" spellcheck="false" autocomplete="off"><button class="go ghost" id="coopJoin">JOIN</button></div>
+        <p id="coopMsg"></p></div>
       <button class="go wide" id="deploy" disabled>DEPLOY</button>
     </aside>
     <div class="wm-legend card"><span><i class="k front"></i>FRONT LINE</span><span><i class="k allied"></i>ALLIED</span><span><i class="k hostile"></i>HOSTILE</span><span><i class="k nato"></i>ALLIANCE</span></div>

@@ -14,3 +14,13 @@
 - **pistol.glb** — "Pistol" by Loafbrr (https://loafbrr.itch.io/), OpenGameArt (https://opengameart.org/content/pistol-5),
   credited by name as its page asks; its maps repainted by tools/pistolpaint.py.
 - **heads/** — MakeHuman heads built with MPFB (tools/blender/mpfb_head.py), MakeHuman assets CC0.
+- **vehicles/t80u.glb** — "Tank T-80U" by javanilga (https://sketchfab.com/3d-models/tank-t-80u-ebf4b55eeabb421cbf2758a2ec948439),
+  licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Unmodified; split into hull, turret and gun at load
+  (js/battle/vehicles.js).
+- **vehicles/fpv.glb** — "Combat FPV drone" by Amaranthus_retroflexus
+  (https://sketchfab.com/3d-models/combat-fpv-drone-df640a20c2af49a6af7c371b2d49d51f), licensed under CC BY 4.0
+  (http://creativecommons.org/licenses/by/4.0/). Decimated and its textures brought down to 512 px by tools/blender/fpv.py.
+- **vehicles/mi8.glb** — "Russian Transport Heli" (a Mil Mi-8T) by Mateusz Woliński, jeandiz on Sketchfab
+  (https://sketchfab.com/3d-models/russian-transport-heli-ab981d28f7124a489cd1b1992b2e467b), licensed under CC BY 4.0
+  (http://creativecommons.org/licenses/by/4.0/). Repainted from its airline silver to olive drab and its textures brought
+  down by tools/blender/mi8.py.

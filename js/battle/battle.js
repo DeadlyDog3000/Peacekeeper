@@ -4,28 +4,41 @@
 // and field dressings.
 //
 //   WASD move · Shift run · C crouch · mouse aim · left button fire · right button aim down the sights · R reload
+//   C crouch (held: lie flat and crawl; Space up) · K the squad clears the village by itself · F the helipad, the motor pool
 //   Q / E lean left, right · 1 / 2 rifle, pistol · B fire mode · 3 bandage · 4 field dressing · F armoury · V shoulder
+//   U an FPV strike on enemy armour (threats.js: what the contract didn't tell you)
 //   wheel: first person / third person · Esc pause
+//   ?threat=drones,armour,heli,mortars,mines,ambush,snipers,reinforced force threats · ?threatnow bring them in at once
 //   ?mute silent · ?god can't be hurt · ?noai hostiles hold fire · ?cam=over a look from above · ?fp start in first person
 import * as THREE from "three";
 import "../rk/aaa.js";
 import { setRenderer } from "../rk/core.js";
 import { post, renderFrame } from "../rk/post.js";
-import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES } from "./world.js";
+import { TH } from "./theatre.js";
+import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt } from "./world.js";
 import { loadOperatorAssets, operatorTemplate, Operator } from "../operator.js";
 import * as C from "../campaign.js";
+import { loadVehicles } from "./vehicles.js";
 import { openArmoury as armouryUI } from "../armouryui.js";
 import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, dmgAt } from "../arms.js";
 import * as FX from "./fx.js";
 import "../clicks.js";
+import { initThreats, threatUpdate, TARGETS, callStrike, pilotActive, pilotSteer, pilotCamera } from "./threats.js";
+import { initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving } from "./drive.js";
+import { initCoop, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd } from "./coop.js";
+import { postResult } from "../net.js";
 
 const Q = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
-const SECTOR = (Q.get("name") || "Kharkiv").toUpperCase(), VILLAGE = "NOVOSELIVKA";
+const SECTOR = (Q.get("name") || "Kharkiv").toUpperCase(), VILLAGE = TH.village;
+// co-op: hosting (?host=CODE) or a guest in the host's battle (?join=CODE: he brings no squad, the hostiles are the host's)
+const COOP = Q.get("host") ? { role: "host", code: Q.get("host").toUpperCase() } : Q.get("join") ? { role: "guest", code: Q.get("join").toUpperCase() } : null, GUEST = COOP && COOP.role === "guest";
 const KIT = (() => { try { return Object.assign({ camo: "marpat", helmet: "camo" }, JSON.parse(localStorage.getItem("peacekeeper.kit") || "{}")); } catch { return { camo: "marpat", helmet: "camo" }; } })();
 // the career: money, what you own and carry, the squad, the orders (campaign.js); the battle's order from ?order=
 const PRO = C.load(), LOADOUT = PRO.loadout, GEARK = C.gearStats(LOADOUT);
-const ORDER = (PRO.orders || []).find(o => o.id === Q.get("order")) || { id: null, kind: Q.get("kind") || "secure", diff: 1, pay: C.KINDS[Q.get("kind") || "secure"].pay };
+const ORDER = (PRO.orders || []).find(o => o.id === Q.get("order")) || C.freeBattle(Q.get("kind") || "secure");
+if (!ORDER.threats) Object.assign(ORDER, C.freeBattle(ORDER.kind), { id: ORDER.id, pay: ORDER.pay, diff: ORDER.diff });
+if (GUEST) { ORDER.threats = []; ORDER.kind = "secure"; }
 const MISSION = C.KINDS[ORDER.kind];
 // first aid: what's in the pack
 const MED = { get bandage() { return PRO.pack.filter(i => i.kind === "bandage").length; }, get dressing() { return PRO.pack.filter(i => i.kind === "dressing").length; },
@@ -37,7 +50,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 let renderer, scene, camera, clock = new THREE.Clock(), sun;
 const units = []; let player = null;
 const S = { kills: 0, heads: 0, squadKills: 0, pay: 0, shots: 0, hits: 0, t0: 0, time: 0, over: false, paused: true, wave2: false, wave3: false, started: false, armoury: false,
-  sq: { mode: "follow", at: null }, hvt: null, cache: null };
+  sq: { mode: "follow", at: null }, hvt: null, cache: null, met: [] };
+// a threat the contract didn't (or did) speak of, made known the first time it shows itself: on the radio, and paid for
+function meet(t) { if (S.met.includes(t) || S.over) return; S.met.push(t); FX.radioSound(); toast(C.THREATS[t].radio + (ORDER.reported && !ORDER.reported.includes(t) ? " · NOT IN THE BRIEFING" : "")); }
 
 // ---------------------------------------------------------------------------------------------------- loading
 const LD = { p: 0 };
@@ -45,7 +60,7 @@ function ld(p, step) { LD.p = Math.max(LD.p, p); $("ldFill").style.width = (LD.p
 const TIPS = ["Move between cover. Out in the open field, you are seen first.", "Crouch behind the sandbags and the walls: it steadies your aim and makes you smaller.",
   "Your squad follows you and fires on what it sees. Stay near them.", "Short bursts. The first round goes where you aim; the fifth does not.", "The hostiles hold the houses. Clear them one by one.",
   "A suppressor keeps the hostiles from hearing you past thirty metres. They still hear the rounds land.", "Hit and bleeding? A bandage stops it. A field dressing stops it and patches you up, but takes longer.",
-  "The armoury at the base has ammunition, bandages and dressings, and every gun on the table. Press F inside.", "Scroll the mouse wheel to look through your own eyes."];
+  "The armoury at the base refills your pack: ammunition, bandages, dressings and drones. Guns and kit are chosen in the barracks before you deploy.", "Scroll the mouse wheel to look through your own eyes."];
 $("ldTip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 
 async function start() {
@@ -72,8 +87,19 @@ async function start() {
   for (const m of PRO.squad) mates.push(await operatorTemplate("blue", { camo: KIT.camo, cover, gun: "m4", head: m.face }));
   ld(0.78, "HOSTILE FORCES");
   const red = []; for (const f of RED_FACES) red.push(await operatorTemplate("red", { camo: "flecktarn", cover: 0x4a5240, gun: "akm", head: f }));
+  await loadVehicles((Q.get("threat") ? Q.get("threat").split(",") : ORDER.threats || []).concat(MOTOR.heli ? ["heli"] : [], MOTOR.tank ? ["armour"] : []));
+  if ((ORDER.threats || []).includes("snipers") || Q.get("threat")) S.sniperT = await operatorTemplate("red", { camo: "flecktarn", cover: 0x4a5240, gun: "svd", head: "soldier6" });
   ld(0.86, "DEPLOYING SQUAD");
-  spawn(blue, mates, red);
+  const guestT = COOP ? await operatorTemplate("blue", { camo: KIT.camo, cover, gun: "m4", head: "soldier3" }) : null;
+  spawn(blue, GUEST ? [] : mates, red);
+  initThreats({ scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER,
+    fpvs: () => PRO.pack.filter(i => i.kind === "fpv").length, useFpv: () => MED.use("fpv"),
+    spawnRed: (at, yaw, o = {}) => new Unit(o.sniper && S.sniperT ? S.sniperT : S.reds[Math.floor(Math.random() * S.reds.length)], "red", o.sniper ? "SNIPER" : "HOSTILE", at, yaw) });
+  initDrive({ scene, units, player: () => player, hurt, kill, toast, cast, S, VIEW, damageFlash });
+  if (COOP) initCoop({ role: COOP.role, code: COOP.code, units, player: () => player, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate,
+    sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
+    goto: (sector, name) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
+    credit: head => { S.kills++; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); } });
   await rackGuns();
   ld(0.92, "RECORDING THE RANGE");
   await sounds;
@@ -106,8 +132,8 @@ class Unit {
   get gun() { return this.arm.st; }
   get mag() { return this.arm.mag; } set mag(v) { this.arm.mag = v; }
   get spare() { return this.isPlayer ? packRounds(this.arm.key) : this.arm.spare; } set spare(v) { if (!this.isPlayer) this.arm.spare = v; }
-  get eye() { return new THREE.Vector3(this.pos.x, this.pos.y + (this.crouch ? 1.05 : 1.58), this.pos.z); }
-  get chest() { return new THREE.Vector3(this.pos.x, this.pos.y + (this.crouch ? 0.85 : 1.3), this.pos.z); }
+  get eye() { return new THREE.Vector3(this.pos.x, this.pos.y + (this.prone ? 0.38 : this.crouch ? 1.05 : 1.58), this.pos.z); }
+  get chest() { return new THREE.Vector3(this.pos.x, this.pos.y + (this.prone ? 0.22 : this.crouch ? 0.85 : 1.3), this.pos.z); }
 }
 // a magazine's rounds (an unopened one full), and the rounds in all the pack's magazines for a gun
 const magRounds = it => it.rounds ?? C.magCap(it.type);
@@ -118,16 +144,19 @@ function spawn(blue, mates, reds) {
   const s0 = BASE.spawn;
   player = new Unit(blue, "blue", "YOU", s0.clone(), 0); player.isPlayer = true;
   issue();
+  if (GUEST) return;
   PRO.squad.forEach((m, i) => { const [dx, dz] = SLOTS[i]; const T = mates[i]; T.gun = m.gun; T.att = m.att;
     const u = new Unit(T, "blue", m.name, new THREE.Vector3(s0.x + dx, 0, s0.z + dz), 0); u.ai.slot = new THREE.Vector3(dx * 1.4, 0, dz);
     u.man = m; u.ms = C.manStats(m); u.kills = 0; u.idx = i; });
   const red = reds[0]; S.reds = reds;
   // the hostiles, at the corners of the houses and behind the sandbags, facing south
-  const posts = COVER.filter(c => c.p.z > -75 && c.p.z < 45).sort(() => Math.random() - 0.5), taken = [];
-  for (const c of posts) { if (taken.length >= 11) break; if (taken.some(t => t.distanceTo(c.p) < 9)) continue; taken.push(c.p); }
-  const nRed = 9 + ORDER.diff * 2;
+  const nRed = ORDER.hostiles || 9 + ORDER.diff * 2;
+  // (four in ten at the windows inside the houses, the rest outside at the corners and the bags)
+  const sh = a => a.sort(() => Math.random() - 0.5), inner = sh(COVER.filter(c => c.in && c.p.z > -75 && c.p.z < 60)), outer = sh(COVER.filter(c => !c.in && c.p.z > -75 && c.p.z < 45));
+  const posts = inner.slice(0, Math.round(nRed * 0.4)).concat(outer, inner.slice(Math.round(nRed * 0.4))), taken = [];
+  for (const c of posts) { if (taken.length >= nRed) break; if (taken.some(t => t.distanceTo(c.p) < (c.in ? 4 : 9))) continue; taken.push(c.p); }
   taken.length = Math.min(taken.length, nRed);
-  taken.forEach((p, i) => { const u = new Unit(reds[i % reds.length], "red", "HOSTILE", p, Math.PI + (Math.random() - 0.5) * 0.8); u.ai.post = p.clone(); u.crouch = !!COVER.find(c => c.p === p && c.low);
+  taken.forEach((p, i) => { const cv = COVER.find(c => c.p === p), u = new Unit(reds[i % reds.length], "red", "HOSTILE", p, cv && cv.in ? cv.in.ry + (Math.random() - 0.5) * 0.5 : Math.PI + (Math.random() - 0.5) * 0.8); u.ai.post = p.clone(); u.crouch = !!COVER.find(c => c.p === p && c.low);
     u.ai.flank = i % 3 === 1; });
   // the order's own business: a commander among them, or a cache of weapons beside one of the houses
   const reds0 = units.filter(u => u.team === "red");
@@ -161,7 +190,9 @@ function wave3() {
 }
 function wave2() {
   S.wave2 = true; toast("ENEMY REINFORCEMENTS FROM THE NORTH");
-  for (let i = 0; i < 3 + ORDER.diff * 2; i++) { const z = 120 + i * 4, u = new Unit(S.reds[i % S.reds.length], "red", "HOSTILE", new THREE.Vector3(roadX(z) + (i % 2 ? 2 : -2), 0, z), Math.PI); u.ai.alert = 30; u.ai.heard = player.pos.clone(); }
+  const big = (ORDER.threats || []).includes("reinforced");
+  if (big) { setTimeout(() => meet("reinforced"), 2500); setTimeout(() => { if (!S.over) wave3(); }, 40000); }
+  for (let i = 0; i < (3 + ORDER.diff * 2) * (big ? 2 : 1); i++) { const z = 120 + i * 4, u = new Unit(S.reds[i % S.reds.length], "red", "HOSTILE", new THREE.Vector3(roadX(z) + (i % 2 ? 2 : -2), 0, z), Math.PI); u.ai.alert = 30; u.ai.heard = player.pos.clone(); }
 }
 // every gun the armoury has, laid on its side on the table at the back of the tent, muzzles to the right
 async function rackGuns() {
@@ -191,7 +222,7 @@ function move(u, dx, dz) {
       if (m === o[0]) nx = b.min.x - r; else if (m === o[1]) nx = b.max.x + r; else if (m === o[2]) nz = b.min.z - r; else nz = b.max.z + r; }
   }
   for (const o of units) { if (o === u || !o.alive) continue; const ex = nx - o.pos.x, ez = nz - o.pos.z, d = Math.hypot(ex, ez); if (d < 0.6 && d > 1e-4) { nx = o.pos.x + ex / d * 0.6; nz = o.pos.z + ez / d * 0.6; } }
-  const lim = 205; nx = Math.max(-lim, Math.min(lim, nx)); nz = Math.max(-lim, Math.min(lim, nz));
+  const lim = EDGE; nx = Math.max(-lim, Math.min(lim, nx)); nz = Math.max(-lim, Math.min(lim, nz));
   const moved = Math.hypot(nx - u.pos.x, nz - u.pos.z);
   u.pos.x = nx; u.pos.z = nz; u.pos.y = height(nx, nz);
   return moved;
@@ -199,13 +230,17 @@ function move(u, dx, dz) {
 // the clip for how he's moving: f, s his speed forward and to his right (m/s)
 function animate(u, f, s, run, lowered = false) {
   const sp = Math.hypot(f, s);
+  u.op.prone = !!u.prone;
+  // (crawling: the legs' side-step, laid flat, draws the knees up along the ground in turn)
+  if (u.prone) { u.op.play(sp > 0.15 ? "Strafe" : "Idle", sp > 0.15 ? sp / 0.9 : 1); u.op.lower += (0 - u.op.lower) * 0.15; u.op.footfall = 0; u.step += sp * 0.01; if (u.step > 1.6) { u.step = 0; FX.stepSound(u.pos, false); } return; }
   if (u.crouch) u.op.play(sp > 0.3 ? "CrouchWalk" : "Crouch", sp > 0.3 ? Math.sign(f || 1) * sp / 1.3 : 1);
   else if (sp < 0.3) u.op.play("Idle", 1);
   else if (run) u.op.play("Run", sp / 5.2);
   else if (Math.abs(f) >= Math.abs(s) * 0.8) u.op.play("Walk", Math.sign(f) * sp / 1.5);
   else u.op.play("Strafe", -Math.sign(s) * sp / 1.6);
   u.op.lower += (Math.max(run ? 1 : 0, +lowered) - u.op.lower) * 0.15;
-  u.step += sp * 0.016 * (run ? 1.3 : 1); if (u.step > 1.6) { u.step = 0; FX.stepSound(u.pos, run); }
+  // (each footfall the clip makes, heard as it lands)
+  if (u.op.footfall) { if (sp > 0.3 && !u.op.prone) FX.stepSound(u.pos, run); u.op.footfall = 0; }
 }
 
 // ---------------------------------------------------------------------------------------------------- bullets
@@ -221,9 +256,12 @@ function cast(o, d, max, skip, withUnits = true) {
       if (p.y < height(p.x, p.z)) { let a = prev, b = t; for (let i = 0; i < 10; i++) { const m = (a + b) / 2, q = o.clone().addScaledVector(d, m); if (q.y < height(q.x, q.z)) b = m; else a = m; }
         best = { t: b, kind: "dirt", point: o.clone().addScaledVector(d, b), normal: new THREE.Vector3(0, 1, 0), unit: null, head: false }; break; }
       prev = t; if (t > 40) step = 3; } }
+  // (the drones, the tank, the helicopter)
+  if (withUnits) for (const T of TARGETS) { if (!T.alive || T === skip) continue; const t = raySphere(o, d, T.pos, T.r);
+    if (t !== null && t < best.t) best = { t, kind: "metal", point: o.clone().addScaledVector(d, t), normal: d.clone().negate(), unit: null, head: false, target: T }; }
   if (withUnits) for (const u of units) {
-    if (u === skip || !u.alive) continue;
-    const h = u.op.head(new THREE.Vector3()), feet = u.pos.y + 0.15, top = h.y - 0.12;
+    if (u === skip || !u.alive || u.aboard) continue;   // (whoever is inside a vehicle: it is what is hit)
+    const h = u.op.head(new THREE.Vector3()), feet = u.pos.y + (u.prone ? 0 : 0.15), top = u.prone ? u.pos.y + 0.42 : h.y - 0.12;
     // (the head: a ball; the body: an upright capsule)
     const ht = raySphere(o, d, h, 0.13); if (ht !== null && ht < best.t) best = { t: ht, kind: "flesh", point: o.clone().addScaledVector(d, ht), normal: d.clone().negate(), unit: u, head: true };
     const bt = rayCapsule(o, d, u.pos.x, u.pos.z, feet, top, 0.27); if (bt !== null && bt < best.t) best = { t: bt, kind: "flesh", point: o.clone().addScaledVector(d, bt), normal: d.clone().negate(), unit: u, head: false };
@@ -262,19 +300,25 @@ function fire(u, aimPoint, spread) {
   // (tracers: every other round of theirs, one in three of ours, lit from a few metres out)
   if (Math.random() < (u.team === "red" ? 0.5 : 0.33) && h.t > 12) FX.tracer(m.clone().addScaledVector(dir, u.isPlayer ? 9 : 3), end);
   if (h.point) FX.impact(h.point, h.normal, h.kind);
+  coopShot(u, end);
   // (a round past your ear: the snap)
   if (!u.isPlayer && player.alive) { const c = camera.position, toC = c.clone().sub(m), along = toC.dot(dir); if (along > 0 && along < h.t) { const miss = toC.clone().addScaledVector(dir, -along).length(); if (miss < 2.5 && h.unit !== player) FX.snapSound(c); } }
   if (u.isPlayer) S.shots++;
   S.loud = true;
   if (h.unit) hurt(h.unit, h.head ? 100 : dmgAt(st, h.t) * (0.85 + Math.random() * 0.3), u, h.head);
+  if (h.target) h.target.onHit(dmgAt(st, h.t), u, h.point);
+  if (u.ai.sniper) meet("snipers");
   // (everyone in earshot knows where the shooting is: ninety metres, or thirty through a suppressor)
   for (const o of units) if (o.team !== u.team && o.alive && !o.isPlayer && o.pos.distanceTo(m) < st.hear) { o.ai.alert = Math.max(o.ai.alert, 12); o.ai.heard = m.clone(); }
   for (const o of units) if (o.team !== u.team && o.alive && !o.isPlayer && o.pos.distanceTo(end) < 6) { o.ai.alert = Math.max(o.ai.alert, 12); o.ai.heard = (st.suppressed ? end.clone().lerp(m, 0.4) : m.clone()); o.ai.suppress = 1.2; }
   return true;
 }
 function hurt(v, dmg, by, head = false) {
-  if (!v.alive || (v.isPlayer && Q.has("god"))) return;
-  if (v.team === by.team && !v.isPlayer && !by.isPlayer) return;   // (the AI doesn't shoot its own)
+  if (!v.alive || v.aboard || (v.isPlayer && Q.has("god"))) return;
+  if (by && v.team === by.team) return;   // (no friendly fire: rounds that hit your own side do no harm)
+  // (co-op: a guest's round into the host's men goes to the host; the host's AI hitting a guest goes to that guest)
+  if (guestHit(v, dmg, head)) { if (by.isPlayer) { S.hits++; FX.hitSound(); hitMark(false); } return; }
+  if (hurtRemote(v, dmg, by, head)) return;
   // (the AI's rounds hurt the squad less than yours hurt them: a few hits to go down, time to get to cover)
   if (v.team === "blue" && !by.isPlayer) dmg *= v.isPlayer ? 0.4 : 0.35;
   if (v.ms) dmg *= v.ms.armour;
@@ -294,6 +338,8 @@ function kill(v, by, head = false) {
   if (by && by.isPlayer && v.team === "red") { S.kills++; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); }
   else if (by && by.team === "blue" && v.team === "red" && by.man) { by.kills++; S.squadKills++; earn(C.PAY.squad, by.name); }
   if (v.isPlayer) setTimeout(() => end(false), 2600);
+  creditRemote(by, head);
+  if (GUEST) { updateHud(); return; }
   if (v === S.hvt) { toast("THE COMMANDER IS DOWN"); setTimeout(() => end(true), 2200); }
   const left = units.filter(o => o.team === "red" && o.alive).length;
   if (!S.wave2 && left <= 3) wave2();
@@ -316,20 +362,22 @@ const visible = (u, o) => { const e = u.eye, c = o.chest;
   if ((e.z - BELT) * (c.z - BELT) < 0) { const t = (BELT - e.z) / (c.z - e.z), x = e.x + (c.x - e.x) * t; if (Math.abs(x - roadX(BELT)) > 4) return false; }
   const d = c.clone().sub(e), dist = d.length(); d.normalize(); const h = cast(e, d, dist, u, false); return !h.point; };
 function think(u, dt) {
-  const A = u.ai, enemies = units.filter(o => o.alive && o.team !== u.team);
+  const A = u.ai, enemies = units.filter(o => o.alive && o.team !== u.team && (!o.aboard || o.isPlayer));
+  if (u.team === "blue") for (const T of TARGETS) if (T.alive && T.air && T.team !== "blue") enemies.push(T);
   A.alert = Math.max(0, A.alert - dt); A.suppress = Math.max(0, (A.suppress || 0) - dt);
   A.think -= dt;
   if (A.think <= 0) {
     A.think = 0.25 + Math.random() * 0.15;
     // the nearest enemy he can see: in front of him, or anywhere once he's alert, or close
     let best = null, bd = 1e9;
-    const range = u.team === "red" ? (A.alert > 0 ? 130 : 95) : 120, fwd = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw));
+    const range = A.sniper ? 300 : u.team === "red" ? (A.alert > 0 ? 130 : 95) : 120, fwd = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw));
     for (const o of enemies) { const d = o.pos.distanceTo(u.pos); if (d > range || d > bd) continue;
       const to = o.pos.clone().sub(u.pos).setY(0).normalize(); if (to.dot(fwd) < -0.2 && A.alert <= 0 && d > 14) continue;
       // (a man in the open and moving is seen sooner; a crouching one in the grass at long range, later)
       if (d > 70 && o.crouch && o.speed < 0.5 && Math.random() < 0.6) continue;
+      if (o.prone && d > 30 && Math.random() < (o.speed < 0.3 ? 0.85 : 0.6)) continue;   // (flat in the grass: hard to pick out)
       if (visible(u, o)) { best = o; bd = d; } }
-    if (best && best !== A.target) { A.react = ((u.team === "red" ? 0.6 : 0.35) + Math.random() * 0.6 + bd / 200) * (u.ms ? u.ms.react : 1); A.burst = 0; }
+    if (best && best !== A.target) { A.react = ((u.team === "red" ? 0.6 : 0.35) + Math.random() * 0.6 + bd / 200) * (u.ms ? u.ms.react : 1) + (A.sniper ? 2.5 : 0); A.burst = 0; }
     if (best) { A.lastSeen = best.pos.clone(); A.alert = Math.max(A.alert, 15); }
     A.target = best;
   }
@@ -347,14 +395,23 @@ function think(u, dt) {
       if (A.fcover && A.fcover.p.distanceTo(dest) < 7) { dest = A.fcover.p; low = A.fcover.low; }
     } else { dest = A.spot || u.pos; low = A.spotLow; }
     // (an assault goes by bounds: half the squad moves while the other half covers it, in turns every four seconds)
-    const hold = O.mode === "assault" && T && (u.idx % 2) !== (Math.floor(S.time / 4) % 2);
+    const hold = (O.mode === "assault" || O.mode === "clear") && T && (u.idx % 2) !== (Math.floor(S.time / 4) % 2);
     // (the flank turned: all of them round the side, then the assault)
     if (O.flank && O.mode === "move" && units.filter(o => o.man && o.alive).every(o => !o.ai.spot || o.ai.spot.distanceTo(o.pos) < 2.5)) { const t = O.flank.target; O.flank = null; S.sq.mode = "move"; player && (S.sq.at = t);
       const mates = units.filter(o => o.man && o.alive); mates.forEach((o, i) => { const c = freeCover(o, t, 14); o.ai.spot = c ? c.p.clone() : t.clone().add(new THREE.Vector3(Math.cos(i * 2) * 2.5, 0, Math.sin(i * 2) * 2.5)); o.ai.spotLow = !!(c && c.low); });
       S.sq.mode = "assault"; toast("SQUAD · FLANK TURNED · ASSAULTING"); }
     const d = dest.distanceTo(u.pos);
-    if (d > (O.mode === "follow" ? 2.2 : 0.8) && !hold) { goal = dest; run = d > (T ? (O.mode === "assault" ? 3 : 16) : 9); }
-    u.crouch = (d < 1.5 && (low || !!T)) || (!!T && d < 6 && player.crouch && O.mode === "follow") || (hold && !!T);
+    // (moving off once he's fallen 2.2 m behind his place, and on until he's within a metre of it: no stop-start at the
+    //  edge; following, at about your pace, faster the further back he is)
+    A.going = !hold && (A.going ? d > (O.mode === "follow" ? 1.0 : 0.5) : d > (O.mode === "follow" ? 2.2 : 0.8));
+    if (A.going) { goal = dest; run = d > (T ? (O.mode === "assault" || O.mode === "clear" ? 3 : 16) : 9); A.pace = O.mode === "follow" && !A.fcover ? Math.min(4.6, 1.2 + d * 0.55) : 0; }
+    const wantCrouch = (d < 1.5 && (low || !!T)) || (!!T && d < 6 && player.crouch && O.mode === "follow") || (hold && !!T);
+    // (and he doesn't bob up and down at the edge of it either: a change of posture holds for a while)
+    A.postT = (A.postT || 0) - dt; if (wantCrouch !== u.crouch && A.postT <= 0) { u.crouch = wantCrouch; A.postT = 0.8; }
+    u.prone = false;
+  } else if (A.sniper) {
+    // (a sniper stays where he lies)
+    u.crouch = true;
   } else if (T || A.alert > 0) {
     // (a hostile engaged moves now and then to another corner or bag-wall near him, away from the side he's taking fire)
     A.goalT -= dt;
@@ -381,16 +438,18 @@ function think(u, dt) {
   if (goal) {
     const to = goal.clone().sub(u.pos).setY(0), d = to.length(); to.normalize();
     if (A.stuck > 0) { to.applyAxisAngle(UP, A.stuckDir); A.stuck -= dt; }
-    const sp = run ? 4.6 : 2.2;
-    if (!T || run) u.crouch = false;
+    const sp0 = A.pace || (run ? 4.6 : 2.2);
+    if ((!T || run) && u.crouch && (A.postT || 0) <= 0) { u.crouch = false; A.postT = 0.8; }
+    // (his speed eased up and down, not switched)
+    A.sp = (A.sp || 0) + (sp0 - (A.sp || 0)) * Math.min(1, dt * 4); const sp = A.sp; run = sp > 3.4;
     const moved = move(u, to.x * sp * dt, to.z * sp * dt);
     if (moved < sp * dt * 0.2 && A.stuck <= 0) { A.stuck = 0.8; A.stuckDir = Math.random() < 0.5 ? 1.3 : -1.3; }
-    u.speed = moved / dt;
+    u.speed += (moved / dt - u.speed) * Math.min(1, dt * 8);
     // (he faces where he's going unless there's someone to shoot)
     if (!T) turnTo(u, Math.atan2(to.x, to.z), dt * 5);
     const fw = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw)), rt = new THREE.Vector3(-Math.cos(u.yaw), 0, Math.sin(u.yaw));
     f = to.dot(fw) * u.speed; s = to.dot(rt) * u.speed;
-  } else { u.speed = 0; move(u, 0, 0); if (!T && A.heard && A.alert > 0) turnTo(u, Math.atan2(A.heard.x - u.pos.x, A.heard.z - u.pos.z), dt * 2); }
+  } else { A.sp = (A.sp || 0) * Math.max(0, 1 - dt * 6); u.speed *= Math.max(0, 1 - dt * 8); if (u.speed < 0.05) u.speed = 0; move(u, 0, 0); if (!T && A.heard && A.alert > 0) turnTo(u, Math.atan2(A.heard.x - u.pos.x, A.heard.z - u.pos.z), dt * 2); }
   animate(u, f, s, run && !T, T || (u.team === "blue" && S.sq.fireT > 0) ? 0 : A.alert > 0 ? 0.35 : 0.6);
   // shooting
   if (T) {
@@ -401,9 +460,9 @@ function think(u, dt) {
     if (u.mag <= 0 && u.reload <= 0) { u.reload = u.gun.reload + 0.2; u.op.reload(u.reload); FX.reloadSound(u.pos, u.gun.kind, u.reload); }
     // (the squad holds its fire until the shooting starts: you open it, or they're seen)
     if (A.react <= 0 && onTarget && A.gap <= 0 && !(Q.has("noai") && u.team === "red") && (u.team === "red" || S.loud)) {
-      if (A.burst <= 0) A.burst = 3 + Math.floor(Math.random() * 4);
-      if (u.cool <= 0 && fire(u, c, ((u.team === "red" ? 0.02 + c.distanceTo(u.pos) * 0.00028 : 0.01 + c.distanceTo(u.pos) * 0.00012) + (T.speed > 1 ? 0.014 : 0) + (A.suppress > 0 ? 0.025 : 0) + (T.crouch ? 0.006 : 0)) * (u.ms ? u.ms.spread : 1))) {
-        if (--A.burst <= 0) A.gap = 0.45 + Math.random() * 1.0 + (u.team === "red" ? 0.3 : 0); }
+      if (A.burst <= 0) A.burst = A.sniper ? 1 : 3 + Math.floor(Math.random() * 4);
+      if (u.cool <= 0 && fire(u, c, A.sniper ? 0.0025 + (T.speed > 1 ? 0.006 : 0) : ((u.team === "red" ? 0.02 + c.distanceTo(u.pos) * 0.00028 : 0.01 + c.distanceTo(u.pos) * 0.00012) + (T.speed > 1 ? 0.014 : 0) + (A.suppress > 0 ? 0.025 : 0) + (T.crouch ? 0.006 : 0)) * (u.ms ? u.ms.spread : 1))) {
+        if (--A.burst <= 0) A.gap = A.sniper ? 3.5 + Math.random() * 3 : 0.45 + Math.random() * 1.0 + (u.team === "red" ? 0.3 : 0); }
     }
   } else if (u.team === "blue" && S.sq.fireT > 0) {
     // (suppressing fire: no target of his own, so at the place he was told, a few rounds at a time)
@@ -418,6 +477,10 @@ function turnTo(u, want, k) { u.yaw += angDiff(u.yaw, want) * Math.min(1, k); }
 const inBase = p => Math.abs(p.x - BASE.x) < BASE.hw && Math.abs(p.z - BASE.z) < BASE.hd;
 let GATES = null;
 function via(u, goal) {
+  // (into a house or out of one: by its door, the step outside it and the one inside)
+  { const hu = houseAt(u.pos), hg = houseAt(goal);
+    if (hu !== hg) { const H = hu || hg, first = hu ? H.din : H.dout, second = hu ? H.dout : H.din;
+      return u.pos.distanceTo(first) > 0.7 && u.pos.distanceTo(second) > first.distanceTo(second) - 0.2 ? first : second; } }
   const a = inBase(u.pos), b = inBase(goal); if (a === b) return goal;
   if (!GATES) GATES = [[0, BASE.hd, 0, 1], [BASE.hw, 3, 1, 0]].map(([gx, gz, nx, nz]) => { const c = new THREE.Vector3(BASE.x + gx, 0, BASE.z + gz), n = new THREE.Vector3(nx, 0, nz);
     const i = c.clone().addScaledVector(n, -1.6), o = c.clone().addScaledVector(n, 2.2); i.y = height(i.x, i.z); o.y = height(o.x, o.z); return { i, o }; });
@@ -448,7 +511,7 @@ function order(mode) {
   else S.sq.flank = null;
   S.sq.mode = mode; S.sq.at = mode === "move" || mode === "assault" ? (flank ? flank.target.clone().addScaledVector(new THREE.Vector3(-(flank.target.z - player.pos.z), 0, flank.target.x - player.pos.x).normalize(), flank.side * 22) : crosshairPoint()) : null;
   // (no farther than 150 m, and on the map)
-  if (S.sq.at) { const at = S.sq.at, d = at.clone().sub(player.pos).setY(0); if (d.length() > 150) at.copy(player.pos).addScaledVector(d.normalize(), 150); at.x = Math.max(-195, Math.min(195, at.x)); at.z = Math.max(-195, Math.min(195, at.z)); }
+  if (S.sq.at) { const at = S.sq.at, d = at.clone().sub(player.pos).setY(0); if (d.length() > 150) at.copy(player.pos).addScaledVector(d.normalize(), 150); at.x = Math.max(-EDGE + 5, Math.min(EDGE - 5, at.x)); at.z = Math.max(-EDGE + 5, Math.min(EDGE - 5, at.z)); }
   for (const u of mates) { u.ai.spot = null; u.ai.fcover = null; }
   if (S.sq.at) { const at = S.sq.at; at.y = height(at.x, at.z);
     mates.forEach((u, i) => { const c = freeCover(u, at, 14);
@@ -459,6 +522,39 @@ function order(mode) {
   FX.clickSound("empty");
 }
 
+// K: clear the village. The squad goes through it by itself, house by house from the nearest: the men to cover round
+// the house, bounding when they're shot at, and on to the next once they're all there and nobody of theirs is left
+// within twenty metres of it. Done when every house is clear (or any other order, Z to have them back with you).
+function clearVillage() {
+  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive && !u.aboard); if (!mates.length) { toast("NO SQUAD TO SEND"); return; }
+  S.sq.mode = "clear"; S.sq.flank = null; S.sq.at = null; S.sq.house = null; S.sq.cleared = S.sq.cleared || [];
+  for (const u of mates) { u.ai.spot = null; u.ai.fcover = null; }
+  toast("SQUAD · CLEAR THE VILLAGE · HOUSE BY HOUSE"); FX.clickSound("empty"); FX.radioSound();
+}
+function clearStep(dt) {
+  const O = S.sq; if (O.mode !== "clear") return;
+  O.clearT = (O.clearT || 0) - dt; if (O.clearT > 0) return; O.clearT = 0.5;
+  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive && !u.aboard); if (!mates.length) { O.mode = "follow"; return; }
+  const mid = mates.reduce((a, u) => a.add(u.pos), new THREE.Vector3()).multiplyScalar(1 / mates.length);
+  const reds = units.filter(u => u.team === "red" && u.alive);
+  // (this house done: every man at his place by it, and no one of theirs alive near it)
+  if (O.house) { const h = O.house, there = mates.every(u => !u.ai.spot || u.ai.spot.distanceTo(u.pos) < 3), held = reds.some(r => r.pos.distanceTo(h) < 20);
+    if (there && !held) { O.cleared.push(h); O.house = null; } }
+  if (!O.house) {
+    const left = HOUSES.filter(h => !O.cleared.includes(h));
+    if (!left.length) { O.mode = "hold"; for (const u of mates) { u.ai.spot = u.pos.clone(); u.ai.spotLow = false; } toast("SQUAD · THE VILLAGE IS CLEAR"); FX.radioSound(); return; }
+    // (the nearest one next, leaning toward the far side so they work on through rather than back)
+    O.house = left.reduce((b, h) => { const c = h.distanceTo(mid) - h.z * 0.15; return c < b.c ? { h, c } : b; }, { h: null, c: 1e9 }).h;
+    const n = O.cleared.length;
+    if (n) toast(`SQUAD · HOUSE CLEAR (${n}/${HOUSES.length}) · MOVING ON`);
+    const at = O.house.clone(); at.y = height(at.x, at.z);
+    for (const u of mates) { u.ai.spot = null; u.ai.fcover = null; }
+    mates.forEach((u, i) => { const c = freeCover(u, at, 13);
+      if (c) { u.ai.spot = c.p.clone(); u.ai.spotLow = !!c.low; }
+      else { const a = i / mates.length * Math.PI * 2 + 0.4; u.ai.spot = at.clone().add(new THREE.Vector3(Math.cos(a) * 6, 0, Math.sin(a) * 6)); u.ai.spot.y = height(u.ai.spot.x, u.ai.spot.z); u.ai.spotLow = false; } });
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------- the player
 const IN = { keys: {}, fire: false, pull: false, aim: false, dx: 0, dy: 0 };
 const VIEW = { yaw: 0, pitch: 0.02, aimK: 0, shake: 0, side: 1, fp: false, fpK: 0, lean: 0 };
@@ -466,17 +562,23 @@ function controls() {
   const cv = renderer.domElement;
   addEventListener("keydown", e => {
     if (S.armoury) { if (e.code === "KeyF" || e.code === "Escape") { const b = $("armoury").querySelector("[data-close]"); if (b) b.click(); } return; }
-    IN.keys[e.code] = true; if (S.paused || S.over || !player.alive) return;
-    if (e.code === "KeyC") player.crouch = !player.crouch;
+    if (!S.paused) IN.keys[e.code] = true; if (S.paused || S.over || !player.alive) return;
+    // C: crouch, or held, down flat; Space: up again
+    if (e.code === "KeyC" && !e.repeat && !driving()) { clearTimeout(IN.proneT); const was = player.prone; IN.proneT = setTimeout(() => { player.prone = true; player.crouch = false; IN.proneT = null; }, 330); IN.cTap = () => { if (was) { player.prone = false; player.crouch = true; } else player.crouch = !player.crouch; }; }
+    if (e.code === "Space" && !driving() && (player.prone || player.crouch)) { player.prone = false; player.crouch = false; }
+    if (e.code === "KeyK" && !driving()) clearVillage();
     if (e.code === "KeyR") reload(player);
     if (e.code === "KeyV") VIEW.side *= -1;
+    // (Q and E: the camera over the left or the right shoulder; aiming, they lean instead)
+    if (e.code === "KeyQ" && !IN.aim) VIEW.side = -1; if (e.code === "KeyE" && !IN.aim) VIEW.side = 1;
     if (e.code === "Digit1") switchTo(0); if (e.code === "Digit2") switchTo(1);
     if (e.code === "KeyB") { const a = player.arm, m = a.st.modes; if (m.length > 1) { a.mode = m[(m.indexOf(a.mode) + 1) % m.length]; FX.clickSound("empty"); updateHud(); } }
     if (e.code === "Digit3") treat("bandage"); if (e.code === "Digit4") treat("dressing");
-    if (e.code === "KeyF" && nearArmoury()) openArmoury();
+    if (e.code === "KeyF") { if (!driving() && nearArmoury()) openArmoury(); else driveKey(); }
+    if (e.code === "KeyU" && !driving()) callStrike();
     for (const k in C.ORDERS) if (e.code === "Key" + C.ORDERS[k].key) order(k);
   });
-  addEventListener("keyup", e => { IN.keys[e.code] = false; });
+  addEventListener("keyup", e => { IN.keys[e.code] = false; if (e.code === "KeyC" && IN.proneT) { clearTimeout(IN.proneT); IN.proneT = null; IN.cTap && IN.cTap(); } });
   cv.addEventListener("mousedown", e => { if (S.paused || S.over || S.armoury) return; if (document.pointerLockElement !== cv) { cv.requestPointerLock(); return; }
     if (e.button === 0) { IN.fire = true; IN.pull = true; } if (e.button === 2) IN.aim = true; FX.startAudio(); });
   addEventListener("mouseup", e => { if (e.button === 0) IN.fire = false; if (e.button === 2) IN.aim = false; });
@@ -489,11 +591,10 @@ function controls() {
   $("leave").addEventListener("click", () => leave());
   $("again").addEventListener("click", () => location.reload());
   $("back").addEventListener("click", () => leave());
-  $("loadoutBtn").addEventListener("click", () => { pause(false, false, true); openArmoury(true); });
 }
 function leave() { location.href = "index.html" + (Q.has("mute") ? "?mute" : ""); }
 function pause(on, first = false, quiet = false) {
-  S.paused = on; $("pause").classList.toggle("on", on);
+  S.paused = on; $("pause").classList.toggle("on", on); if (on) { IN.keys = {}; IN.fire = IN.aim = false; }
   $("pauseTitle").textContent = first ? VILLAGE : "PAUSED"; $("resume").textContent = first ? "DEPLOY" : "RESUME";
   $("pauseSub").textContent = first ? `${SECTOR} SECTOR · ${MISSION.name} · ${MISSION.text.toUpperCase()}` : "";
   if (!on) { FX.startAudio(); if (!quiet) renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); } }
@@ -528,14 +629,18 @@ function updateHealing(u, dt) {
 }
 function playerUpdate(dt) {
   const u = player; if (!u.alive) { u.op.update(dt); return; }
+  // (flying the FPV: the mouse and the keys are its; he crouches where he is)
+  if (pilotActive()) { pilotSteer(IN, dt); IN.dx = IN.dy = 0; IN.fire = IN.aim = false; u.crouch = true; }
+  // (in a vehicle: the tank's turret follows the view; the helicopter took the mouse for her cyclic in driveUpdate)
+  if (driving()) { if (!u.aboard.air) { VIEW.yaw -= IN.dx * 0.0022 * (IN.aim ? 0.3 : 1); VIEW.pitch = Math.max(-0.5, Math.min(0.6, VIEW.pitch - IN.dy * 0.0022 * (IN.aim ? 0.3 : 1))); } IN.dx = IN.dy = 0; return; }
   const st = u.gun;
   const sens = 0.0022 * (IN.aim ? 0.55 / Math.max(1, st.zoom * (VIEW.fpK > 0.5 || st.scope ? 0.6 : 0.3)) : 1);
   VIEW.yaw -= IN.dx * sens; VIEW.pitch = Math.max(-1.2, Math.min(1.1, VIEW.pitch - IN.dy * sens)); IN.dx = IN.dy = 0;
-  const k = IN.keys, fwdIn = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), sideIn = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+  const k = pilotActive() ? {} : IN.keys, fwdIn = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), sideIn = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
   const busy = !!(u.healing || u.switching);
   const run = (k.ShiftLeft || k.ShiftRight) && fwdIn > 0 && !IN.aim && !IN.fire;
-  if (run) u.crouch = false;
-  const sp = run ? 5.6 : u.crouch ? 1.5 : IN.aim ? 2.0 : u.healing ? 1.4 : 2.8;
+  if (run) u.crouch = u.prone = false;
+  const sp = run ? 5.6 : u.prone ? 0.75 : u.crouch ? 1.5 : IN.aim ? 2.0 : u.healing ? 1.4 : 2.8;
   const len = Math.hypot(fwdIn, sideIn) || 1;
   const fw = new THREE.Vector3(Math.sin(VIEW.yaw), 0, Math.cos(VIEW.yaw)), rt = new THREE.Vector3(-Math.cos(VIEW.yaw), 0, Math.sin(VIEW.yaw));
   const want = fw.clone().multiplyScalar(fwdIn / len * sp).addScaledVector(rt, sideIn / len * sp);
@@ -548,7 +653,7 @@ function playerUpdate(dt) {
   plant(u, dt);
   VIEW.aimK += ((IN.aim && !busy && !run ? 1 : 0) - VIEW.aimK) * Math.min(1, dt * 12);
   // leaning (Q left, E right): not running; not into a wall (a line from his chest out to where his head would go)
-  { let want = run ? 0 : (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0);
+  { let want = run || !IN.aim ? 0 : (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0);
     if (want) { const side = new THREE.Vector3(Math.cos(VIEW.yaw), 0, -Math.sin(VIEW.yaw)).multiplyScalar(-want), c = u.chest; const h = cast(c, side, 0.75, u, false); if (h.point) want *= Math.max(0, (h.t - 0.25) / 0.5); }
     VIEW.lean += (want - VIEW.lean) * Math.min(1, dt * 9); u.op.tilt = VIEW.lean; }
   updateSwitch(u, dt); updateHealing(u, dt);
@@ -557,8 +662,8 @@ function playerUpdate(dt) {
   const semi = u.arm.mode === "semi";
   if (IN.fire && u.reload <= 0 && !busy && (!semi || IN.pull)) {
     if (u.mag <= 0) { if (u.cool <= 0) { reload(u); } }
-    else { const aimPt = crosshairPoint(); const spread = (IN.aim ? st.spread : st.hipK) + (u.speed > 0.5 ? 0.008 : 0) * (IN.aim ? 0.4 : 1) - (u.crouch ? 0.002 : 0);
-      if (fire(u, aimPt, Math.max(0.0008, spread))) { IN.pull = false; const rk = st.recoilK; VIEW.pitch += (0.0045 + Math.random() * 0.002) * rk; VIEW.yaw += (Math.random() - 0.5) * 0.003 * rk; VIEW.shake = Math.min(1.5, rk); } }
+    else { const aimPt = crosshairPoint(); const spread = (IN.aim ? st.spread : st.hipK) + (u.speed > 0.5 ? 0.008 : 0) * (IN.aim ? 0.4 : 1) - (u.prone ? 0.004 : u.crouch ? 0.002 : 0);
+      if (fire(u, aimPt, Math.max(0.0008, spread))) { IN.pull = false; const rk = st.recoilK * (u.prone ? 0.55 : 1); VIEW.pitch += (0.0045 + Math.random() * 0.002) * rk; VIEW.yaw += (Math.random() - 0.5) * 0.003 * rk; VIEW.shake = Math.min(1.5, rk); } }
   }
   if (!IN.fire) IN.pull = false;
   // wounds: bleeding drains him until it's bandaged; out of the fight, not bleeding, he steadies (up to 60)
@@ -571,6 +676,7 @@ function crosshairPoint() {
   const h = cast(start, d, 450, player); return h.point || o.addScaledVector(d, 450);
 }
 const _tp = new THREE.Vector3(), _fp = new THREE.Vector3();
+const SUN_L = new THREE.Vector3(-60, 90, -50).normalize(), SUN_R = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_L).normalize(), SUN_U = new THREE.Vector3().crossVectors(SUN_L, SUN_R);
 function placeCamera(dt) {
   const u = player, a = VIEW.aimK, st = u.gun;
   // first person: chosen with the wheel, or forced while looking through a magnifying scope
@@ -579,7 +685,7 @@ function placeCamera(dt) {
   const dir = new THREE.Vector3(Math.sin(VIEW.yaw) * Math.cos(VIEW.pitch), Math.sin(VIEW.pitch), Math.cos(VIEW.yaw) * Math.cos(VIEW.pitch));
   const right = new THREE.Vector3(-Math.cos(VIEW.yaw), 0, Math.sin(VIEW.yaw));
   // over the shoulder
-  const pivot = new THREE.Vector3(u.pos.x, u.pos.y + (u.crouch ? 1.15 : 1.62), u.pos.z).addScaledVector(right, VIEW.lean * 0.42);
+  const pivot = new THREE.Vector3(u.pos.x, u.pos.y + (u.prone ? 0.62 : u.crouch ? 1.15 : 1.62), u.pos.z).addScaledVector(right, VIEW.lean * 0.42);
   pivot.y -= Math.abs(VIEW.lean) * 0.06;
   const back = 2.7 - a * 1.15, side = (0.62 + a * 0.1) * VIEW.side;
   _tp.copy(pivot).addScaledVector(dir, -back).addScaledVector(right, side).addScaledVector(UP, 0.12 + a * 0.08);
@@ -609,7 +715,11 @@ function placeCamera(dt) {
   $("dot").className = f > 0.9 && a > 0.85 && !st.scope && st.reticle ? "on " + st.reticle : "";
   $("cross").style.display = f > 0.5 && a > 0.3 ? "none" : "";
   // the sun's shadow box follows him
-  sun.target.position.set(u.pos.x, u.pos.y, u.pos.z + 20); sun.position.copy(sun.target.position).add(new THREE.Vector3(-60, 90, -50));
+  // (moved in whole shadow-map texels across the light's view, so the shadows' edges don't crawl as he moves)
+  { const t = new THREE.Vector3(u.pos.x, u.pos.y, u.pos.z + 20), tx = 110 / 4096;
+    const a = Math.round(t.dot(SUN_R) / tx) * tx, b = Math.round(t.dot(SUN_U) / tx) * tx, c = t.dot(SUN_L);
+    sun.target.position.set(0, 0, 0).addScaledVector(SUN_R, a).addScaledVector(SUN_U, b).addScaledVector(SUN_L, c); }
+  sun.position.copy(sun.target.position).add(new THREE.Vector3(-60, 90, -50));
 }
 // looking into a scope (anyone's: yours, a squad man's, one on the armoury's table) from close behind it, without
 // aiming: its eyepiece shows the view through it — the world drawn from the scope out along the gun, magnified, in a
@@ -687,7 +797,7 @@ function blowCache() {
 const nearArmoury = () => player && player.alive && player.pos.distanceTo(ARMOURY.p) < ARMOURY.r;
 let ARM = null;
 async function openArmoury(fromDeploy = false) {
-  S.armoury = true; S.armFromDeploy = fromDeploy; IN.fire = IN.aim = false; if (document.pointerLockElement) document.exitPointerLock();
+  S.armoury = true; S.armFromDeploy = fromDeploy; IN.fire = IN.aim = false; IN.keys = {}; if (document.pointerLockElement) document.exitPointerLock();
   const before = JSON.stringify([LOADOUT.primary, LOADOUT.pAtt, LOADOUT.secondary, LOADOUT.sAtt]);
   const A = await loadOperatorAssets();
   ARM = armouryUI($("armoury"), { guns: A.guns, inBattle: true,
@@ -710,20 +820,26 @@ function reissue() {
 let lastHud = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
-  const run = !S.paused && !S.armoury;
+  // (in co-op the war doesn't wait: a man in the pause menu or at the armoury stands where he is while it goes on)
+  const run = COOP ? true : !S.paused && !S.armoury;
   if (run) {
     S.time += dt; if (S.sq.fireT > 0) S.sq.fireT -= dt;
+    driveUpdate(dt, IN); clearStep(dt); coopUpdate(dt);
     playerUpdate(dt);
     for (const u of units) {
       u.cool = Math.max(0, u.cool - dt); u.bloom = Math.max(0, u.bloom - dt * (u.isPlayer && !IN.fire ? 0.08 : 0.04));
       if (u.isPlayer) continue;
       if (!u.alive) { u.op.update(dt); continue; }
       if (u.reload > 0) { u.reload -= dt; if (u.reload <= 0) u.mag = u.gun.magSize; }
-      think(u, dt);
+      if (u.proxy || u.remote) continue;
+      if (!u.aboard) think(u, dt);
     }
+    threatUpdate(dt);
   }
   for (const u of units) { if (u.alive || u.isPlayer) { u.op.yaw = u.yaw; u.op.pitch = u.pitch; } if (u.alive) u.op.update(run ? dt : 0); }
-  if (player) { placeCamera(dt); updateLaser(); scopeView(dt); }
+  if (player) { placeCamera(dt); updateLaser(); scopeView(dt); if (pilotActive()) { pilotCamera(camera); player.op.hideHead = false; } if (driving()) driveCamera(camera, dt, IN); }
+  // (a probe's camera, for close looks while testing: window.__cam = { p, t, fov })
+  if (window.__cam) { camera.position.copy(window.__cam.p); camera.lookAt(window.__cam.t); camera.fov = window.__cam.fov || 40; camera.near = 0.02; camera.updateProjectionMatrix(); player.op.hideHead = false; }
   if (Q.get("cam") === "over" && player) { camera.position.set(player.pos.x + 30, player.pos.y + 40, player.pos.z - 30); camera.lookAt(player.pos); }
   if (window.__camHook) window.__camHook(camera);
   FX.updateFx(dt);
@@ -740,8 +856,8 @@ function hud() {
   updateMoney();
   // the radio: the orders this loadout carries, and their keys
   const ords = LOADOUT.orders.map(k => C.ORDERS[k]);
-  $("radioKeys").outerHTML = ords.map(o => `<span><b>${o.key}</b> ${o.name}</span>`).join("");
-  $("radio").innerHTML = `<span class="tag">RADIO · ${C.GEAR.radio[LOADOUT.gear.radio].name}</span>` + ords.map(o => `<div><b>${o.key}</b>${o.name}</div>`).join("");
+  $("radioKeys").outerHTML = ords.map(o => `<span><b>${o.key}</b> ${o.name}</span>`).join("") + `<span><b>K</b> CLEAR THE VILLAGE</span>`;
+  $("radio").innerHTML = `<span class="tag">RADIO · ${C.GEAR.radio[LOADOUT.gear.radio].name}</span>` + ords.map(o => `<div><b>${o.key}</b>${o.name}</div>`).join("") + `<div><b>K</b>CLEAR THE VILLAGE</div>`;
   // (the compass strip: 4 px a degree, a tick every 15, the quarters named)
   const cv = document.createElement("canvas"); cv.width = 1440; cv.height = 22; const c = cv.getContext("2d");
   c.fillStyle = "#f4f5f7"; c.font = "500 12px Oswald, sans-serif"; c.textAlign = "center";
@@ -768,7 +884,8 @@ function updateHud() {
   $("med").innerHTML = `<span><b>3</b> BANDAGE ×${MED.bandage}</span><span><b>4</b> DRESSING ×${MED.dressing}</span>`;
   $("bleeding").classList.toggle("on", player.bleed > 0 && player.alive);
   $("healing").classList.toggle("on", !!player.healing); if (player.healing) $("healLabel").textContent = player.healing.kind === "bandage" ? "APPLYING BANDAGE" : "APPLYING FIELD DRESSING";
-  $("prompt").classList.toggle("on", (nearArmoury() || nearCache()) && !S.armoury && !S.paused); $("prompt").innerHTML = nearCache() ? "<b>HOLD F</b> SET THE CHARGE" : "<b>F</b> ARMOURY · AMMUNITION · MEDICAL";
+  { const dp = nearArmoury() && !driving() ? null : drivePrompt();
+    $("prompt").classList.toggle("on", (nearArmoury() || nearCache() || !!dp) && !S.armoury && !S.paused); $("prompt").innerHTML = nearCache() ? "<b>HOLD F</b> SET THE CHARGE" : dp || "<b>F</b> ARMOURY · AMMUNITION · MEDICAL"; }
   if (player.spare + player.mag < player.gun.magSize && !S.lowWarned) { S.lowWarned = true; toast("LOW ON AMMUNITION · RESUPPLY AT THE ARMOURY"); }
   if (player.spare + player.mag >= player.gun.magSize) S.lowWarned = false;
   // the squad
@@ -800,19 +917,22 @@ function damageFlash(from) {
 }
 function feed(by, v) {
   const row = document.createElement("div"); row.className = "kf" + (by && by.isPlayer ? " me" : "");
-  row.innerHTML = by ? `<b class="${by.team}">${by.name}</b> <span>${by.gun.name}</span> <b class="${v.team}">${v.name}</b>` : `<b class="${v.team}">${v.name}</b> <span>BLED OUT</span>`;
+  row.innerHTML = by ? `<b class="${by.team}">${by.name}</b> <span>${by.gun ? by.gun.name : ""}</span> <b class="${v.team}">${v.name}</b>` : `<b class="${v.team}">${v.name}</b> <span>BLED OUT</span>`;
   $("feed").prepend(row); setTimeout(() => row.remove(), 6000);
 }
 let toastT = 0; function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 3800); }
 function end(won) {
   if (S.over) return; S.over = true; IN.fire = false; if (document.pointerLockElement) document.exitPointerLock();
+  // (the war moves with every battle fought: the host's result for the room, none for a guest)
+  coopEnd(won); if (!GUEST) postResult(Q.get("sector") || "kharkiv", won);
   const secs = Math.round((performance.now() - S.t0) / 1000);
   $("endTitle").textContent = won ? "SECTOR SECURED" : "KILLED IN ACTION"; $("end").classList.toggle("won", won);
   $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
-  const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, dead: !player.alive, order: ORDER.id ? ORDER : null, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
-  const blue = units.filter(u => u.team === "blue");
+  const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, dead: !player.alive, met: S.met.length, order: ORDER.id ? ORDER : null, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
+  const blue = units.filter(u => u.team === "blue" && !u.proxy && !u.remote);
   $("stats").innerHTML = [["KILLS", S.kills], ["ACCURACY", S.shots ? Math.round(S.hits / S.shots * 100) + "%" : "—"], ["TIME", `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`], ["SQUAD", blue.filter(u => u.alive).length + "/" + blue.length], ["PAY", "$" + res.pay.toLocaleString("en-US")]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("");
   const dead = men.filter(u => !u.alive).map(u => u.name); if (dead.length) $("endSub").textContent += ` ${dead.join(", ")} KILLED IN ACTION.`;
+  if (S.met.length) $("endSub").textContent += ` MET: ${S.met.map(t => C.THREATS[t].name).join(", ")}${ORDER.id && player.alive ? ` · HAZARD PAY +${Math.round(C.HAZARD * 100 * S.met.length)}%` : ""}.`;
   if (!player.alive) { $("endSub").textContent += " THE DEAD ARE NOT PAID."; updateMoneyDead(); }
   $("end").classList.add("on");
 }
@@ -820,5 +940,5 @@ function end(won) {
 function updateMoneyDead() { S.pay = 0; updateMoney(); const em = $("money").querySelector("em"); if (em) { em.textContent = "PAY FORFEIT"; em.classList.add("on"); } }
 
 // the debug handle (as the menu has __pm)
-window.__bt = { get player() { return player; }, units, S, VIEW, IN, MED, LOADOUT, PRO, ORDER, order, blowCache, via, inBase, get camera() { return camera; }, get scene() { return scene; }, cast, pause, end, switchTo, reload, treat, openArmoury, closeArmoury, scopeView, SCV, kill, get renderer() { return renderer; }, THREE };
+window.__bt = { meet, TARGETS, get player() { return player; }, units, S, VIEW, IN, MED, LOADOUT, PRO, ORDER, order, blowCache, via, inBase, get camera() { return camera; }, get scene() { return scene; }, cast, pause, end, switchTo, reload, treat, openArmoury, closeArmoury, scopeView, SCV, kill, get renderer() { return renderer; }, THREE };
 start().catch(e => { console.error(e); $("ldStep").textContent = "FAILED: " + e.message; });

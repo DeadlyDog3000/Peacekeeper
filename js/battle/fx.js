@@ -77,7 +77,7 @@ export function flash(at, dir, size = 1, k = 1) {
     const s = new THREE.Sprite(starMat); s.position.copy(at).addScaledVector(dir, 0.03); s.scale.setScalar((0.2 + Math.random() * 0.14) * size * Math.min(1.3, k)); s.material.rotation = Math.random() * 6; scene.add(s);
     live.push({ o: s, t: 0, life: 0.04, kind: "flash" });
   }
-  const l = LIGHTS[li++ % LIGHTS.length]; l.position.copy(at).addScaledVector(dir, 0.2); l.intensity = 16 * Math.min(1.2, k) * size; live.push({ l, t: 0, life: 0.06, kind: "light", i0: l.intensity });
+  const l = LIGHTS[li++ % LIGHTS.length]; l.position.copy(at).addScaledVector(dir, 0.2); l.distance = 9; l.intensity = 16 * Math.min(1.2, k) * size; live.push({ l, t: 0, life: 0.06, kind: "light", i0: l.intensity });
   // the wisp of smoke left hanging at the muzzle
   if (cam.position.distanceTo(at) < 60) smoke(at.clone().addScaledVector(dir, 0.12), dir, k < 0.2 ? 0.5 : 1);
 }
@@ -138,7 +138,7 @@ export function updateFx(dt) {
   updateBrass(dt);
   for (let i = live.length - 1; i >= 0; i--) {
     const f = live[i]; f.t += dt; const k = f.t / f.life;
-    if (k >= 1) { if (f.o) { scene.remove(f.o); if (f.kind === "puff" || f.kind === "smoke") f.o.material.dispose(); } if (f.l) f.l.intensity = 0; live.splice(i, 1); continue; }
+    if (k >= 1) { if (f.o) { scene.remove(f.o); if (f.kind === "puff" || f.kind === "smoke" || f.kind === "clod" || f.kind === "column") f.o.material.dispose(); } if (f.l) f.l.intensity = 0; live.splice(i, 1); continue; }
     if (f.kind === "flash") f.o.material.opacity = 1 - k;
     else if (f.kind === "flame") { f.o.scale.setScalar(1 + k * 0.6); }
     else if (f.kind === "light") f.l.intensity = f.i0 * (1 - k);
@@ -146,6 +146,8 @@ export function updateFx(dt) {
     else if (f.kind === "tracer") f.o.position.lerpVectors(f.a, f.b, k);
     else if (f.kind === "puff") { f.o.position.addScaledVector(f.v, dt); f.v.multiplyScalar(1 - dt * 2.5); f.v.y -= dt * 0.4; f.o.scale.setScalar(0.15 + f.grow * Math.sqrt(k)); f.o.material.opacity = 0.75 * (1 - k); }
     else if (f.kind === "spark") { f.o.position.addScaledVector(f.v, dt); f.v.y -= 9.8 * dt; }
+    else if (f.kind === "clod") { f.o.position.addScaledVector(f.v, dt); f.v.y -= 9.8 * dt * 0.6; f.v.multiplyScalar(1 - dt * 0.8); f.o.scale.setScalar(0.5 + f.grow * Math.sqrt(k)); f.o.material.opacity = 0.9 * (1 - k * k); }
+    else if (f.kind === "column") { f.o.position.addScaledVector(f.v, dt); f.v.multiplyScalar(1 - dt * 0.15); f.o.scale.setScalar(1 + f.grow * Math.sqrt(k)); f.o.material.opacity = f.a * Math.min(1, k * 10) * (1 - k); }
   }
 }
 
@@ -258,4 +260,97 @@ export function stepSound(at, run) {
   if (!ctx) return; const t = ctx.currentTime, d = cam.position.distanceTo(at); if (d > 25) return;
   const s = ctx.createBufferSource(); s.buffer = noise; const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 700 + Math.random() * 300; const g = ctx.createGain();
   g.gain.setValueAtTime((run ? 0.09 : 0.05) * (1 - d / 25), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + 0.1);
+}
+
+// ---------------------------------------------------------------------------------------------------- the war's other noises
+// (made from noise and oscillators, as real ones are shaped: a blast's crack and its long low roll, a mortar round's
+//  falling whistle, a drone's motor whine, a helicopter's blade-slap, a tank's engine and its tracks)
+const pan3 = at => { const rel = at.clone().sub(cam.position).applyQuaternion(cam.quaternion.clone().invert()); return Math.max(-0.85, Math.min(0.85, rel.x / Math.max(1, Math.hypot(rel.x, rel.z)))); };
+export function boomSound(at, size = 1) {
+  if (!ctx || ctx.state !== "running") return;
+  const d = cam.position.distanceTo(at), t = ctx.currentTime + Math.min(1.5, d / 343), v = Math.min(1, 26 * size / (d + 12));
+  const out = ctx.createStereoPanner(); out.pan.value = pan3(at); out.connect(master);
+  const send = ctx.createGain(); send.gain.value = Math.min(1.4, 0.3 + d / 120); out.connect(send); send.connect(verbIn);
+  // the crack (gone with distance), the body, and the low roll under it
+  for (const [f, q, a, dec, type] of [[2600, 0.7, d < 80 ? 0.9 : 0.2, 0.12, "bandpass"], [420, 0.8, 1, 0.6, "lowpass"], [90, 0.5, 1.3, 1.8 * Math.min(1.5, size), "lowpass"]]) {
+    const s = ctx.createBufferSource(); s.buffer = noise; const bf = ctx.createBiquadFilter(); bf.type = type; bf.frequency.value = f * (d > 60 ? 0.7 : 1); bf.Q.value = q;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * a, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0005, t + dec);
+    s.connect(bf); bf.connect(g); g.connect(out); s.start(t, Math.random()); s.stop(t + dec + 0.1); }
+  // (debris pattering down after a close one)
+  if (d < 40) for (let i = 0; i < 9; i++) { const tt = t + 0.5 + Math.random() * 1.2, s = ctx.createBufferSource(); s.buffer = noise; const bf = ctx.createBiquadFilter(); bf.type = "bandpass"; bf.frequency.value = 900 + Math.random() * 2500; bf.Q.value = 2;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.04 * (1 - d / 40), tt); g.gain.exponentialRampToValueAtTime(0.0005, tt + 0.05); s.connect(bf); bf.connect(g); g.connect(out); s.start(tt, Math.random()); s.stop(tt + 0.07); }
+}
+// a mortar round coming down: a falling whistle for `dur` seconds, louder the nearer it lands to you
+export function whistleSound(at, dur = 1.6) {
+  if (!ctx || ctx.state !== "running") return;
+  const d = cam.position.distanceTo(at), t = ctx.currentTime, o = ctx.createOscillator(), bf = ctx.createBiquadFilter(), g = ctx.createGain();
+  o.type = "sine"; o.frequency.setValueAtTime(1350, t); o.frequency.exponentialRampToValueAtTime(520, t + dur);
+  const n = ctx.createBufferSource(); n.buffer = noise; bf.type = "bandpass"; bf.Q.value = 9; bf.frequency.setValueAtTime(1350, t); bf.frequency.exponentialRampToValueAtTime(520, t + dur);
+  const v = Math.min(0.12, 3 / (d + 20)); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + dur * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  const og = ctx.createGain(); og.gain.value = 0.35; o.connect(og); og.connect(g); n.connect(bf); bf.connect(g);
+  const p = ctx.createStereoPanner(); p.pan.value = pan3(at); g.connect(p); p.connect(master);
+  o.start(t); o.stop(t + dur); n.start(t, Math.random()); n.stop(t + dur);
+}
+// the radio: a squelch before a call
+export function radioSound() {
+  if (!ctx || ctx.state !== "running") return; const t = ctx.currentTime;
+  const s = ctx.createBufferSource(); s.buffer = noise; const bf = ctx.createBiquadFilter(); bf.type = "bandpass"; bf.frequency.value = 1900; bf.Q.value = 0.9; const g = ctx.createGain();
+  g.gain.setValueAtTime(0.09, t); g.gain.setValueAtTime(0.09, t + 0.16); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.22); s.connect(bf); bf.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + 0.25);
+  const o = ctx.createOscillator(); o.frequency.value = 1050; const og = ctx.createGain(); og.gain.setValueAtTime(0.025, t + 0.24); og.gain.exponentialRampToValueAtTime(0.0005, t + 0.32); o.connect(og); og.connect(master); o.start(t + 0.24); o.stop(t + 0.34);
+}
+// a running machine heard from where it is: kind "drone" (motor whine), "heli" (blade-slap and turbine), "tank" (diesel
+// and track clatter). Returns { at(pos, speed), stop() }
+export function engineLoop(kind) {
+  if (!ctx) return { at() {}, stop() {} };
+  const out = ctx.createGain(); out.gain.value = 0; const p = ctx.createStereoPanner(); out.connect(p); p.connect(master);
+  const send = ctx.createGain(); send.gain.value = 0.2; p.connect(send); send.connect(verbIn);
+  const nodes = [];
+  const osc = (type, f, v, into = out) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; const g = ctx.createGain(); g.gain.value = v; o.connect(g); g.connect(into); o.start(); nodes.push(o); return o; };
+  const nz = (type, f, q, v, into = out) => { const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; const bf = ctx.createBiquadFilter(); bf.type = type; bf.frequency.value = f; bf.Q.value = q; const g = ctx.createGain(); g.gain.value = v; s.connect(bf); bf.connect(g); g.connect(into); s.start(0, Math.random()); nodes.push(s); return { s, bf, g }; };
+  let pitch = [];
+  if (kind === "drone") {
+    // four motors a little out of tune with each other, through the props' hiss
+    const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 900; bp.Q.value = 0.7; bp.connect(out);
+    for (const f of [212, 219, 226, 231]) pitch.push(osc("sawtooth", f, 0.05, bp));
+    nz("bandpass", 3200, 0.8, 0.12);
+  } else if (kind === "heli") {
+    // the blade-slap: low noise beaten by the rotor (about 5 a second for two blades... a big rotor, four blades, ~17)
+    const slap = nz("lowpass", 260, 0.7, 0.9), am = ctx.createGain(); am.gain.value = 0.5; slap.g.disconnect(); slap.g.connect(am); am.connect(out);
+    const lfo = osc("sine", 17, 0.5, am.gain); void lfo;
+    nz("bandpass", 2400, 3, 0.05); pitch.push(osc("sine", 1900, 0.012));   // (the turbine's whine)
+  } else if (kind === "tank") {
+    // the diesel's knock, low, and the tracks' clatter over it
+    const die = nz("lowpass", 120, 1.2, 1.1), am = ctx.createGain(); am.gain.value = 0.6; die.g.disconnect(); die.g.connect(am); am.connect(out); const k = osc("square", 23, 0.35, am.gain); pitch.push(k);
+    const tr = nz("bandpass", 1400, 2.5, 0.0, out), am2 = ctx.createGain(); am2.gain.value = 0; tr.g.disconnect(); tr.g.connect(am2); am2.connect(out); const k2 = osc("square", 9, 0.25, am2.gain); nodes.track = { am2, k2 };
+  }
+  const base = pitch.map(o => o.frequency.value);
+  return {
+    at(pos, speed = 0, load = 0, k = 1) {
+      const d = cam.position.distanceTo(pos), t = ctx.currentTime;
+      const R = kind === "drone" ? 9 : kind === "heli" ? 90 : 40, v = Math.min(kind === "heli" ? 0.9 : 0.6, R / (d + R * 0.4)) * (kind === "drone" ? 0.7 : 1) * k;
+      out.gain.setTargetAtTime(v, t, 0.1); p.pan.setTargetAtTime(pan3(pos), t, 0.1);
+      pitch.forEach((o, i) => o.frequency.setTargetAtTime(base[i] * (1 + load * 0.45), t, 0.15));
+      if (nodes.track) { nodes.track.am2.gain.setTargetAtTime(Math.min(0.5, speed * 0.12), t, 0.2); nodes.track.k2.frequency.setTargetAtTime(4 + speed * 2.2, t, 0.2); }
+    },
+    stop() { const t = ctx.currentTime; out.gain.setTargetAtTime(0, t, 0.3); setTimeout(() => { for (const n of nodes) try { n.stop(); } catch {} out.disconnect(); }, 1500); },
+  };
+}
+// an explosion at `at`: the fireball, its light, earth thrown up, and smoke left hanging and drifting up
+export function blast(at, size = 1, earth = true) {
+  const s = new THREE.Sprite(flashMat); s.position.copy(at); s.scale.setScalar(3.2 * size); scene.add(s); live.push({ o: s, t: 0, life: 0.18, kind: "flash" });
+  const l = LIGHTS[li++ % LIGHTS.length]; l.position.copy(at).add(new THREE.Vector3(0, 1, 0)); l.distance = 40 * size; l.intensity = 900 * size; live.push({ l, t: 0, life: 0.3, kind: "light", i0: l.intensity });
+  const n = Math.round(10 * size);
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.SpriteMaterial({ map: puffTex, color: earth ? (i % 3 ? 0x4e4334 : 0x2a2622) : 0x2b2927, transparent: true, opacity: 0.9, depthWrite: false });
+    const p = new THREE.Sprite(m); p.position.copy(at); p.scale.setScalar(0.5 * size); p.material.rotation = Math.random() * 6; scene.add(p);
+    const v = new THREE.Vector3((Math.random() - 0.5) * 6, 5 + Math.random() * 9, (Math.random() - 0.5) * 6).multiplyScalar(Math.sqrt(size));
+    live.push({ o: p, t: 0, life: 1 + Math.random() * 1.2, kind: "clod", v, grow: (2.2 + Math.random() * 2) * size });
+  }
+  for (let i = 0; i < 4 * size; i++) column(at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * size, 0.5 + Math.random(), (Math.random() - 0.5) * 2 * size)), size, 6 + Math.random() * 5);
+}
+// a puff of thick smoke that climbs and spreads (burning wrecks put these out every few frames)
+export function column(at, size = 1, life = 8, col = 0x3a3733) {
+  const m = new THREE.SpriteMaterial({ map: smokeTex, color: col, transparent: true, opacity: 0, depthWrite: false });
+  const s = new THREE.Sprite(m); s.position.copy(at); s.scale.setScalar(1); s.material.rotation = Math.random() * 6; scene.add(s);
+  live.push({ o: s, t: 0, life, kind: "column", v: new THREE.Vector3((Math.random() - 0.3) * 0.6, 1.2 + Math.random() * 1.2, (Math.random() - 0.5) * 0.6), a: 0.55, grow: (5 + Math.random() * 4) * size });
 }

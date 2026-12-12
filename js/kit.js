@@ -127,12 +127,15 @@ function molle(parent, mat, x0, x1, ys, z, k = 0, nz = 1) {
 // ---------------------------------------------------------------------------------------------------- helmet & headset
 // a high-cut shell in a cloth cover, its rim edged, rails at its sides, the shroud for night eyes at the brow, and an
 // electronic headset (domed cups on arms from the rails, foam cushions, a boom mic). `cover` is the cover's material.
-export function helmet(cover) {
+// kind: "ach" (the issue helmet: a full cut, down over the ears' tops, plain), "fast" (high cut, rails, the NVG mount),
+// "exfil" (a bigger high-cut shell, heavy rails with lights on them, a counterweight pouch at the back)
+export function helmet(cover, kind = "fast") {
   initMats();
+  const ACH = kind === "ach", EX = kind === "exfil";
   // (the shell deep and roomy, as a real one sits — 1.5-2 cm of pads between it and the head all round, down over the
   //  back of the head — not a cap perched on the crown; DY sets it down to match)
-  const g = new THREE.Group(), R0 = 0.128, SC = [1.08, 1.24, 1.2], DY = -0.024;
-  const lift = (x, z) => { const side = Math.abs(x) / R0, front = z > 0 ? z / R0 : 0, back = z < 0 ? -z / R0 : 0; return 0.05 * Math.pow(side, 3) * (1 - back * 0.6) + 0.012 * front; };
+  const g = new THREE.Group(), R0 = 0.128, SC = EX ? [1.11, 1.27, 1.23] : [1.08, 1.24, 1.2], DY = -0.024;
+  const lift = (x, z) => { const side = Math.abs(x) / R0, front = z > 0 ? z / R0 : 0, back = z < 0 ? -z / R0 : 0; return (ACH ? 0.018 : EX ? 0.058 : 0.05) * Math.pow(side, 3) * (1 - back * 0.6) + 0.012 * front; };
   const shell = new THREE.SphereGeometry(R0, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.5), p = shell.attributes.position;
   // (the edge brought up to the cut line and drawn in onto the dome there — only raised, it left a flat brim over the ears)
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = lift(x, z); if (y >= l) continue;
@@ -148,19 +151,23 @@ export function helmet(cover) {
     for (let j = 0; j < W; j++) { let lo = null; for (let i = 0; i <= H; i++) { const k = i * (W + 1) + j, y = p.getY(k); if (!lo || y < lo.y) lo = new THREE.Vector3(p.getX(k), y, p.getZ(k)); }
       edge.push(new THREE.Vector3(lo.x * SC[0] * 1.02, DY + lo.y * SC[1] - 0.002, lo.z * SC[2] * 1.02)); }
     const trim = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 144, 0.0078, 8, true), M.rubber, 0, 0, 0, g); trim.name = "helmet_trim"; }
-  // ARC rails, following the shell's side
-  for (const s of [-1, 1]) { const r = mesh(sbox(0.011, 0.022, 0.13, 0.004, 2), M.poly, ...on(s * 0.122, 0.045, -0.005), g); r.rotation.z = -s * 0.32;
-    for (let i = 0; i < 6; i++) mesh(new THREE.BoxGeometry(0.004, 0.024, 0.008), M.poly, ...on(s * 0.1265, 0.046, -0.05 + i * 0.018), g).rotation.z = -s * 0.32; }
+  // ARC rails, following the shell's side (none on the issue helmet; long and heavy on the Exfil, a light on each)
+  if (!ACH) for (const s of [-1, 1]) { const L = EX ? 0.16 : 0.13, r = mesh(sbox(EX ? 0.014 : 0.011, EX ? 0.026 : 0.022, L, 0.004, 2), M.poly, ...on(s * 0.122, 0.045, -0.005), g); r.rotation.z = -s * 0.32;
+    for (let i = 0; i < (EX ? 8 : 6); i++) mesh(new THREE.BoxGeometry(0.004, 0.024, 0.008), M.poly, ...on(s * 0.1265, 0.046, -L / 2 + 0.015 + i * 0.018), g).rotation.z = -s * 0.32;
+    if (EX) { const l = mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.07, 14), M.poly, ...on(s * 0.142, 0.05, 0.02), g); l.rotation.x = Math.PI / 2; l.rotation.z = -s * 0.32;
+      mesh(new THREE.CircleGeometry(0.009, 14), M.glass, on(s * 0.142, 0.05, 0.02)[0], on(s * 0.142, 0.05, 0.02)[1], on(0, 0, 0.02)[2] + 0.036, g); } }
+  // (the Exfil's counterweight: a pouch of lead shot on the back, for the NVGs' weight in front)
+  if (EX) mesh(sbox(0.075, 0.05, 0.03, 0.01, 2), M.coyote, ...on(0, 0.045, -0.135), g).rotation.x = 0.5;
   // the NVG shroud and its bungees to the back
   // (sat on the shell's front: the shell's surface found at that height, and the shroud tipped back to lie along it)
   const front = yy => { const u = (yy - DY) / SC[1]; return Math.sqrt(Math.max(0, R0 * R0 - u * u)) * SC[2]; };
   const fy = on(0, 0.07, 0)[1], fz = front(fy), slope = Math.atan2(front(fy - 0.01) - front(fy + 0.01), 0.02);
   const shroud = mesh(sbox(0.055, 0.038, 0.016, 0.006, 2), M.poly, 0, fy, fz + 0.006, g); shroud.rotation.x = -slope;
   mesh(sbox(0.022, 0.012, 0.006, 0.003, 1), M.metal, 0, fy - 0.002, fz + 0.016, g).rotation.x = -slope;
-  // loop velcro on the crown and back, and a strobe
-  const vel = mesh(sbox(0.075, 0.004, 0.06, 0.0018, 1), M.coyote, ...on(0, 0.12, -0.01), g); vel.rotation.x = 0.08;
-  mesh(sbox(0.03, 0.022, 0.018, 0.006, 1), M.poly, ...on(0, 0.075, -0.142), g).rotation.x = 0.45;
-  mesh(new THREE.SphereGeometry(0.006, 8, 6), M.glass, ...on(0, 0.083, -0.152), g);
+  // loop velcro on the crown and back, and a strobe (not on the issue helmet)
+  if (!ACH) { const vel = mesh(sbox(0.075, 0.004, 0.06, 0.0018, 1), M.coyote, ...on(0, 0.12, -0.01), g); vel.rotation.x = 0.08;
+    if (!EX) { mesh(sbox(0.03, 0.022, 0.018, 0.006, 1), M.poly, ...on(0, 0.075, -0.142), g).rotation.x = 0.45;
+      mesh(new THREE.SphereGeometry(0.006, 8, 6), M.glass, ...on(0, 0.083, -0.152), g); } }
   // ---- the headset (its own group, set down to the ears of the new face)
   const hs = new THREE.Group(); hs.position.y = 0.05; g.add(hs);
   // a cup: a dome turned on a lathe, oval, with a ribbed outer shell, a foam cushion at its rim, two buttons on top.
@@ -239,12 +246,23 @@ function subdivide(geo, max) {
   o.computeVertexNormals(); return o;
 }
 
-export function carrier(cam, mag) {
+// kind: "rig" (a chest rig: the pouches on a panel and straps, no plates), "plate3" (the plate carrier), "plate4" (heavier
+// plates, with side plates on the cummerbund, a flap down over the belly and pads over the shoulders)
+export function carrier(cam, mag, kind = "plate3") {
   initMats();
-  const g = new THREE.Group(), K = 1.3;
+  const g = new THREE.Group(), K = 1.3, RIG = kind === "rig", P4 = kind === "plate4";
+  if (RIG) {
+    // the panel behind the pouches, its straps over the shoulders and crossed on the back, a strap round the ribs
+    mesh(bend(sbox(0.3, 0.17, 0.016, 0.008, 2), K), cam, 0, -0.07, 0.022, g);
+    for (const s of [-1, 1]) {
+      mesh(band([new THREE.Vector3(s * 0.12, 0.01, 0.02), new THREE.Vector3(s * 0.1, 0.17, 0.006), new THREE.Vector3(s * 0.102, 0.232, -0.12), new THREE.Vector3(s * 0.04, 0.12, -0.27), new THREE.Vector3(-s * 0.1, -0.12, -0.255)], 0.035, 0.006, P => new THREE.Vector3(0, P.y - 0.05, P.z - ZC), 40), M.strap, 0, 0, 0, g);
+      const pts = []; for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + (i / 8) * Math.PI; pts.push(new THREE.Vector3(s * Math.cos(a) * 0.162, -0.13, ZC - Math.sin(a) * 0.137)); }
+      mesh(band(pts.reverse(), 0.03, 0.005, P => new THREE.Vector3(P.x, 0, (P.z - ZC) * 1.1), 24), M.strap, 0, 0, 0, g);
+    }
+  } else {
   // front and back plate bags, shaped as the plates are (shoulders cut away), curved round the chest
-  mesh(curved(plateBag(0.29, 0.33, 0.048), K), cam, 0, 0, 0, g);
-  const back = mesh(curved(plateBag(0.3, 0.355, 0.044), -K), cam, 0, 0.005, -0.27, g); back.rotation.y = Math.PI;
+  mesh(curved(plateBag(0.29, 0.33, P4 ? 0.058 : 0.048), K), cam, 0, 0, 0, g);
+  const back = mesh(curved(plateBag(0.3, 0.355, P4 ? 0.054 : 0.044), -K), cam, 0, 0.005, -0.27, g); back.rotation.y = Math.PI;
   // (the bag's sewn edge: a darker binding round its border)
   // the cummerbund: wrapped round the ribs from the front plate's sides to the back's, in camouflage, with webbing
   for (const s of [-1, 1]) {
@@ -263,11 +281,18 @@ export function carrier(cam, mag) {
     mesh(band(pts, 0.058, 0.014, P => new THREE.Vector3(0, P.y - 0.05, P.z - ZC), 30), cam, 0, 0, 0, g);
     mesh(sbox(0.034, 0.026, 0.01, 0.004, 1), M.buckle, s * 0.098, 0.168, 0.012, g).rotation.x = -0.6;
   }
+  // (heavier: a side plate in its pouch on each side of the cummerbund, a groin-and-belly flap, shoulder pads)
+  if (P4) for (const s of [-1, 1]) {
+    const sp = mesh(sbox(0.03, 0.15, 0.15, 0.01, 2), cam, s * 0.178, -0.075, ZC - 0.01, g); void sp;
+    const pad = mesh(bend(sbox(0.1, 0.012, 0.13, 0.006, 2), 6), cam, s * 0.13, 0.19, -0.11, g); pad.rotation.z = -s * 0.55;
+  }
+  if (P4) { const fl = mesh(bend(sbox(0.2, 0.12, 0.022, 0.01, 2), K), cam, 0, -0.21, 0.032, g); fl.rotation.x = -0.12; }
   // a drag handle at the top of the back
   mesh(band([new THREE.Vector3(-0.04, 0.17, -0.292), new THREE.Vector3(-0.03, 0.2, -0.302), new THREE.Vector3(0.03, 0.2, -0.302), new THREE.Vector3(0.04, 0.17, -0.292)], 0.03, 0.008, () => new THREE.Vector3(0, 0, -1), 12), M.strap, 0, 0, 0, g);
   // MOLLE on the front below the pouches (where it shows at the sides) and on the back
   molle(g, cam, -0.13, 0.13, [-0.145], 0.026, K);
   molle(g, cam, -0.13, 0.13, [-0.12, -0.08, -0.04, 0.0, 0.04], -0.294, -K, -1);
+  }
   // three open-top rifle magazine pouches, the magazines standing in them with their pull tabs
   for (let i = -1; i <= 1; i++) {
     const x = i * 0.083, z = 0.048 - K * x * x, pg = new THREE.Group(); pg.position.set(x, -0.08, z); pg.rotation.y = Math.atan(-2 * K * x) * -1; g.add(pg);
