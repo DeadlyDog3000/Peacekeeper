@@ -809,12 +809,15 @@ function end(won) {
   const secs = Math.round((performance.now() - S.t0) / 1000);
   $("endTitle").textContent = won ? "SECTOR SECURED" : "KILLED IN ACTION"; $("end").classList.toggle("won", won);
   $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
-  const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, order: ORDER.id ? ORDER : null, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
+  const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, dead: !player.alive, order: ORDER.id ? ORDER : null, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
   const blue = units.filter(u => u.team === "blue");
   $("stats").innerHTML = [["KILLS", S.kills], ["ACCURACY", S.shots ? Math.round(S.hits / S.shots * 100) + "%" : "—"], ["TIME", `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`], ["SQUAD", blue.filter(u => u.alive).length + "/" + blue.length], ["PAY", "$" + res.pay.toLocaleString("en-US")]].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join("");
   const dead = men.filter(u => !u.alive).map(u => u.name); if (dead.length) $("endSub").textContent += ` ${dead.join(", ")} KILLED IN ACTION.`;
+  if (!player.alive) { $("endSub").textContent += " THE DEAD ARE NOT PAID."; updateMoneyDead(); }
   $("end").classList.add("on");
 }
+// (on his death the pay he was earning is gone: the counter back to what he had)
+function updateMoneyDead() { S.pay = 0; updateMoney(); const em = $("money").querySelector("em"); if (em) { em.textContent = "PAY FORFEIT"; em.classList.add("on"); } }
 
 // the debug handle (as the menu has __pm)
 window.__bt = { get player() { return player; }, units, S, VIEW, IN, MED, LOADOUT, PRO, ORDER, order, blowCache, via, inBase, get camera() { return camera; }, get scene() { return scene; }, cast, pause, end, switchTo, reload, treat, openArmoury, closeArmoury, scopeView, SCV, kill, get renderer() { return renderer; }, THREE };

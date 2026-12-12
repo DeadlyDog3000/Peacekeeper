@@ -104,7 +104,8 @@ export function openArmoury(root, opt = {}) {
           <select data-opt="${i}">${C.WEAPONS[m.gun].att.optic.filter(C.ownsAtt).map(a => `<option value="${a}" ${a === m.att.optic ? "selected" : ""}>${C.ATT.optic[a].name}</option>`).join("")}</select>
           <select data-muz="${i}">${C.WEAPONS[m.gun].att.muzzle.filter(C.ownsAtt).map(a => `<option value="${a}" ${a === m.att.muzzle ? "selected" : ""}>${C.ATT.muzzle[a].name}</option>`).join("")}</select></div>
       </div>`).join("")}
-      ${P.squad.length < C.SQUAD_MAX ? `<button class="recruit" data-recruit>RECRUIT A SOLDIER<em>${money(C.PRICE.recruit)} · ${P.squad.length} / ${C.SQUAD_MAX}</em></button>` : ""}
+      ${P.squad.length < C.squadCap(P) ? `<button class="recruit" data-recruit>RECRUIT A SOLDIER<em>${money(C.PRICE.recruit)} · ${P.squad.length} / ${C.squadCap(P)}</em></button>`
+        : P.squad.length < C.SQUAD_MAX ? `<p class="note">SQUAD ${P.squad.length} / ${C.squadCap(P)} · WIN A BATTLE TO LEAD ANOTHER MAN</p>` : ""}
       <p class="note">${opt.inBattle ? "Changes to the squad take effect from the next battle." : "A man killed in action is lost. Recruit another to fill his place."}</p></div>`;
   }
   function wireSquad() {

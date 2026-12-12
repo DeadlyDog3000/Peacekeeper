@@ -20,6 +20,8 @@ export const PRICE = {
 };
 export const PAY = { kill: 100, head: 60, survivor: 150, squad: 50 };
 export const SQUAD_MAX = 6;
+// (how many men he may lead: one to begin with, and a place more for every battle won, up to six)
+export const squadCap = (p = load()) => Math.min(SQUAD_MAX, 1 + (p.won || 0));
 const NAMES = ["HAWK", "MILLER", "REYES", "KOVAL", "OKAFOR", "TANAKA", "BRANDT", "MORAN", "SILVA", "NOWAK", "DUBOIS", "ASANTE", "PARK", "HALE", "IVANOV", "QUINN"];
 const FACES = ["soldier2", "soldier3", "soldier4", "soldier5", "soldier6", "soldier7", "soldier8", "soldier9"];
 
@@ -115,8 +117,8 @@ function fresh() {
   return { v: 2, money: 1200, earned: 0, battles: 0, won: 0, kills: 0,
     owned: { guns: ["m4", "pistol"], att: ["flash", "none", "iron", "std", "pso"], gear: ["ach", "rig", "assault", "hand"], orders: ["follow", "hold"] },
     loadouts: [null], cur: 0,
-    squad: [recruit(0), recruit(1), recruit(2)].map((m, i) => Object.assign(m, { name: NAMES[i], face: FACES[i] })),
-    nextName: 3, orders: null, packV: 2 };
+    squad: [Object.assign(recruit(0), { name: NAMES[0], face: FACES[0] })],
+    nextName: 1, orders: null, packV: 2 };
 }
 export function recruit(i = 0) { return { id: Math.random().toString(36).slice(2, 8), name: NAMES[i % NAMES.length], face: FACES[i % FACES.length], aim: 0, armour: 0, gun: "m4", att: { ...defaultAtt("m4"), optic: "dot" }, kills: 0, battles: 0 }; }
 let P = null;
@@ -188,7 +190,7 @@ export function buyGun(k) { const p = load(), c = PRICE.gun[k]; if (ownsGun(k) |
 export function attPrice(slot, a) { return (PRICE.att[slot] || {})[a] ?? 0; }
 export function buyAtt(slot, a) { const p = load(), c = attPrice(slot, a); if (ownsAtt(a) || p.money < c) return false; p.money -= c; p.owned.att.push(a); save(); return true; }
 export function buyRecruit() {
-  const p = load(); if (p.squad.length >= SQUAD_MAX || p.money < PRICE.recruit) return false;
+  const p = load(); if (p.squad.length >= squadCap(p) || p.money < PRICE.recruit) return false;
   p.money -= PRICE.recruit; const r = recruit(p.nextName); p.nextName++;
   // (a face not already in the squad)
   const used = new Set(p.squad.map(m => m.face)); r.face = FACES.find(f => !used.has(f)) || r.face;
@@ -224,11 +226,13 @@ export function orders(sectors = []) {
   return p.orders;
 }
 // the battle's end: pay, the dead struck off, the orders renewed
-export function settle({ won, kills, heads, squadKills = 0, bonus = 0, order, squad }) {
+// (killed, he's paid nothing at all: not for his kills, the squad's, the survivors or the contract)
+export function settle({ won, kills, heads, squadKills = 0, bonus = 0, order, squad, dead = false }) {
   const p = load(); let pay = kills * PAY.kill + heads * PAY.head + squadKills * PAY.squad + bonus;
   const alive = squad.filter(s => s.alive);
   pay += alive.length * PAY.survivor;
   if (won && order) pay += order.pay;
+  if (dead) pay = 0;
   p.money += pay; p.earned += pay; p.battles++; p.kills += kills; if (won) p.won++;
   for (const s of squad) { const m = p.squad.find(x => x.id === s.id); if (!m) continue; m.battles++; m.kills += s.kills || 0; }
   const lost = squad.filter(s => !s.alive).map(s => s.id);
