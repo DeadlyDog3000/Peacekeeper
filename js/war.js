@@ -39,7 +39,7 @@ export function action(S, id) {
 // ---------------------------------------------------------------------------------------------------- the rules
 // (the enemy attacks now and then, not all the time: one assault at a time, and a quiet spell after each ends before
 // the next — fifteen to thirty minutes of menu time alone, twenty to forty in the global war)
-export const RULES = { solo: { open: 8 * 60e3, push: 30 * 60e3, fight: 20 * 60e3, every: [15, 30], most: 1 }, global: { open: 12 * 60e3, push: 30 * 60e3, fight: 20 * 60e3, every: [20, 40], most: 1 } };
+export const RULES = { solo: { open: 4 * 60e3, push: 30 * 60e3, fight: 20 * 60e3, every: [15, 30], most: 1 }, global: { open: 4 * 60e3, push: 30 * 60e3, fight: 20 * 60e3, every: [20, 40], most: 1 } };
 const quiet = (S, now, R, rnd = Math.random) => { S.next = Math.max(S.next, now + (R.every[0] + rnd() * (R.every[1] - R.every[0])) * 60e3); };
 export function fresh(now = Date.now(), R = RULES.solo) {
   return { own: Object.fromEntries(POINTS.map(p => [p.id, p.start])), ops: {}, next: now + R.every[0] * 60e3, war: 1, history: [], last: now };

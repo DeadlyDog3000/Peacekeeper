@@ -16,7 +16,7 @@
 //                           what a guest sends goes to the host (marked with which guest). Four in a room at most.
 //
 // The enemy attacks by itself, now and then: one assault at a time, twenty to forty quiet minutes after the last ends; its garrison holds
-// out for two minutes, then calls for reinforcements for twelve. Won there, it holds; lost, or no one came, it's theirs.
+// out for two minutes, then calls for reinforcements for four. Won there, it holds; lost, or no one came, it's theirs.
 // The rules are js/war.js's (the game's solo war runs on them too); the towns are data/points.json.
 //
 // What it keeps: who holds each town and the battles under way (war.json beside it). Nothing about anyone: the beat
@@ -33,7 +33,7 @@ const POINTS = JSON.parse(fs.readFileSync(PFILE, "utf8")).map(([id, name, lon, l
 const BY = Object.fromEntries(POINTS.map(p => [p.id, p]));
 const NB = Object.fromEntries(POINTS.map(a => [a.id, POINTS.filter(b => b !== a && Math.hypot((a.at[0] - b.at[0]) * Math.cos(48 * Math.PI / 180), a.at[1] - b.at[1]) < 0.62).map(b => b.id)]));
 // (PK_FAST: a test server's clocks run this many times faster)
-const F = Math.max(1, +process.env.PK_FAST || 1), HOLD = 2 * 60e3 / F, R = { open: 12 * 60e3 / F, push: 30 * 60e3 / F, fight: 20 * 60e3 / F, every: [20 / F, 40 / F], most: 1 };
+const F = Math.max(1, +process.env.PK_FAST || 1), HOLD = 2 * 60e3 / F, R = { open: 4 * 60e3 / F, push: 30 * 60e3 / F, fight: 20 * 60e3 / F, every: [20 / F, 40 / F], most: 1 };
 // (a quiet spell after each assault ends, before the next)
 const quiet = now => { WAR.next = Math.max(WAR.next, now + (R.every[0] * 60 + crypto.randomInt(Math.max(1, Math.round((R.every[1] - R.every[0]) * 60)))) * 1000); };
 const onLine = id => NB[id].some(n => WAR.own[n] !== WAR.own[id]);
