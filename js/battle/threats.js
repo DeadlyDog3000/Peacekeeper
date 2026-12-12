@@ -16,7 +16,7 @@
 //
 // B, from battle.js: { scene, units, player(), hurt, toast, cast, S, VIEW, ORDER, earn, spawnRed(at, yaw, opts), COVER }
 import * as THREE from "three";
-import { height, roadX, WATER, COMPOUND, inCompound } from "./world.js";
+import { height, roadX, WATER, COMPOUND, inCompound, DEFENDING } from "./world.js";
 import * as FX from "./fx.js";
 import * as C from "../campaign.js";
 import * as V from "./vehicles.js";
@@ -39,7 +39,7 @@ export function initThreats(ctx) {
   // (mortars, drones, armour and the helicopter count from when they know you're there: one of them has seen your side and
   //  got the alarm out on his radio. A defence too: you come in as reinforcements to a town they hold, unknown till seen)
   ST.at = { mortars: when(45, 130), drones: when(15, 50), armour: when(35, 100), heli: when(45, 120), ambush: soon ? 3 : 1e9 };
-  if (ST.list.includes("mines")) layMines();
+  if (ST.list.includes("mines") && !DEFENDING) layMines();   // (not behind your own lines, in a town you hold)
   if (ST.list.includes("snipers")) for (let i = 0, n = 1 + (R() < 0.5 ? 1 : 0); i < n; i++) sniper(i);
   ST.fpvLeft = 2 + B.ORDER.diff;
   B.S.threats = ST;
@@ -348,7 +348,7 @@ function tankUpdate(T, dt) {
   if (T.speed > 0.05) { T.z -= T.speed * dt; const x = roadX(T.z) + T.dx, x2 = roadX(T.z - 2) + T.dx; T.pos.set(x, height(x, T.z), T.z); T.g.rotation.y = Math.atan2(x2 - x, -2);
     const nose = height(roadX(T.z - 3), T.z - 3), tail = height(roadX(T.z + 3), T.z + 3); T.g.rotation.x = Math.atan2(nose - tail, 6) * -1; }
   // (heard coming: its engine and tracks carry a long way (far 2.2), but close by it's no louder than it was; moving near you, the ground shakes)
-  T.snd.at(T.pos, T.speed, T.speed > 0.5 ? 0.6 : 0.2, 0.75, 2.2);
+  T.snd.at(T.pos, T.speed, T.speed > 0.5 ? 0.6 : 0.2, 0.4, 1.5);   // (heard from far off, but it fades: loud only close by)
   { const d = B.camera.position.distanceTo(T.pos); if (d < 35 && T.speed > 0.8) B.VIEW.shake = Math.max(B.VIEW.shake, 0.35 * (1 - d / 35)); }
   // the turret on the nearest man it can see; the main gun when it's on him, the coax in bursts between
   T.reload -= dt; T.look = (T.look || 0) - dt;

@@ -1,5 +1,19 @@
 [
  {
+  "v": "0.3.20",
+  "date": "2026-12-12",
+  "title": "Defend from inside the town; machine guns at the base; paid on the kill",
+  "notes": [
+   "Holding a town of ours, you start inside it: the base (armoury, helipads, motor pool and all) stands in the town's south-west streets, not out in the fields",
+   "They come at the town from the north and round the sides, by bounds, cover to cover; then the reinforcements and the counter-attack as before",
+   "In co-op a guest who joins by room code gets the same town and base as the host in a defence",
+   "Machine guns at the base: a sandbagged nest at each north corner, a gunner of the base on each firing on what comes at it. Hold F at one to take the gun yourself (mouse to aim, left button to fire, right button closer, F to get off); its gunner stands aside and takes it back when you go",
+   "Paid on the kill: every kill, headshot, squad kill and objective goes into your money the moment it happens, not at the end. Die alone and the contract is still forfeit, but the kills you were paid for are yours",
+   "Downing a tank, a helicopter or a drone now really pays (it showed on the screen before, but never reached your money)",
+   "The enemy tank is quieter, and fades with distance (it used to sound nearly as loud 100 m off as close by); your own tank's engine is quieter too"
+  ]
+ },
+ {
   "v": "0.3.19",
   "date": "2026-12-12",
   "title": "Your men stay put while you look round; treat them from your pack",

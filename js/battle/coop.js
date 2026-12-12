@@ -31,7 +31,7 @@ export function initCoop(ctx) {
     R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} · OPEN`))
      .on("join", j => { const i = j.from; drop(i); const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
         const u = new X.Unit(X.guestT, "blue", "GUEST " + (i + 1), at, p.yaw); u.remote = true; u.seat = i; u.net = { p: at.clone(), yaw: p.yaw, pitch: 0 }; remotes[i] = u; id(u);
-        R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed, point: X.point || "" }); namesT = 0; V.peer(i); })
+        R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed, point: X.point || "", kind: X.defend ? "defend" : "" }); namesT = 0; V.peer(i); })
      .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return; const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (first) X.toast(`${n} HAS JOINED`); })
      .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.tagName || u.name} HAS LEFT`); drop(j.from); V.gone(j.from); })
      // (a guest's line of chat: shown here, and passed on to everyone with his name)
@@ -42,7 +42,7 @@ export function initCoop(ctx) {
      .on("hit", j => { const u = remotes[j.from], v = byId.get(j.id); if (u && v && v.alive) X.hurt(v, Math.min(120, +j.dmg || 0), u, !!j.head); })
      .on("error", j => X.toast(j.why));
   } else {
-    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || ""))) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName() }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
+    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || "")) || (j.kind !== undefined && (j.kind === "defend") !== X.defend)) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point, j.kind); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName() }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
      .on("chat", j => { if (j.s === mySeat) return; const m = cleanChat(j.m); if (m) X.chat(clean(j.n) || "PLAYER", m); })
      .on("names", j => { for (const [n, nm] of j.m || []) { if (n === selfId) continue; const c = clean(nm); tagNames.set(n, c); const u = byId.get(n); if (u) u.tagName = u.name = c; } })
      .on("snap", snap)

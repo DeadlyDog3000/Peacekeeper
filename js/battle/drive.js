@@ -26,7 +26,7 @@
 import * as THREE from "three";
 import * as FX from "./fx.js";
 import * as V from "./vehicles.js";
-import { height, MOTOR, BLOCK, COLLIDE, LIMIT, EDGE, roadX } from "./world.js";
+import { height, MOTOR, BLOCK, COLLIDE, LIMIT, EDGE, roadX, BASE } from "./world.js";
 import { explode, TARGETS } from "./threats.js";
 import * as C from "../campaign.js";
 
@@ -219,14 +219,15 @@ const near = (a, b, r) => Math.hypot(a.x - b.x, a.z - b.z) < r;
 function nearVehicle() {
   const P = B.player();
   for (const v of [DV.heli, DV.bird, DV.tank, DV.jeep, DV.jeepA]) if (v && v.alive && near(P.pos, v.m.g.position, v.air ? 7.5 : v.jeep ? 4 : 5.5) && Math.abs(P.pos.y - v.m.g.position.y) < 3) return v;
+  for (const n of nests()) if (near(P.pos, n.g.man, 1.9) && Math.abs(P.pos.y - n.g.p.y) < 2) return n;
   return null;
 }
 function nearPost() { const P = B.player(); return DV.posts.find(p => near(P.pos, p.p, 2.6)) || null; }
 // the words under the crosshair when F would do something here (null when it wouldn't)
 export function drivePrompt() {
   if (!B || !B.player()) return null;
-  if (DV.in) return canLeave(DV.in) ? `HOLD <b>F</b> GET OUT` : null;
-  const v = nearVehicle(); if (v) return `HOLD <b>F</b> ${v.kind === "bird" ? "FLY THE LITTLE BIRD" : v.air ? "FLY THE BLACK HAWK" : v.jeep ? "DRIVE THE HUMVEE" : "DRIVE THE TANK"}`;
+  if (DV.in) return canLeave(DV.in) ? (DV.in.nest ? `HOLD <b>F</b> OFF THE GUN` : `HOLD <b>F</b> GET OUT`) : null;
+  const v = nearVehicle(); if (v) return `HOLD <b>F</b> ${v.nest ? "MAN THE MACHINE GUN" : v.kind === "bird" ? "FLY THE LITTLE BIRD" : v.air ? "FLY THE BLACK HAWK" : v.jeep ? "DRIVE THE HUMVEE" : "DRIVE THE TANK"}`;
   const p = nearPost(); if (p) return `HOLD <b>F</b> VEHICLE REQUEST`;
   return null;
 }
@@ -241,20 +242,21 @@ export function driveKey() {
 const canLeave = v => v.air ? v.ground && v.vel.length() < 2.5 : Math.abs(v.speed) < 1.5;
 function getIn(v) {
   const P = B.player();
+  if (v.nest) return manGun(v);
   if (!v.air) { const at = v.m.g.position; if (v.jeep) { FX.driveSound("door_open", at); setTimeout(() => FX.driveSound("door_close", at), 700); } else FX.driveSound("hatch", at);
     if (!v.started) { v.started = true; setTimeout(() => FX.driveSound("start", at, 0.9), v.jeep ? 900 : 500); } }
   DV.in = v; P.aboard = v; show(P, false); P.crouch = false;
   B.VIEW.yaw = v.air ? yawOf(v.q) : v.yaw + v.tur; B.VIEW.pitch = v.air ? -0.15 : -0.05;
   if (v.air) {
     // (the squad close by climbs in with you)
-    v.aboard = B.units.filter(u => u.alive && u.team === "blue" && !u.isPlayer && !u.aboard && !u.drop && u.pos.distanceTo(P.pos) < 35)
+    v.aboard = B.units.filter(u => u.alive && u.team === "blue" && !u.isPlayer && !u.crew && !u.aboard && !u.drop && u.pos.distanceTo(P.pos) < 35)
       .sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos)).slice(0, SPEC[v.kind].seats);
     // (on the benches: the Little Bird's out in the wind, the Black Hawk's in her doorways)
     for (const u of v.aboard) { u.aboard = v; show(u, !!v.m.seats); u.crouch = !!v.m.seats; }
     B.toast((v.aboard.length ? `${v.aboard.length} ABOARD · ` : "") + "RUNNING UP THE ROTORS" + (v.aboard.length ? " · J TO PUT THEM OUT" : ""));
   } else if (v.jeep) {
     // (the nearest of the squad up on the gun; up to three more in the back)
-    const mates = B.units.filter(u => u.alive && u.team === "blue" && !u.isPlayer && !u.aboard && !u.drop && u.pos.distanceTo(P.pos) < 35).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos));
+    const mates = B.units.filter(u => u.alive && u.team === "blue" && !u.isPlayer && !u.crew && !u.aboard && !u.drop && u.pos.distanceTo(P.pos) < 35).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos));
     v.gunner = mates[0] || null; v.riders = mates.slice(1, 4); v.playerGun = false;
     if (v.gunner) { v.gunner.aboard = v; v.gunner.crouch = false; }
     for (const u of v.riders) { u.aboard = v; show(u, false); }
@@ -264,6 +266,7 @@ function getIn(v) {
 }
 function getOut(dead = false) {
   const v = DV.in, P = B.player(); if (!v) return;
+  if (v.nest) return offGun(v, dead);
   DV.in = null; P.aboard = null; show(P, true);
   if (!v.air && !dead) FX.driveSound(v.jeep ? "door_open" : "hatch", v.m.g.position);
   // (out of the door, or off the back deck)
@@ -300,9 +303,10 @@ export function driveUpdate(dt, IN) {
   if (DV.bird) heliStep(DV.bird, dt, DV.in === DV.bird ? IN : null);
   if (DV.tank) tankStep(DV.tank, dt, DV.in === DV.tank ? IN : null);
   for (const k of ["jeep", "jeepA"]) if (DV[k]) jeepStep(DV[k], dt, DV.in === DV[k] ? IN : null);
+  for (const n of nests()) nestStep(n, dt, DV.in === n ? IN : null);
   // (whoever's aboard goes where it goes)
   const v = DV.in;
-  if (v && P) { P.pos.copy(v.air ? v.m.g.position : v.m.g.position); P.vel.set(0, 0, 0); P.speed = v.air ? v.vel.length() : Math.abs(v.speed); P.yaw = B.VIEW.yaw; }
+  if (v && P) { P.pos.copy(v.nest ? v.seat : v.m.g.position); P.vel.set(0, 0, 0); P.speed = v.air ? v.vel.length() : Math.abs(v.speed); P.yaw = B.VIEW.yaw; }
   // (on the benches, the Little Bird's outside, the Black Hawk's in her open doors: each man in his seat, facing out,
   //  his rifle on what he can see)
   for (const w of [DV.bird, DV.heli]) if (w && w.aboard && w.m.seats) { const g = w.m.g; g.updateMatrixWorld(true); const yaw = yawOf(w.q);
@@ -568,7 +572,7 @@ function tankStep(T, dt, IN) {
     T.gun += THREE.MathUtils.clamp(THREE.MathUtils.clamp(B.VIEW.pitch, -0.09, 0.32) - T.gun, -0.4 * dt, 0.4 * dt);
   }
   T.m.tur.rotation.y = T.tur; T.m.mant.rotation.x = -T.gun;
-  place(T); T.snd.at(T.pos, Math.abs(T.speed), thr ? 0.6 : 0.15, T.started && T.alive ? 1 : 0);
+  place(T); T.snd.at(T.pos, Math.abs(T.speed), thr ? 0.6 : 0.15, T.started && T.alive ? 0.55 : 0);
   if (T.smoking) { T.smokeT = (T.smokeT || 0) - dt; if (T.smokeT <= 0) { T.smokeT = 0.2; FX.column(T.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0.4, 6, 0x2a2826); } }
   // the main gun; the coax
   T.reload = Math.max(0, T.reload - dt);
@@ -678,10 +682,100 @@ function cannon(T, mz, dir) {
   }, Math.max(30, (h.t / 1700) * 1000));
 }
 
+// ---------------------------------------------------------------------------------------------------- the base's guns
+// The machine guns in the nests at the base's north corners (world.js BASE.mgs): a man of the base on each (battle.js),
+// firing on whatever comes at the base in his arc, in bursts; hold F at one to take it yourself (he stands aside, and
+// takes it back when you go). On it the bags in front take what comes at you from ahead; a round that finds you still
+// hurts (most of it: the gunner's head and shoulders are over the bags).
+const NEST_ST = { snd: "m1917", vol: 1.2, suppressed: false }, NEST_ARC = 1.25, NEST_DMG = 32;
+function nests() {
+  if (DV.nests) return DV.nests;
+  DV.nests = (BASE.mgs || []).map(g => {
+    const seat = g.man.clone(); seat.y = height(seat.x, seat.z);
+    const n = { nest: true, kind: "mg", name: "MACHINE GUN", team: "blue", air: false, jeep: false, speed: 0, hp: 100, g, seat, yaw: g.yaw, tur: 0, r: 0.45,
+      fireT: 0, look: 0, aim: null, burst: 0, m: { g: g.gun.g },
+      pos: seat.clone().add(new THREE.Vector3(0, 1.35, 0)), get alive() { return DV.in === this; }, get chest() { return this.pos.clone(); } };
+    const hurtP = (dmg, by) => { const P = B.player(); if (DV.in !== n || !P || !P.alive) return; P.aboard = null; B.hurt(P, dmg, by); if (P.alive) P.aboard = n; };
+    n.onHit = (dmg, by) => { if (by && by.team === "blue") return; hurtP(dmg * 0.8, by); };
+    n.onBlast = p => hurtP(90 * Math.max(0, 1 - p.distanceTo(n.pos) / 7), null);
+    n.rocket = (dir, by) => hurtP(120, by); n.strike = () => hurtP(150, null);
+    TARGETS.push(n); return n; });
+  return DV.nests;
+}
+function manGun(n) {
+  const P = B.player();
+  DV.in = n; P.aboard = n; show(P, false); P.crouch = P.prone = false; n.fireT = 0.2;
+  // (his gunner off it, a step to the side)
+  const c = n.g.crew; if (c && c.alive) { const sx = Math.sign(n.yaw) || 1; c.pos.set(n.seat.x - sx * 1.3, n.seat.y, n.seat.z - 0.4); c.ai.off = true; }
+  B.VIEW.yaw = n.yaw + n.g.gun.pivot.rotation.y; B.VIEW.pitch = -0.04;
+  FX.driveSound("hatch", n.seat, 0.5);
+  B.toast("ON THE GUN · MOUSE AIM · LEFT BUTTON FIRE · F OFF THE GUN"); hud();
+}
+function offGun(n, dead) {
+  const P = B.player();
+  DV.in = null; P.aboard = null; show(P, true);
+  if (!dead) { const sx = Math.sign(n.yaw) || 1; P.pos.set(n.seat.x - sx * 1.2, n.seat.y, n.seat.z - 0.9); P.vel.set(0, 0, 0); }
+  const c = n.g.crew; if (c && c.alive) { c.pos.copy(n.seat); c.ai.off = false; }
+  B.VIEW.pitch = 0; hud();
+}
+function nestStep(n, dt, IN) {
+  const piv = n.g.gun.pivot, P = B.player();
+  n.fireT -= dt;
+  if (DV.in === n) {
+    if (!P || !P.alive) { offGun(n, true); return; }
+    // (the gun laid where you look, inside its arc: the view kept to the arc with it)
+    let off = B.VIEW.yaw - n.yaw; while (off > Math.PI) off -= Math.PI * 2; while (off < -Math.PI) off += Math.PI * 2;
+    off = THREE.MathUtils.clamp(off, -NEST_ARC, NEST_ARC); B.VIEW.yaw = n.yaw + off;
+    piv.rotation.y = off; piv.rotation.x = -B.VIEW.pitch;
+    if (IN && IN.fire && n.fireT <= 0) { n.fireT = 0.085; nestRound(n, P, 0.006 + (IN.aim ? 0 : 0.004), true); }
+    return;
+  }
+  // (his man on it: on the nearest hostile in the arc he can see, the gun traversed to him at a man's pace, bursts)
+  const man = n.g.crew; if (!man || !man.alive || man.ai.off) return;
+  const from = n.g.gun.muzzle.getWorldPosition(new THREE.Vector3());
+  n.look -= dt;
+  if (n.look <= 0) { n.look = 0.5; n.aim = null; let bd = 260;
+    for (const u of B.units) { if (!u.alive || u.team !== "red" || u.aboard) continue;
+      const d = u.pos.distanceTo(from); if (d > bd) continue;
+      let a = Math.atan2(u.pos.x - from.x, u.pos.z - from.z) - n.yaw; while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; if (Math.abs(a) > NEST_ARC) continue;
+      const dir = u.chest.sub(from), L = dir.length(); dir.normalize(); const h = B.cast(from.clone().addScaledVector(dir, 0.3), dir, L, man, true);
+      if (h.point && h.t < L - 1 && h.unit !== u) continue;
+      bd = d; n.aim = u; } }
+  if (!n.aim || !n.aim.alive) { n.burst = 0; return; }
+  const to = n.aim.chest.sub(from); let dd = Math.atan2(to.x, to.z) - n.yaw - piv.rotation.y; while (dd > Math.PI) dd -= Math.PI * 2; while (dd < -Math.PI) dd += Math.PI * 2;
+  piv.rotation.y += Math.sign(dd) * Math.min(Math.abs(dd), dt * 1.6); piv.rotation.x = -Math.atan2(to.y, Math.hypot(to.x, to.z));
+  man.yaw = n.yaw + piv.rotation.y;
+  if (Math.abs(dd) > 0.08 || n.fireT > 0) return;
+  if (!n.burst) n.burst = 6 + Math.floor(R() * 6);
+  n.burst--; n.fireT = n.burst > 0 ? 0.085 : 1.1 + R() * 1.1;
+  nestRound(n, man, 0.012 + n.aim.pos.distanceTo(from) * 0.00016 + (n.aim.crouch ? 0.004 : 0), false);
+}
+function nestRound(n, by, spread, own) {
+  const piv = n.g.gun.pivot, from = n.g.gun.muzzle.getWorldPosition(new THREE.Vector3()), gd = new THREE.Vector3(0, 0, 1).transformDirection(piv.matrixWorld);
+  const d = gd.clone().add(new THREE.Vector3((R() - 0.5) * spread, (R() - 0.5) * spread, (R() - 0.5) * spread)).normalize();
+  const h = B.cast(from.clone().addScaledVector(d, 0.3), d, 700, by, true), end = h.point || from.clone().addScaledVector(d, 700);
+  FX.shotSound(from, NEST_ST, own); FX.flash(from, gd, 1.1, 1);
+  if (R() < 0.4) FX.tracer(from, end);
+  if (h.point) FX.impact(h.point, h.normal, h.kind || "dirt");
+  if (h.unit && h.unit.team === "red") { h.unit.lastHit = { dir: d.clone(), at: h.point.clone(), k: 1.2, t: performance.now() }; B.hurt(h.unit, NEST_DMG, by); }
+  if (h.target && h.target.team && h.target.team !== "blue" && h.target.onHit) h.target.onHit(NEST_DMG, by, h.point);
+  B.S.loud = true;
+}
+function nestCamera(n, cam, IN) {
+  // (from behind the gun, over its feed cover; the right button closer in)
+  const piv = n.g.gun.pivot; piv.updateWorldMatrix(true, false);
+  const at = piv.getWorldPosition(new THREE.Vector3()), gd = new THREE.Vector3(0, 0, 1).transformDirection(piv.matrixWorld);
+  cam.position.copy(at).addScaledVector(gd, -0.7).add(new THREE.Vector3(0, 0.3, 0)); cam.up.set(0, 1, 0); cam.lookAt(cam.position.clone().addScaledVector(gd, 10));
+  cam.fov = IN && IN.aim ? 32 : 62; cam.near = 0.05; cam.updateProjectionMatrix();
+  const pip = DV.el && DV.el.querySelector(".pip");
+  if (pip) { const s = n.g.gun.muzzle.getWorldPosition(new THREE.Vector3()).addScaledVector(gd, 200).project(cam); pip.style.display = s.z < 1 ? "" : "none"; pip.style.left = ((s.x + 1) / 2 * 100) + "%"; pip.style.top = ((1 - s.y) / 2 * 100) + "%"; }
+}
+
 // ---------------------------------------------------------------------------------------------------- the camera
 const _cp = new THREE.Vector3(), _ct = new THREE.Vector3();
 export function driveCamera(cam, dt, IN) {
   const v = DV.in; if (!v) return;
+  if (v.nest) return nestCamera(v, cam, IN);
   const g = v.m.g;
   if (v.air) {
     // (behind and above her, following her heading; the wheel brings it in or takes it out)
@@ -736,6 +830,10 @@ function hud() {
   e.classList.toggle("air", v.air);
   const G2 = e.querySelector(".gauges"), K = e.querySelector(".keys"), W = e.querySelector(".warn");
   const hpc = v.hp < 35 ? "low" : "";
+  if (v.nest) {
+    G2.innerHTML = `<span>PKM <b>YOU</b></span><span>ARC <b>${Math.round(Math.abs(v.g.gun.pivot.rotation.y) / NEST_ARC * 100)}</b>%</span>`;
+    K.textContent = "MOUSE AIM · LEFT BUTTON FIRE · RIGHT BUTTON CLOSER · F OFF THE GUN"; W.textContent = ""; return;
+  }
   if (v.air) {
     const g = v.m.g, agl = g.position.y - height(g.position.x, g.position.z), up = new THREE.Vector3(0, 1, 0).applyQuaternion(v.q);
     G2.innerHTML = `<span>SPEED <b>${Math.round(Math.hypot(v.vel.x, v.vel.z) * 3.6)}</b> km/h</span><span>ALT <b>${Math.round(agl)}</b> m</span><span>V/S <b>${v.vel.y >= 0 ? "+" : ""}${v.vel.y.toFixed(1)}</b></span>`

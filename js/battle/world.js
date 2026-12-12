@@ -31,8 +31,12 @@ function vnoise(x, y) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - i
 const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1, y * 2.1) * 0.28 + vnoise(x * 4.3, y * 4.3) * 0.17;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const roadX = z => 5 * Math.sin(z * 0.011) + 2 * Math.sin(z * 0.031 + 1);
-// the forward operating base: a walled square south of the tree belt, west of the road, its gate toward the village
-export const BASE = { x: roadX(-250) - 18, z: -250, hw: 14, hd: 11 };
+// the forward operating base: a walled square south of the tree belt, west of the road, its gate toward the village.
+// Defending a town (?kind=defend) the town is yours: the base is in it, in the south-west of the streets, its gate
+// opening onto them, and the houses that stood there gone to make room
+export const DEFENDING = typeof location !== "undefined" && /[?&]kind=defend(&|$)/.test(location.search);
+const BASE_Z = DEFENDING ? -45 : -250;
+export const BASE = { x: roadX(BASE_Z) - 18, z: BASE_Z, hw: 14, hd: 11 };
 // the camp round it: one HESCO perimeter, the walled square its keep; the helipads in the west yard, the motor pool in
 // the south yard with a vehicle gate onto the road, a gate north out of the west yard; all of it levelled
 export const CAMP = { x0: BASE.x - 62, x1: BASE.x + BASE.hw, z0: BASE.z - 46, z1: BASE.z + BASE.hd };
@@ -42,7 +46,10 @@ export const MOTOR = { tank: !!(TH.motor && TH.motor.tank) || /[?&]motor/.test(t
   heli: !!(TH.motor && TH.motor.heli) || /[?&]motor/.test(typeof location !== "undefined" ? location.search : ""),
   pad: { x: BASE.x - 38, z: BASE.z - 6 }, small: { x: BASE.x - 38, z: BASE.z - 30 }, lot: { x: BASE.x, z: BASE.z - 28 } };
 export const inCamp = (x, z, m = 0) => x > CAMP.x0 - m && x < CAMP.x1 + m && z > CAMP.z0 - m && z < CAMP.z1 + m;
-const FLATS = [{ x: (CAMP.x0 + CAMP.x1) / 2, z: (CAMP.z0 + CAMP.z1) / 2, hw: (CAMP.x1 - CAMP.x0) / 2 + 2, hd: (CAMP.z1 - CAMP.z0) / 2 + 2, at: [BASE.x, BASE.z] }];
+const FLATS = [{ x: (CAMP.x0 + CAMP.x1) / 2, z: (CAMP.z0 + CAMP.z1) / 2, hw: (CAMP.x1 - CAMP.x0) / 2 + 2, hd: (CAMP.z1 - CAMP.z0) / 2 + 2, at: [BASE.x, BASE.z] },
+  // (the ground in front of the north wall cleared to the base's level: the machine guns' field of fire, no bank under
+  //  their muzzles)
+  { x: BASE.x, z: CAMP.z1 + 9, hw: BASE.hw + 3, hd: 9, at: [BASE.x, BASE.z] }];
 const flatK = (F, x, z) => (1 - smooth(F.hw - 1, F.hw + 7, Math.abs(x - F.x))) * (1 - smooth(F.hd - 1, F.hd + 7, Math.abs(z - F.z)));
 export function height(x, z) {
   // (inside a house: its floor)
@@ -158,8 +165,9 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   terrain(scene); water(scene);
   step(0.25, { farm: "BUILDING THE FARM", fields: "DIGGING THE TRENCHES", hamlet: "BUILDING THE HAMLET" }[TH.layout] || "BUILDING VILLAGE");
   const stat = new THREE.Group(); ({ farm, fields, hamlet }[TH.layout] || village)(stat);
-  // (some towns have a compound behind them: the town's own, so always the same towns)
-  COMPOUND.on = false; if (!(WATER && Math.abs(WATER.z - 100) < WATER.w + 30) && (Q_.has("compound") || (!Q_.has("nocompound") && (TH.compound !== undefined ? TH.compound : rng() < 0.35)))) compound(stat);
+  if (DEFENDING) clearCamp(stat);
+  // (some towns have a compound behind them: the town's own, so always the same towns. Not in a town you hold)
+  COMPOUND.on = false; if (!DEFENDING && !(WATER && Math.abs(WATER.z - 100) < WATER.w + 30) && (Q_.has("compound") || (!Q_.has("nocompound") && (TH.compound !== undefined ? TH.compound : rng() < 0.35)))) compound(stat);
   fieldworks(stat, scene);
   step(0.4, "PLACING COVER");
   await props(scene, stat);
@@ -601,8 +609,17 @@ function water(scene) {
 const loader = new GLTFLoader();
 const propCache = {};
 async function prop(id) { return propCache[id] || (propCache[id] = loader.loadAsync(`models/props/${id}.glb`).then(g => g.scene)); }
+// defending: the camp's ground cleared of the town that stood there (houses, walls, fences, their cover and rooms)
+function clearCamp(stat) {
+  const m = 5, inC = (x, z) => inCamp(x, z, m), box = new THREE.Box3(), c = new THREE.Vector3();
+  stat.updateMatrixWorld(true);
+  for (const o of stat.children.slice()) { box.setFromObject(o); if (box.isEmpty()) continue; box.getCenter(c); if (inC(c.x, c.z)) stat.remove(o); }
+  const keep = (A, at) => { for (let i = A.length - 1; i >= 0; i--) { const [x, z] = at(A[i]); if (inC(x, z)) A.splice(i, 1); } };
+  keep(COLLIDE, b => [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2]); keep(BLOCK, b => [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2]);
+  keep(COVER, v => [v.p.x, v.p.z]); keep(INTERIORS, v => [v.x, v.z]); keep(HOUSES, v => [v.x, v.z]); keep(PLANT, v => [v[0], v[1]]);
+}
 async function props(scene, stat) {
-  const place = async (id, x, z, ry, s = 1, opts = {}) => {
+  const place0 = async (id, x, z, ry, s = 1, opts = {}) => {
     const src = await prop(id), o = (opts.only ? (() => { const g = new THREE.Group(); src.traverse(m => { if (m.isMesh && opts.only.test(m.name)) { const c = m.clone(); m.updateWorldMatrix(true, false); c.applyMatrix4(m.matrixWorld.clone()); g.add(c); } }); return g; })() : src.clone(true));
     if (opts.shift) o.children.forEach(c => c.position.add(opts.shift));
     const y = height(x, z) + (opts.dy || 0); o.position.set(x, y, z); o.rotation.y = ry; o.scale.setScalar(s); stat.add(o);
@@ -611,6 +628,9 @@ async function props(scene, stat) {
     if (opts.cover) COVER.push({ p: new THREE.Vector3(x + Math.sin(ry) * opts.cover, 0, z + Math.cos(ry) * opts.cover), low: true });
     return o;
   };
+  // (defending, the town's own things aren't put down on the camp's ground: only the camp's)
+  let camping = false;
+  const place = (id, x, z, ry, s = 1, opts = {}) => DEFENDING && !camping && inCamp(x, z, 4) ? Promise.resolve(new THREE.Group()) : place0(id, x, z, ry, s, opts);
   const cz = -66, cx = roadX(cz);
   // the checkpoint: concrete blocks staggered across the road (a chicane), crates and cans behind the sandbags
   for (const [dx, dz, r] of [[-2.2, 0, 0], [2.4, 4.5, 0.05], [-0.8, 9, -0.05]]) await place(dz === 4.5 ? "concrete_road_barrier_02" : "concrete_road_barrier", cx + dx, cz + dz, r, 1.35, { box: [0.8, 0.3, 0.85], kind: "wall", cover: -0.9 });
@@ -653,7 +673,7 @@ async function props(scene, stat) {
     wires.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.009, 4));
   }
   scene.add(new THREE.Mesh(mergeGeometries(wires), wm));
-  await base(stat, place);
+  camping = true; await base(stat, place); camping = false;
 }
 
 // ---------------------------------------------------------------------------------------------------- the base
@@ -732,6 +752,16 @@ async function base(stat, place) {
   for (const [geos, m] of [[sideGeos, M2.side], [topGeos, M2.top]]) { const ms = new THREE.Mesh(mergeGeometries(geos), m); ms.castShadow = ms.receiveShadow = true; stat.add(ms); }
   // sandbags either side of the north gate, outside
   sandbags(stat, B.x - 3.6, B.z + B.hd + 1.4, 0, 2.6, 4); sandbags(stat, B.x + 3.6, B.z + B.hd + 1.4, 0, 2.6, 4);
+  // the base's machine guns: a nest outside each north corner, an L of sandbags round a gun on its tripod, laid out
+  // over the ground toward the village and its side (a man of the base on each; you can take one: drive.js)
+  B.mgs = [];
+  for (const sx of [-1, 1]) {
+    const gx = B.x + sx * (B.hw - 1.6), gz = B.z + B.hd + 2.4;
+    sandbags(stat, gx, gz + 1.3, 0, 3.6, 4); sandbags(stat, gx + sx * 1.9, gz + 0.1, Math.PI / 2, 2.8, 4);
+    const gp = new THREE.Vector3(gx, 0, gz); gp.y = height(gx, gz);
+    const yaw = sx * 0.35;   // (out over the corner: ahead, and the flank its side)
+    B.mgs.push({ p: gp, yaw, gun: mgModel(stat, gp, yaw), man: new THREE.Vector3(gx - Math.sin(yaw) * 0.95, 0, gz - Math.cos(yaw) * 0.95) });
+  }
   // the tents (olive canvas, a little sun-faded)
   const cloth = new THREE.MeshStandardMaterial({ color: 0x5d5f47, roughness: 0.96, side: THREE.DoubleSide, normalMap: tex("brown_mud_02", "nor"), normalScale: new THREE.Vector2(0.25, 0.25) });
   const ax = B.x - 6, az = B.z - 4.5;

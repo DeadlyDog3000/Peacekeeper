@@ -17,7 +17,7 @@ import { post, renderFrame } from "../rk/post.js";
 import { TH } from "./theatre.js";
 import { route, navFrame } from "./nav.js";
 import { wheel, ICON } from "./radial.js";
-import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound } from "./world.js";
+import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound, DEFENDING } from "./world.js";
 import { loadOperatorAssets, operatorTemplate, Operator } from "../operator.js";
 import * as C from "../campaign.js";
 import { loadVehicles } from "./vehicles.js";
@@ -57,7 +57,8 @@ if (!GUEST && INTENSITY > 1) {
   ORDER.tanks = 1 + Math.floor((INTENSITY - 1) / 2); ORDER.helis = Math.max(1, INTENSITY - 2);
   if (ORDER.hostiles) ORDER.hostiles = Math.round(ORDER.hostiles * (1 + (INTENSITY - 1) * 0.12));
 }
-const MISSION = C.KINDS[ORDER.kind];
+// (a town you hold: the base is in its streets, and there's no taking it first)
+const MISSION = DEFENDING && ORDER.kind === "defend" ? { ...C.KINDS.defend, name: "HOLD THE TOWN", text: "The town is ours, the base in its streets. Hold it: they're coming from the north and round the sides, and more behind them." } : C.KINDS[ORDER.kind];
 // first aid: what's in the pack
 const MED = { get bandage() { return PRO.pack.filter(i => i.kind === "bandage").length; }, get dressing() { return PRO.pack.filter(i => i.kind === "dressing").length; },
   use(k) { const i = PRO.pack.findIndex(x => x.kind === k); if (i >= 0) { PRO.pack.splice(i, 1); if (C.PRICE[k] && (k === "fpv" || k === "recon")) S.drones = (S.drones || 0) + C.PRICE[k]; } C.save(); } };
@@ -123,8 +124,8 @@ async function start() {
   initDrive({ scene, units, player: () => player, hurt, kill, toast, cast, S, VIEW, IN, damageFlash, updateMoney, clearVillage, animate, VILLAGE: (Q.get("name") || "").toUpperCase() });
   if (COOP) initCoop({ role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate,
     sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
-    layout: TH.layout, seed: TH.seed, chat: chatLine, point: Q.get("point") || "",
-    goto: (sector, name, lay, seed, point) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); if (lay) { q.set("lay", lay); q.set("seed", seed); } if (point) q.set("point", point); else if (point === "") q.delete("point"); location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
+    layout: TH.layout, seed: TH.seed, chat: chatLine, point: Q.get("point") || "", defend: DEFENDING,
+    goto: (sector, name, lay, seed, point, kind) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); if (lay) { q.set("lay", lay); q.set("seed", seed); } if (point) q.set("point", point); else if (point === "") q.delete("point"); if (kind) q.set("kind", kind); else if (kind === "") q.delete("kind"); location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
     credit: head => { S.kills++; player.kills = (player.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); } });
   await rackGuns();
   if (CINE && post.on) {
@@ -188,10 +189,15 @@ function spawn(blue, mates, reds) {
   PRO.squad.forEach((m, i) => { const [dx, dz] = SLOTS[i]; const T = mates[i]; T.gun = m.gun; T.att = m.att;
     const u = new Unit(T, "blue", m.name, new THREE.Vector3(s0.x + dx, 0, s0.z + dz), 0); u.ai.slot = new THREE.Vector3(dx * 1.4, 0, dz);
     u.man = m; u.ms = C.manStats(m); u.kills = 0; u.idx = i; });
+  // the base's machine gunners: a man of the base on each gun in its nests (drive.js works the guns), not of the squad
+  (BASE.mgs || []).forEach((g, i) => { const T = mates[(mates.length - 1 - i + mates.length) % mates.length], u = new Unit(T, "blue", "MG GUNNER", g.man.clone(), g.yaw);
+    u.crew = true; u.ai.gunner = g; u.ai.post = g.man.clone(); g.crew = u; });
   const red = reds[0]; S.reds = reds;
   // the hostiles, at the corners of the houses and behind the sandbags, facing south
   const nRed = ORDER.hostiles || 9 + ORDER.diff * 2;
   // (seven in ten at the windows inside the houses, front and back, the rest outside at the corners and the bags)
+  // (defending a town of the war: the town is yours, the base in it; they come at it from the north and round the sides)
+  if (DEFENDING) { attackers(reds, nRed); return; }
   const sh = a => a.sort(() => Math.random() - 0.5), inner = sh(COVER.filter(c => c.in && c.p.z > -75 && c.p.z < 60)), outer = sh(COVER.filter(c => !c.in && c.p.z > -75 && c.p.z < 45));
   const posts = inner.slice(0, Math.round(nRed * 0.7)).concat(outer, inner.slice(Math.round(nRed * 0.7))), taken = [];
   for (const c of posts) { if (taken.length >= nRed) break; if (taken.some(t => t.distanceTo(c.p) < (c.in ? 2.2 : 9))) continue; taken.push(c.p); }
@@ -211,6 +217,19 @@ function spawn(blue, mates, reds) {
   const reds0 = units.filter(u => u.team === "red");
   if (ORDER.kind === "hvt" && reds0.length) { const u = reds0.sort((a, b) => b.pos.z - a.pos.z)[0]; u.name = "COMMANDER"; u.hp = 160; u.ai.flank = false; S.hvt = u; }
   if (ORDER.kind === "raid") cache();
+}
+// the attack on a town you hold: the first wave out in the fields to the north, a few working round the flanks, all
+// coming on into the streets; then the waves after it (wave2, wave3) as before
+function attackers(reds, n) {
+  toast(`HOLD ${(Q.get("name") || "THE TOWN").toUpperCase()} · THEY'RE COMING FROM THE NORTH`);
+  for (let i = 0; i < n; i++) {
+    const flank = i % 4 === 3, side = i % 8 === 3 ? -1 : 1;
+    const z = flank ? 40 + Math.random() * 60 : 150 + Math.random() * 60, x = flank ? side * (110 + Math.random() * 40) : roadX(z) + (Math.random() - 0.5) * 120;
+    const u = new Unit(reds[i % reds.length], "red", "HOSTILE", new THREE.Vector3(x, 0, z), flank ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : Math.PI);
+    u.ai.alert = 25; u.ai.heard = new THREE.Vector3(roadX(0) + (Math.random() - 0.5) * 40, 0, -10 + Math.random() * 50); u.ai.flank = flank;
+    // (they come on by bounds, cover to cover, at where the squad is: in no hurry all at once)
+    u.ai.push = true; u.ai.react = 0.5; u.ai.goalT = 1 + Math.random() * 10;
+  }
 }
 // the weapons cache: crates under a tarp at a corner of a house in the village
 function cache() {
@@ -429,7 +448,8 @@ function kill(v, by, head = false) {
 }
 // pay in the field: added to what the battle's worth, settled at its end
 let earnT = 0;
-function earn(n, why) { S.pay += n; const e = $("money"); updateMoney(); const em = e.querySelector("em"); if (em) { em.textContent = `+$${n} ${why}`; em.classList.add("on"); clearTimeout(earnT); earnT = setTimeout(() => em.classList.remove("on"), 1600); } }
+// (paid the moment it's earned: into the money and the saved game at once, not held for the end of the battle)
+function earn(n, why) { PRO.money += n; PRO.earned = (PRO.earned || 0) + n; S.banked = (S.banked || 0) + n; C.save(); const e = $("money"); updateMoney(); const em = e.querySelector("em"); if (em) { em.textContent = `+$${n} ${why}`; em.classList.add("on"); clearTimeout(earnT); earnT = setTimeout(() => em.classList.remove("on"), 1600); } }
 function updateMoney() { const e = $("money"); if (!e.firstChild) e.innerHTML = "<b></b><em></em>"; e.querySelector("b").textContent = "$" + (PRO.money + S.pay).toLocaleString("en-US"); }
 
 // ---------------------------------------------------------------------------------------------------- AI
@@ -463,7 +483,10 @@ function think(u, dt) {
   const T = A.target && A.target.alive ? A.target : null;
   // where to go
   let goal = null, run = false;
-  if (u.team === "blue") {
+  if (u.team === "blue" && A.gunner) {
+    // (a gunner of the base: at his gun, or a step off it while you have it; drive.js turns him with it)
+    u.crouch = false; u.prone = false;
+  } else if (u.team === "blue") {
     const O = S.sq; let dest, low = false;
     if (O.mode === "follow" || !player.alive) {
       // (with the squad leader: a slot beside and behind him, turned the way he's going — not the way he's looking, so
@@ -605,7 +628,7 @@ function squadHeading() {
 }
 // orders to the squad: Z follow me, L move there, T assault there (by bounds), H hold where you are
 function order(mode) {
-  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive); if (!mates.length) return;
+  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && u.alive); if (!mates.length) return;
   if (!LOADOUT.orders.includes(mode)) { toast(`${C.ORDERS[mode].name} · NOT ON YOUR RADIO`); return; }
   // (suppressing: they stay where they are and fire at the place for eight seconds)
   if (mode === "suppress") { S.sq.fireAt = crosshairPoint(); S.sq.fireT = 8; S.loud = true; toast("SQUAD · SUPPRESS THAT POSITION"); FX.clickSound("empty"); return; }
@@ -633,7 +656,7 @@ function order(mode) {
 // the house, bounding when they're shot at, and on to the next once they're all there and nobody of theirs is left
 // within twenty metres of it. Done when every house is clear (or any other order, Z to have them back with you).
 function clearVillage() {
-  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive && !u.aboard); if (!mates.length) { toast("NO SQUAD TO SEND"); return; }
+  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && u.alive && !u.aboard); if (!mates.length) { toast("NO SQUAD TO SEND"); return; }
   S.sq.mode = "clear"; S.sq.flank = null; S.sq.at = null; S.sq.house = null; S.sq.cleared = S.sq.cleared || [];
   for (const u of mates) { u.ai.spot = null; u.ai.fcover = null; }
   toast("SQUAD · CLEAR THE HOUSES · ONE BY ONE"); FX.clickSound("empty"); FX.radioSound();
@@ -641,7 +664,7 @@ function clearVillage() {
 function clearStep(dt) {
   const O = S.sq; if (O.mode !== "clear") return;
   O.clearT = (O.clearT || 0) - dt; if (O.clearT > 0) return; O.clearT = 0.5;
-  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive && !u.aboard); if (!mates.length) { O.mode = "follow"; return; }
+  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && u.alive && !u.aboard); if (!mates.length) { O.mode = "follow"; return; }
   const mid = mates.reduce((a, u) => a.add(u.pos), new THREE.Vector3()).multiplyScalar(1 / mates.length);
   const reds = units.filter(u => u.team === "red" && u.alive);
   // (this house done: every man at his place by it, and no one of theirs alive near it)
@@ -668,7 +691,7 @@ const VIEW = { yaw: 0, pitch: 0.02, aimK: 0, shake: 0, side: 1, fp: false, fpK: 
 // the action wheel (Tab, radial.js): the squad's orders, and first aid
 let WH = null;
 function wheelNodes() {
-  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && u.alive).length;
+  const mates = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && u.alive).length;
   const orders = Object.keys(C.ORDERS).map(k => { const o = C.ORDERS[k];
     return { label: o.name, short: o.name.replace(" THERE", "").replace(" ME", ""), desc: o.desc, icon: ICON[k],
       off: !mates ? "NO ONE LEFT TO ORDER" : !LOADOUT.orders.includes(k) ? "NOT ON YOUR RADIO · THE BARRACKS SELL IT" : null, act: () => order(k) }; });
@@ -1183,7 +1206,7 @@ function updateHud() {
   if (player.spare + player.mag < player.gun.magSize && !S.lowWarned) { S.lowWarned = true; toast("LOW ON AMMUNITION · RESUPPLY AT THE ARMOURY"); }
   if (player.spare + player.mag >= player.gun.magSize) S.lowWarned = false;
   // the squad
-  $("squad").innerHTML = units.filter(u => u.team === "blue" && !u.isPlayer).map(u => `<div class="sq${u.alive ? "" : " kia"}"><b>${u.name}</b><i style="width:${Math.max(0, u.hp)}%"></i><span>${u.alive ? (u.ai.target ? "ENGAGING" : { follow: "ON YOU", move: "MOVING", assault: "ASSAULT", hold: "HOLDING" }[S.sq.mode]) : "KIA"}</span></div>`).join("");
+  $("squad").innerHTML = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew).map(u => `<div class="sq${u.alive ? "" : " kia"}"><b>${u.name}</b><i style="width:${Math.max(0, u.hp)}%"></i><span>${u.alive ? (u.ai.target ? "ENGAGING" : { follow: "ON YOU", move: "MOVING", assault: "ASSAULT", hold: "HOLDING" }[S.sq.mode]) : "KIA"}</span></div>`).join("");
   // compass
   const deg = ((-VIEW.yaw * 180 / Math.PI) % 360 + 360) % 360;
   $("compass").style.backgroundPositionX = `${-deg * 4 + 200}px`; $("heading").textContent = String(Math.round(deg)).padStart(3, "0");
@@ -1192,7 +1215,7 @@ function updateHud() {
 }
 // the squad's names over their heads
 function markers() {
-  const box = $("marks"); if (!box.children.length) { for (const u of units) if ((u.team === "blue" && !u.isPlayer) || u === S.hvt) { const d = document.createElement("div"); d.className = "mk" + (u === S.hvt ? " hvt" : ""); d.textContent = u === S.hvt ? "HVT" : u.name; box.appendChild(d); u.mk = d; }
+  const box = $("marks"); if (!box.children.length) { for (const u of units) if ((u.team === "blue" && !u.isPlayer && !u.crew) || u === S.hvt) { const d = document.createElement("div"); d.className = "mk" + (u === S.hvt ? " hvt" : ""); d.textContent = u === S.hvt ? "HVT" : u.name; box.appendChild(d); u.mk = d; }
     if (S.cache) { const d = document.createElement("div"); d.className = "mk obj"; d.textContent = "CACHE"; box.appendChild(d); S.cache.mk = d; } }
   // (the objective's marker, and where the squad was sent)
   const pin = (el, p, label) => { const v = p.clone().project(camera), on = !!p && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && !S.paused && !($("scope").className);
@@ -1225,7 +1248,7 @@ function end(won) {
   const secs = Math.round((performance.now() - S.t0) / 1000);
   $("endTitle").textContent = won ? "SECTOR SECURED" : "KILLED IN ACTION"; $("end").classList.toggle("won", won);
   $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
-  const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER, town: !!Q.get("point"), coop: !!COOP, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
+  const men = units.filter(u => u.man), res = C.settle({ won, banked: true, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER, town: !!Q.get("point"), coop: !!COOP, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
   // (back at the base the pack is made up again as it went in; what it cost comes off the pay shown)
   const rs = C.restock(PACK0); if (rs.cost || rs.short) { res.lines.push({ t: `PACK RESTOCKED${rs.bought ? ` · ${rs.bought} BOUGHT AGAIN` : ""}${rs.short ? ` · ${rs.short} NOT AFFORDED` : ""}`, v: -rs.cost }); res.pay -= rs.cost; res.money -= rs.cost; }
   const blue = units.filter(u => u.team === "blue" && !u.proxy);
@@ -1248,7 +1271,7 @@ function end(won) {
       <div class="ep-stats">${stats.map(([k, v, u], i) => `<div style="animation-delay:${0.7 + i * 0.12}s"><b data-n="${v}">0</b><em>${u}</em><span>${k}</span></div>`).join("")}</div>
       <div class="ep-cols">
         <div class="ep-pay"><h2>PAY</h2>${ledger}
-          <div class="lg tot ${res.forfeit ? "void" : ""}" style="animation-delay:${tDelay}s"><span>${res.forfeit ? "FORFEIT · THE DEAD ARE NOT PAID" : "TOTAL"}</span><i></i><b data-n="${res.pay}" data-d="${tDelay}">$0</b></div>
+          <div class="lg tot ${res.forfeit ? "void" : ""}" style="animation-delay:${tDelay}s"><span>${res.forfeit ? "FORFEIT · ONLY THE KILLS WERE PAID" : "TOTAL"}</span><i></i><b data-n="${res.pay}" data-d="${tDelay}">$0</b></div>
           <div class="ep-bal" style="animation-delay:${tDelay + 0.3}s">FUNDS NOW <b>${fmt(res.money)}</b></div></div>
         <div class="ep-roll"><h2>SQUAD</h2>${roll}</div>
       </div>
@@ -1269,7 +1292,7 @@ function end(won) {
   $("end").classList.add("on");
 }
 // (on his death the pay he was earning is gone: the counter back to what he had)
-function updateMoneyDead() { S.pay = 0; updateMoney(); const em = $("money").querySelector("em"); if (em) { em.textContent = "PAY FORFEIT"; em.classList.add("on"); } }
+function updateMoneyDead() { S.pay = 0; updateMoney(); const em = $("money").querySelector("em"); if (em) { em.textContent = "CONTRACT FORFEIT"; em.classList.add("on"); } }
 
 // the debug handle (as the menu has __pm)
 window.__bt = { get WH() { return WH; }, end: won => end(won), step(n) { STEP_DT = 1 / 30; try { for (let i = 0; i < n; i++) frame(); } finally { STEP_DT = 0; } }, meet, TARGETS, get player() { return player; }, units, S, VIEW, IN, MED, LOADOUT, PRO, ORDER, order, blowCache, via, inBase, get camera() { return camera; }, get scene() { return scene; }, cast, pause, end, switchTo, reload, treat, openArmoury, closeArmoury, scopeView, SCV, kill, get renderer() { return renderer; }, THREE };

@@ -314,8 +314,10 @@ export function freeBattle(kind = "secure") { const diff = 1 + Math.floor(Math.r
 // the battle's end: pay, the dead struck off, the orders renewed
 // (killed, he's paid nothing at all: not for his kills, the squad's, the survivors or the contract)
 // (a battle won pays back every drone flown in it, as kit the contract covers)
-export function settle({ won, kills, heads, squadKills = 0, bonus = 0, drones = 0, order, squad, dead = false, met = 0, town = false, coop = false }) {
+export function settle({ won, banked = false, kills, heads, squadKills = 0, bonus = 0, drones = 0, order, squad, dead = false, met = 0, town = false, coop = false }) {
   const p = load(); let pay = kills * PAY.kill + heads * PAY.head + squadKills * PAY.squad + bonus;
+  // (the kills and the objectives were paid as they came, in the battle (banked): counted in the ledger, not paid twice)
+  const paid = banked ? pay : 0;
   const alive = squad.filter(s => s.alive);
   pay += alive.length * PAY.survivor;
   // (the ledger, line by line, for the report)
@@ -325,11 +327,11 @@ export function settle({ won, kills, heads, squadKills = 0, bonus = 0, drones = 
   if (won && order) { pay += order.pay; lines.push({ t: "CONTRACT · " + (KINDS[order.kind] || { name: "ORDERS" }).name, v: order.pay }); }
   if (order && met) { const h = Math.round(order.pay * HAZARD * met / 50) * 50; pay += h; lines.push({ t: `HAZARD PAY · ${met} THREAT${met > 1 ? "S" : ""} MET`, v: h }); }
   // (killed alone, the pay is forfeit; in co-op the squad brings you home and you're paid for what you did)
-  if (dead && !coop) pay = 0;
+  if (dead && !coop) pay = paid;
   // (a town taken on the war map: the front moves, and the men who moved it are paid for it)
   if (won && town) { pay += TOWN_PRIZE; lines.push({ t: "TOWN TAKEN · THE FRONT MOVES", v: TOWN_PRIZE }); }
   if (won && drones) { pay += drones; lines.push({ t: "DRONES PAID BACK", v: drones }); }
-  p.money += pay; p.earned += pay; p.battles++; p.kills += kills; if (won) p.won++;
+  p.money += pay - paid; p.earned += pay - paid; p.battles++; p.kills += kills; if (won) p.won++;
   for (const s of squad) { const m = p.squad.find(x => x.id === s.id); if (!m) continue; m.battles++; m.kills += s.kills || 0; }
   const lost = squad.filter(s => !s.alive).map(s => s.id);
   p.squad = p.squad.filter(m => !lost.includes(m.id));
