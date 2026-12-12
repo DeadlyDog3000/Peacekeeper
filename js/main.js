@@ -9,7 +9,7 @@ import { CAMOS, camoCanvas } from "./camo.js";
 import { startMusic, setMusicVolume, renderMusic } from "./music.js";
 import { setClickVolume } from "./clicks.js";
 import { loadProjection, buildMap, sectorOf } from "./warmap.js";
-import { getWar, lastWar, keepBeating, room, newCode, deployTo } from "./net.js";
+import { getWar, lastWar, keepBeating, room, newCode, deployTo, LIVE, STALE, testing } from "./net.js";
 import * as W from "./war.js";
 
 const $ = id => document.getElementById(id);
@@ -85,7 +85,7 @@ function redraw(force) {
   if ($("warMap").classList.contains("on")) big.update(S, now);
   const ours = W.POINTS.filter(p => S.own[p.id] === "ua").length;
   $("stSectors").textContent = Object.keys(S.ops).length; $("stOnline").textContent = mode === "global" ? (GLOBAL && typeof GLOBAL.online === "number" ? GLOBAL.online.toLocaleString() : "—") : "1";
-  $("wmHeld").textContent = `${ours} OF ${W.POINTS.length} TOWNS HELD`;
+  $("wmHeld").textContent = `${ours} OF ${W.POINTS.length} TOWNS HELD` + (mode === "global" && !testing && Date.now() - LIVE.at > 40e3 ? (STALE ? " · APP TOO OLD" : " · OFFLINE, AS LAST SEEN") : "");
   if (!$("miniSector").matches(":hover")) $("miniSector").textContent = warLine();
   if (chosen) pick(chosen, true);
   alerts(); battles();

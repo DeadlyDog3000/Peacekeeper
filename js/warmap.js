@@ -60,13 +60,30 @@ function nearest() {
   for (let j = 0; j < G.ny; j++) for (let i = 0; i < G.nx; i++) {
     const lon = G.lon0 + (i + 0.5) * G.d, lat = G.lat0 + (j + 0.5) * G.d; let b = -1, bd = 1.0;
     for (let k = 0; k < POINTS.length; k++) { const d = Math.hypot((POINTS[k].at[0] - lon) * COS, POINTS[k].at[1] - lat); if (d < bd) { bd = d; b = k; } }
-    NEAR[j * G.nx + i] = b >= 0 && !pIn[b] ? b : b >= 0 && !inUkr(lon, lat) ? -2 : b;
+    // (a town over the border holds the ground just round it, not half a province)
+    NEAR[j * G.nx + i] = b >= 0 && !pIn[b] ? (bd < 0.42 ? b : -2) : b >= 0 && !inUkr(lon, lat) ? -2 : b;
   }
   return NEAR;
+}
+// (a scrap of ground with no town of its own in it — left behind when the towns around it changed hands — goes to
+// the side all round it, so the map never shows slivers and islands that nobody holds)
+const HAS = (() => { let m = null; return () => m || (m = (() => { const N = nearest(), t = new Uint8Array(N.length);
+  POINTS.forEach((p, k) => { const i = Math.floor((p.at[0] - G.lon0) / G.d), j = Math.floor((p.at[1] - G.lat0) / G.d); if (i >= 0 && j >= 0 && i < G.nx && j < G.ny) t[j * G.nx + i] = 1; }); return t; })()); })();
+export let TIDIED = 0;
+function tidy(side) {
+  const T = HAS(), seen = new Int32Array(side.length).fill(-1), q = new Int32Array(side.length); TIDIED = 0;
+  for (let s0 = 0; s0 < side.length; s0++) { const v = side[s0]; if (!v || seen[s0] >= 0) continue;
+    let h = 0, t = 0, town = false; const nbr = { 1: 0, 2: 0 }; q[t++] = s0; seen[s0] = s0;
+    while (h < t) { const c = q[h++]; if (T[c]) town = true; const i = c % G.nx, j = (c - i) / G.nx;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= G.nx || b >= G.ny) continue;
+        const n = b * G.nx + a, w = side[n]; if (w === v) { if (seen[n] < 0) { seen[n] = s0; q[t++] = n; } } else if (w) nbr[w]++; } }
+    // (Russia's own ground beyond the border has no towns of ours to lose; it stays)
+    if (!town && nbr[3 - v] > 0 && t < 4000) { for (let k = 0; k < t; k++) side[q[k]] = 3 - v; TIDIED += t; } }
 }
 export function ground(S) {
   const N = nearest(), side = new Int8Array(G.nx * G.ny);   // 0 none, 1 ours, 2 theirs
   for (let c = 0; c < N.length; c++) if (N[c] >= 0) side[c] = S.own[POINTS[N[c]].id] === "ru" ? 2 : 1; else if (N[c] === -2) side[c] = 2;
+  tidy(side);
   // the fill, a rectangle for each run of a row
   const runs = { 1: [], 2: [] };
   for (let j = 0; j < G.ny; j++) { let i = 0; while (i < G.nx) { const v = side[j * G.nx + i]; let e = i + 1; while (e < G.nx && side[j * G.nx + e] === v) e++; if (v) runs[v].push([i, e, j]); i = e; } }

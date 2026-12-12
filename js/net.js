@@ -10,26 +10,55 @@ export const lastWar = () => { try { return JSON.parse(localStorage.getItem(WAR_
 // (test runs never count, never move the war — unless they're pointed at a test server on this machine)
 export const testing = /[?&](god|noai|threat|nonet)/.test(location.search) && !/^http:\/\/127\.0\.0\.1/.test(SERVER);
 
+// (the first apps, before 0.3.5, block every line to the server from inside: no update to the game can open it again, only
+// the new app. When that happens, say so, and where to get it — the alpha code they have still works)
+export let STALE = false;
+const NEW_APP = "https://deadlydog3000.github.io/deadlydog-productions/peacekeeper.html";
+addEventListener("securitypolicyviolation", e => {
+  const host = new URL(SERVER).host;
+  if (STALE || !/^connect-src/.test(e.effectiveDirective || e.violatedDirective || "") || !String(e.blockedURI || "").includes(host)) return;
+  STALE = true;
+  const b = document.createElement("div"); b.id = "staleApp";
+  b.style.cssText = "position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;background:#2a0d08;border:1px solid #ff5b3a;color:#ffd9cf;font:600 12px/1.5 'Oswald',sans-serif;letter-spacing:.08em;padding:10px 14px;display:flex;gap:14px;align-items:center;max-width:90vw";
+  b.innerHTML = "<span>THIS COPY OF PEACEKEEPER IS TOO OLD TO REACH THE WAR SERVER. DOWNLOAD THE NEW APP — YOUR ALPHA CODE STILL WORKS.</span>";
+  const go = document.createElement("button"); go.textContent = "GET THE NEW APP"; go.style.cssText = "background:#ff5b3a;color:#140604;border:0;font:inherit;padding:6px 10px;cursor:pointer";
+  go.onclick = () => window.open(NEW_APP, "_blank"); b.appendChild(go); document.body.appendChild(b);
+});
+// (when the server last answered: the global map says so when it's showing an old copy)
+export const LIVE = { at: Date.now() };
 async function call(path, body, ms = 4000) {
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms); LIVE.status = 0;
   try { const r = await fetch(SERVER + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ac.signal } : { signal: ac.signal });
-    if (!r.ok && r.status !== 429) return null; const j = await r.json(); if (j && j.points) try { localStorage.setItem(WAR_KEY, JSON.stringify(j)); } catch {} return j; }
+    LIVE.at = Date.now(); LIVE.status = r.status; if (!r.ok && r.status !== 429) return null; const j = await r.json(); if (j && j.points) try { localStorage.setItem(WAR_KEY, JSON.stringify(j)); } catch {} return j; }
   catch { return null; } finally { clearTimeout(t); }
 }
 export const getWar = () => testing ? Promise.resolve(lastWar()) : call("/pk/war");
 export const beat = () => testing ? Promise.resolve(null) : call("/pk/beat", { id: myId });
-export const postResult = (point, won) => testing ? Promise.resolve(null) : call("/pk/result", { id: myId, point, won });
+// (a battle's end that didn't reach the server — the network down as it ended — is kept and sent again, so a town won is
+// never lost on the way; kept for an hour at most, the life of a battle)
+const OWED = "peacekeeper.owed";
+export async function postResult(point, won) {
+  if (testing) return null;
+  const j = await call("/pk/result", { id: myId, point, won }, 8000);
+  if (!LIVE.status || LIVE.status === 429) try { localStorage.setItem(OWED, JSON.stringify({ point, won, at: Date.now() })); } catch {}
+  return j;
+}
+export async function payDebts() {
+  let o = null; try { o = JSON.parse(localStorage.getItem(OWED) || "null"); } catch {}
+  if (!o || testing) return; if (Date.now() - o.at > 3600e3) { try { localStorage.removeItem(OWED); } catch {} return; }
+  const j = await call("/pk/result", { id: myId, point: o.point, won: o.won }, 8000); if (LIVE.status && LIVE.status !== 429) try { localStorage.removeItem(OWED); } catch {}
+}
 // into the battle at a town of the global war: its room, and whether this player hosts it or joins it
 export async function deployTo(point) {
   if (testing) return { error: "TEST RUNS DON'T FIGHT IN THE GLOBAL WAR" };
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 5000);
   try { const r = await fetch(SERVER + "/pk/deploy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: myId, point }), signal: ac.signal });
     const j = await r.json(); if (j.war) try { localStorage.setItem(WAR_KEY, JSON.stringify(j.war)); } catch {} return j; }
-  catch { return { error: "THE SERVER CAN'T BE REACHED" }; } finally { clearTimeout(t); }
+  catch { return { error: STALE ? "THIS APP IS TOO OLD — DOWNLOAD THE NEW ONE" : "THE SERVER CAN'T BE REACHED" }; } finally { clearTimeout(t); }
 }
 // a beat now and every minute while this page is open
 // (every fifteen seconds: the war's clocks run in minutes)
-export function keepBeating(onWar) { const go = () => beat().then(w => w && onWar && onWar(w)); go(); return setInterval(go, 15e3); }
+export function keepBeating(onWar) { const go = () => payDebts().then(beat).then(w => w && onWar && onWar(w)); go(); return setInterval(go, 15e3); }
 
 // ---- co-op: a room on the server. The host's battle is the real one; it sends, the guests listen and send back their
 // own man. on(type, fn) for messages; send(obj) to the other side (the host may give `to` for one guest)
