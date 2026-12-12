@@ -1,0 +1,84 @@
+/* PEACEKEEPER — the battle's HUD: thin white type over the picture, nothing more than a soldier would know */
+body.battle { background: #0c0d0e; cursor: default; }
+#view { position: fixed; inset: 0; }
+#view canvas { display: block; }
+#hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(110,0,0,.75) 100%); transition: opacity .25s; }
+#dmg { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+#dmg::before { content: ""; position: absolute; left: -90px; top: -230px; width: 180px; height: 60px; opacity: 0;
+  background: radial-gradient(ellipse at 50% 0%, rgba(255,40,30,.85), rgba(255,40,30,0) 70%); }
+#dmg.on::before { animation: dmg 1.2s ease-out; }
+@keyframes dmg { 0% { opacity: 1; } 100% { opacity: 0; } }
+#marks .mk { position: fixed; left: 0; top: 0; font-size: 11px; letter-spacing: .2em; color: #e9f1ff; text-shadow: 0 1px 2px #000; pointer-events: none; white-space: nowrap; }
+#marks .mk::after { content: ""; display: block; margin: 3px auto 0; width: 0; height: 0; border: 5px solid transparent; border-top-color: #8fc0ff; }
+
+#hudTop { position: fixed; top: 18px; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+#compassBox { position: relative; width: 400px; height: 34px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+#compass { position: absolute; inset: 0 0 12px 0; background-repeat: repeat-x; opacity: .85; }
+#heading { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 500; letter-spacing: .1em; }
+#compassBox .tick { position: absolute; left: 50%; top: 0; width: 1px; height: 22px; background: var(--accent); }
+
+#objective { position: fixed; top: 22px; left: 28px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+#objective .tag { font-size: 10px; letter-spacing: .38em; color: rgba(240,242,246,.6); }
+#objective b { font-size: 20px; font-weight: 600; letter-spacing: .12em; }
+#objective #objSub { font-size: 12px; letter-spacing: .22em; color: rgba(240,242,246,.8); }
+#feed { position: fixed; top: 24px; right: 28px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; }
+.kf { font-size: 12px; letter-spacing: .14em; padding: 4px 10px; background: rgba(8,9,11,.45); animation: kfin .2s ease-out; }
+.kf span { color: rgba(240,242,246,.5); font-size: 10px; margin: 0 6px; }
+.kf .blue { color: #9cc6ff; } .kf .red { color: #ff8a7a; } .kf.me { box-shadow: inset 2px 0 0 var(--accent); }
+@keyframes kfin { from { transform: translateX(20px); opacity: 0; } }
+#toast { position: fixed; top: 92px; left: 50%; transform: translateX(-50%); font-size: 15px; letter-spacing: .3em; font-weight: 500; padding: 8px 18px; background: rgba(8,9,11,.5); border-top: 1px solid rgba(240,242,246,.5);
+  opacity: 0; transition: opacity .4s; pointer-events: none; }
+#toast.on { opacity: 1; }
+
+#squad { position: fixed; left: 28px; bottom: 28px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.sq { display: grid; grid-template-columns: 78px 90px auto; align-items: center; gap: 10px; font-size: 11px; letter-spacing: .2em; }
+.sq b { font-weight: 500; color: #cfe2ff; }
+.sq i { display: block; height: 3px; background: #cfe2ff; box-shadow: 0 0 6px rgba(160,200,255,.6); }
+.sq span { color: rgba(240,242,246,.55); font-size: 10px; }
+.sq.kia { opacity: .45; } .sq.kia b { text-decoration: line-through; }
+#weapon { position: fixed; right: 30px; bottom: 26px; text-align: right; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+#weapon .ammo { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; }
+#weapon .ammo b { font-size: 46px; font-weight: 500; line-height: 1; letter-spacing: .02em; }
+#weapon .ammo b.low { color: #ff8a7a; }
+#weapon .ammo span { opacity: .4; font-size: 20px; }
+#weapon .ammo em { font-style: normal; font-size: 20px; opacity: .7; }
+#gunName { font-size: 11px; letter-spacing: .4em; opacity: .7; margin-top: 4px; }
+#hp { width: 220px; height: 4px; margin-top: 12px; margin-left: auto; background: rgba(255,255,255,.12); }
+#hp i { display: block; height: 100%; width: 100%; background: var(--accent); box-shadow: 0 0 8px rgba(255,255,255,.5); transition: width .2s; }
+#hp.low i { background: #ff6a5a; box-shadow: 0 0 10px rgba(255,80,60,.7); }
+
+#cross { --s: 16px; position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+#cross i { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.55); }
+#cross i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-9px - var(--s)); }
+#cross i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--s); }
+#cross i:nth-child(3) { width: 9px; height: 2px; top: -1px; left: calc(-9px - var(--s)); }
+#cross i:nth-child(4) { width: 9px; height: 2px; top: -1px; left: var(--s); }
+#cross b { position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.55); }
+#cross.aim i { opacity: .55; }
+#hitmark { position: fixed; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; pointer-events: none; }
+#hitmark.on { opacity: 1; } #hitmark.kill i { background: #ff7a6a; }
+#hitmark i { position: absolute; width: 10px; height: 2px; background: #fff; left: -5px; top: -1px; }
+#hitmark i:nth-child(1) { transform: rotate(45deg) translateX(11px); } #hitmark i:nth-child(2) { transform: rotate(135deg) translateX(11px); }
+#hitmark i:nth-child(3) { transform: rotate(225deg) translateX(11px); } #hitmark i:nth-child(4) { transform: rotate(315deg) translateX(11px); }
+#reloadHint, #reloading { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); font-size: 12px; letter-spacing: .4em; opacity: 0; pointer-events: none; transition: opacity .2s; }
+#reloadHint.on, #reloading.on { opacity: .9; }
+
+#pause, #end { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(5,6,8,.62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+#pause.on, #end.on { opacity: 1; visibility: visible; }
+.pin { width: min(620px, 86vw); text-align: center; }
+.pin .logo { font-size: 26px; justify-content: center; display: flex; }
+.pin h1 { margin: 26px 0 6px; font-size: 54px; font-weight: 600; letter-spacing: .12em; }
+.pin p { margin: 0; font-size: 13px; letter-spacing: .3em; color: rgba(240,242,246,.7); }
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin: 34px 0 6px; font-size: 11px; letter-spacing: .2em; color: rgba(240,242,246,.6); }
+.keys b { color: var(--accent); font-weight: 500; margin-right: 6px; }
+.btns { display: flex; justify-content: center; gap: 14px; margin-top: 30px; }
+.btns .go { padding: 12px 26px; font-size: 13px; background: rgba(20,22,26,.7); border: 1px solid rgba(240,242,246,.6); color: var(--accent); cursor: pointer; font-family: var(--ui); letter-spacing: .2em; }
+.btns .go:hover { background: rgba(240,242,246,.14); }
+.btns .go.ghost { border-color: rgba(240,242,246,.22); color: rgba(240,242,246,.7); }
+#end h1 { color: #ff8a7a; } #end.won h1 { color: var(--accent); }
+#stats { display: flex; justify-content: center; gap: 46px; margin-top: 34px; }
+#stats div { display: flex; flex-direction: column; gap: 4px; }
+#stats b { font-size: 34px; font-weight: 500; }
+#stats span { font-size: 10px; letter-spacing: .34em; color: rgba(240,242,246,.55); }

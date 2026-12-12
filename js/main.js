@@ -63,7 +63,12 @@ function pick(s) {
   $("scHold").style.width = s.hold + "%"; $("scPct").textContent = `${s.hold}% / ${100 - s.hold}%`;
   $("deploy").disabled = false;
 }
-$("deploy").addEventListener("click", () => chosen && toast(`DEPLOYMENT TO ${chosen.name} — COMING SOON`));
+// DEPLOY: into the battle for the chosen sector (battle.html), the menu's ?mute carried over
+$("deploy").addEventListener("click", () => {
+  if (!chosen) return;
+  const q = new URLSearchParams({ sector: chosen.id || "", name: chosen.name }); if (new URLSearchParams(location.search).has("mute")) q.set("mute", "");
+  location.href = "battle.html?" + q.toString().replace(/mute=(&|$)/, "mute$1");
+});
 
 // ---- loadout
 function swatchBtn(label, on, paint, click) {

@@ -22,9 +22,9 @@ const THUMB = { len: [0.042, 0.032, 0.026], r: 0.0108 };
 let MAT = null, PAD = null, MAT_IN = null;
 function mats() {
   if (MAT) return;
-  // (tactical gloves: dark nylon backs, synthetic leather palms a shade lighter)
-  MAT = new THREE.MeshStandardMaterial({ color: 0x1c1c1a, roughness: 0.85 });
-  PAD = new THREE.MeshStandardMaterial({ color: 0x3a342a, roughness: 0.72 });
+  // (tactical gloves in coyote tan — black ones read as part of the black rifle they hold — with darker synthetic-leather palms and pads)
+  MAT = new THREE.MeshStandardMaterial({ color: 0x6a5840, roughness: 0.9 });
+  PAD = new THREE.MeshStandardMaterial({ color: 0x4a3e30, roughness: 0.76 });
 }
 const seg = (len, r, mat) => { const g = new THREE.CapsuleGeometry(r, Math.max(0.001, len - r * 0.6), 4, 10); g.translate(0, len / 2, 0); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m; };
 

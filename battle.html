@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Peacekeeper</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="battle.css">
+  <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body class="battle">
+  <div id="loading" role="status" aria-live="polite">
+    <div class="ldin">
+      <div class="logo">PEACE<span class="mark"></span>KEEPER</div>
+      <div class="sub">DEPLOYING</div>
+      <div class="ldbar"><i id="ldFill"></i></div>
+      <div class="ldrow"><span id="ldStep">ESTABLISHING UPLINK</span><b id="ldPct">0%</b></div>
+      <p class="ldtip" id="ldTip"></p>
+    </div>
+  </div>
+  <div id="view"></div>
+  <div id="hurt" aria-hidden="true"></div>
+  <div id="dmg" aria-hidden="true"></div>
+  <div id="marks" aria-hidden="true"></div>
+
+  <div id="hudTop">
+    <div id="compassBox"><div id="compass"></div><b id="heading">000</b><i class="tick"></i></div>
+  </div>
+  <div id="objective"><span class="tag">OBJECTIVE</span><b id="obj"></b><span id="objSub"></span></div>
+  <div id="feed"></div>
+  <div id="toast"></div>
+  <div id="squad"></div>
+  <div id="weapon">
+    <div class="ammo"><b id="ammo">30</b><span>/</span><em id="spare">150</em></div>
+    <div id="gunName">M4A1</div>
+    <div id="hp"><i id="hpFill"></i></div>
+  </div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="hitmark"><i></i><i></i><i></i><i></i></div>
+  <div id="reloadHint">R &nbsp;RELOAD</div>
+  <div id="reloading">RELOADING</div>
+
+  <div id="pause">
+    <div class="pin">
+      <div class="logo">PEACE<span class="mark"></span>KEEPER</div>
+      <h1 id="pauseTitle">PAUSED</h1>
+      <p id="pauseSub"></p>
+      <div class="keys"><span><b>WASD</b> MOVE</span><span><b>SHIFT</b> RUN</span><span><b>C</b> CROUCH</span><span><b>MOUSE</b> AIM</span><span><b>LMB</b> FIRE</span><span><b>RMB</b> SIGHTS</span><span><b>R</b> RELOAD</span><span><b>V</b> SHOULDER</span><span><b>ESC</b> PAUSE</span></div>
+      <div class="btns"><button class="go" id="resume">RESUME</button><button class="go ghost" id="leave">LEAVE TO WAR MAP</button></div>
+    </div>
+  </div>
+  <div id="end">
+    <div class="pin">
+      <h1 id="endTitle"></h1>
+      <p id="endSub"></p>
+      <div id="stats"></div>
+      <div class="btns"><button class="go" id="back">RETURN TO WAR MAP</button><button class="go ghost" id="again">REDEPLOY</button></div>
+    </div>
+  </div>
+  <script type="module" src="js/battle/battle.js"></script>
+</body>
+</html>

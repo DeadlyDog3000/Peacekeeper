@@ -1,0 +1,12 @@
+{
+  "name": "peacekeeper",
+  "productName": "Peacekeeper",
+  "version": "0.1.0",
+  "description": "Peacekeeper — DeadlyDog Productions",
+  "author": "Roan Fraese / DeadlyDog Productions",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "package": "node pack.js"
+  }
+}

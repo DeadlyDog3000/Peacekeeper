@@ -4,6 +4,10 @@ import * as THREE from "three";
 import { GLTFLoader } from "../lib/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "../lib/libs/meshopt_decoder.module.js";
 import { camoTexture } from "./camo.js";
+// (Forester: Reckoning's own shaders: its soft shadows, patched into three as it loads, and its finishing pass)
+import "./rk/aaa.js";
+import { setRenderer } from "./rk/core.js";
+import { post, renderFrame } from "./rk/post.js";
 import { fitHead } from "./face.js";
 import { makeGlove, wearGlove, wrap, meshDist, seatPalm } from "./hands.js";
 import { M, initMats, mesh, helmet, carrier, backpack, belt, kneepad, camoGear, loadGuns, boot, blouse } from "./kit.js";
@@ -26,9 +30,13 @@ export async function startSoldier() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.2;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;   // (Reckoning's: aaa.js softens its edge)
   renderer.setClearColor(0x000000, 0);
   host().appendChild(renderer.domElement);
+  setRenderer(renderer);
+  // (the finish: Reckoning's bloom, filmic grade, shade where things meet, lifted shadows, vignette and grain — over the
+  //  city drawn behind, so its clear parts are kept clear; ?nopost to compare)
+  post.keepAlpha = true; post.on = !Q.has("nopost"); post.adapt = false;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(26, 1, 0.1, 100);
   scene.environment = nightEnv();
@@ -49,8 +57,8 @@ function resize() {
   renderer.setSize(w, h); camera.aspect = w / h;
   // (framed from the knees up, the man a little low so the top bar has the sky)
   const narrow = w / h < 1.2;
-  camera.fov = narrow ? 30 : 19; camera.position.set(0, 1.36, narrow ? 4.6 : 4.15);
-  camera.lookAt(0, narrow ? 1.12 : 1.22, 0); camera.updateProjectionMatrix();
+  VIEW.fov = (narrow ? 30 : 19) * VIEW.fovK; VIEW.z = narrow ? 4.6 : 4.15; VIEW.look = narrow ? 1.12 : 1.22;
+  placeCamera();
   // (?cam=face, ?cam=side: close looks to judge the head and the kit by)
   const cam = Q.get("cam");
   if (cam === "face") { camera.fov = 7; camera.position.set(0.9, 1.68, 3.0); camera.lookAt(0, 1.63, 0); camera.updateProjectionMatrix(); }
@@ -63,6 +71,19 @@ function resize() {
   if (cam === "bootsS") { camera.fov = 14; camera.position.set(1.8, 0.3, 0.2); camera.lookAt(0, 0.15, 0); camera.updateProjectionMatrix(); }
   if (cam === "side") { camera.fov = 9; camera.position.set(3.2, 1.6, 0.4); camera.lookAt(0, 1.5, 0); camera.updateProjectionMatrix(); }
 }
+
+// ---- the view, and zooming in on him: the scroll wheel or a pinch brings the camera in (to 1.2 m off at the closest),
+// dragging up and down then moves it from his boots to his face; a double-click goes back out
+const VIEW = { fov: 19, fovK: 1, z: 4.15, look: 1.22, zoom: 0, zoomGoal: 0, focus: 1.45, focusGoal: 1.45 };
+function placeCamera() {
+  if (!camera || Q.get("cam")) return;
+  const k = VIEW.zoom, e = k * k * (3 - 2 * k);
+  const ly = VIEW.look + (VIEW.focus - VIEW.look) * e, z = VIEW.z + (1.25 - VIEW.z) * e;
+  camera.fov = VIEW.fov; camera.position.set(0, 1.36 + (VIEW.focus + 0.06 - 1.36) * e, z);
+  camera.lookAt(0, ly, 0); camera.updateProjectionMatrix();
+}
+function zoomBy(d) { VIEW.zoomGoal = Math.min(1, Math.max(0, VIEW.zoomGoal + d)); }
+export function zoomTo(k) { VIEW.zoomGoal = Math.min(1, Math.max(0, k)); }
 
 // a night sky to reflect: city glow low, cold blue above, a warm street lamp off to one side
 function nightEnv() {
@@ -228,7 +249,7 @@ function sleeve(side) {
   // (a fold or two where it's pushed up, and the glove's cuff over the wrist)
   for (const [y, r] of [[0.35, 0.043], [0.62, 0.039]]) mesh(new THREE.TorusGeometry(r, 0.0045, 6, 24), mat, 0, len * y, 0, g).rotation.x = Math.PI / 2;
   // the glove's cuff over the sleeve's end, on the forearm (in line with the arm), closed down to the wrist
-  const cuffMat = new THREE.MeshStandardMaterial({ color: 0x1c1c1a, roughness: 0.85, side: THREE.DoubleSide });
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0x6a5840, roughness: 0.9, side: THREE.DoubleSide });
   const cg = new THREE.CylinderGeometry(0.0335, 0.037, 0.06, 20, 1, true); cg.translate(0, len - 0.035, 0);
   mesh(cg, cuffMat, 0, 0, 0, g);
   const lip = new THREE.TorusGeometry(0.0365, 0.0025, 6, 24); lip.rotateX(Math.PI / 2); lip.translate(0, len - 0.064, 0);
@@ -398,23 +419,33 @@ function frame() {
   if (P.liveFace) P.liveFace(dt);
   if (model) {
     yaw += (yawGoal - yaw) * Math.min(1, dt * 6); model.rotation.y = yaw;
+    { const k = Math.min(1, dt * 7); VIEW.zoom += (VIEW.zoomGoal - VIEW.zoom) * k; VIEW.focus += (VIEW.focusGoal - VIEW.focus) * k; placeCamera(); }
     model.updateMatrixWorld(true);
     if (!Q.has("nopose")) { placeRifle(t); posArms(); }
     // (the head, when the clip turns it, eased back to look ahead with a slow scan)
     if (bones.head) { bones.head.rotation.y += Math.sin(t * 0.35) * 0.12 * 0.02; }
   }
-  renderer.render(scene, camera);
+  renderFrame(scene, camera);
   if (readyFrames > 0 && --readyFrames === 0 && onReady) onReady();
 }
 
 // drag to turn him
 function drag() {
   let down = null;
-  host().addEventListener("pointerdown", e => { down = { x: e.clientX, y: yawGoal }; host().setPointerCapture(e.pointerId); });
-  host().addEventListener("pointermove", e => { if (down) yawGoal = down.y + (e.clientX - down.x) * 0.008; });
+  host().addEventListener("pointerdown", e => { down = { x: e.clientX, cy: e.clientY, y: yawGoal, f: VIEW.focusGoal }; host().setPointerCapture(e.pointerId); });
+  host().addEventListener("pointermove", e => {
+    if (!down) return;
+    yawGoal = down.y + (e.clientX - down.x) * 0.008;
+    // (zoomed in, up and down runs the camera along him: boots to face)
+    if (VIEW.zoomGoal > 0.05) VIEW.focusGoal = Math.min(1.68, Math.max(0.2, down.f + (e.clientY - down.cy) * 0.004));
+  });
   host().addEventListener("pointerup", () => { down = null; });
+  // (a mouse wheel's clicks, a trackpad's scroll, and a pinch — which arrives as a wheel with ctrl held)
+  host().addEventListener("wheel", e => { e.preventDefault(); zoomBy(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)); }, { passive: false });
+  host().addEventListener("dblclick", () => { VIEW.zoomGoal = 0; VIEW.focusGoal = 1.45; });
+  addEventListener("keydown", e => { if (e.target.closest && e.target.closest("input")) return; if (e.key === "+" || e.key === "=") zoomBy(0.15); if (e.key === "-") zoomBy(-0.15); });
 }
 export function setYaw(y) { yawGoal = y; }
 export function soldierRenderer() { return renderer; }
 export function setShadows(lv) { if (!renderer) return; renderer.shadowMap.enabled = lv > 0; scene.traverse(o => { if (o.isLight && o.shadow) o.shadow.mapSize.set(lv > 1 ? 2048 : 1024, lv > 1 ? 2048 : 1024); if (o.material) o.material.needsUpdate = true; }); }
-export function setFov(f) { if (camera) { camera.fov = 19 * f / 75; camera.updateProjectionMatrix(); } }
+export function setFov(f) { VIEW.fovK = f / 75; if (camera) resize(); }

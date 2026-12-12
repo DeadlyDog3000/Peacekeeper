@@ -10,4 +10,17 @@ A modern war game on the eastern front, by DeadlyDog Productions. Plain HTML + t
 - `js/warmap.js` — the War Map (mini card and full screen): sides, front line, held ground, sectors, units
 - `data/europe.js` — country outlines from Natural Earth (public domain); rebuild with `node tools/geo.mjs`
 
-Run: serve the folder (e.g. `python3 -m http.server`) and open it. Drag the soldier to turn him.
+- `battle.html`, `battle.css`, `js/battle/` — a battle (DEPLOY on the War Map): your squad of four takes a village from
+  AI hostiles. `world.js` the land, village, props, trees and grass; `battle.js` the player, squad and hostile AI,
+  bullets and HUD; `fx.js` flashes, tracers, impacts and the synthesised sound
+- `js/operator.js` — battle soldiers: the menu's operator built once per side, kit merged per material, cloned per man,
+  rifle shouldered along the aim with IK arms and gloves pre-closed on the gun
+- `js/rk/` — Forester: Reckoning's shaders (`post.js` finishing pass, `aaa.js` soft shadows), with a small `core.js` shim
+- `models/props/`, `models/tex/` — Poly Haven props, textures and the overcast sky (all CC0); props cut down by
+  `tools/blender/props.py`
+- `app/` — the Mac app (Electron, as Reckoning's): `cd app && node pack.js` builds it and installs
+  `/Applications/Peacekeeper.app`
+
+Run: serve the folder (e.g. `python3 -m http.server`) and open it. Drag the soldier to turn him; scroll to zoom in.
+In battle: WASD, Shift run, C crouch, mouse aim, left button fire, right button sights, R reload, V shoulder, Esc pause.
+Test flags: `?mute`, `?god`, `?noai`, `?nopost`.
