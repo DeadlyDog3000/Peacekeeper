@@ -30,6 +30,7 @@ import { initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, dr
 import { stepFlags } from "./flagcloth.js";
 import { initCoop, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd } from "./coop.js";
 import { postResult } from "../net.js";
+import * as W from "../war.js";
 
 const Q = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
@@ -999,14 +1000,20 @@ let toastT = 0; function toast(t) { const e = $("toast"); e.textContent = t; e.c
 function end(won) {
   if (S.over) return; S.over = true; IN.fire = false; if (document.pointerLockElement) document.exitPointerLock();
   // (the war moves with every battle fought: the host's result for the room, none for a guest)
-  coopEnd(won); if (!GUEST) postResult(Q.get("sector") || "kharkiv", won);
+  // (the town fought for: in the solo war its result is this machine's; in the global war the host's is everyone's)
+  coopEnd(won);
+  const POINT = Q.get("point");
+  if (POINT && !GUEST) { if (Q.get("war") === "solo") W.loadPoints().then(() => W.soloResult(POINT, won)).catch(() => {}); else postResult(POINT, won); }
   const secs = Math.round((performance.now() - S.t0) / 1000);
   $("endTitle").textContent = won ? "SECTOR SECURED" : "KILLED IN ACTION"; $("end").classList.toggle("won", won);
   $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
   const men = units.filter(u => u.man), res = C.settle({ won, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, dead: !player.alive, met: S.met.length, order: ORDER.id ? ORDER : null, squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
   const blue = units.filter(u => u.team === "blue" && !u.proxy && !u.remote);
   // the report: who, where, what it was; the stamp; the numbers; the pay, line by line; the squad, each man
-  let sub = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : player.alive ? `${VILLAGE} REMAINS IN HOSTILE HANDS.` : `YOU FELL AT ${VILLAGE}. IT REMAINS IN HOSTILE HANDS.`;
+  const TOWN = Q.get("point") ? (Q.get("name") || "").toUpperCase() : null, DEF = Q.get("kind") === "defend";
+  let sub = TOWN ? (won ? (DEF ? `${TOWN} HOLDS. THE ATTACK IS THROWN BACK.` : `${TOWN} IS OURS. THE LINE MOVES.`) : (DEF ? `${TOWN} HAS FALLEN. THE LINE MOVES BACK.` : `${TOWN} STAYS IN THEIR HANDS.`))
+    : won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : player.alive ? `${VILLAGE} REMAINS IN HOSTILE HANDS.` : `YOU FELL AT ${VILLAGE}. IT REMAINS IN HOSTILE HANDS.`;
+  if (TOWN && Q.get("war") === "global") sub += GUEST ? " THE HOST REPORTS IT TO THE WAR." : " THE WHOLE FRONT SEES IT.";
   if (S.met.length) sub += ` MET: ${S.met.map(t => C.THREATS[t].name).join(", ")}.`;
   const fmt = n => "$" + n.toLocaleString("en-US"), day = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
   const stats = [["KILLS", S.kills, ""], ["HEADSHOTS", S.heads, ""], ["ACCURACY", S.shots ? Math.round(S.hits / S.shots * 100) : 0, "%"], ["SQUAD HOME", blue.filter(u => u.alive).length, "/" + blue.length]];

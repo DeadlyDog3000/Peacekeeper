@@ -1,7 +1,9 @@
 // PEACEKEEPER — the War Map: Europe's east as a tactical display. Ukraine and its allies in blue, Russia and Belarus in
-// red, the alliance's eastern flank in slate; the front line burning down from Kharkiv to the Dnipro's mouth, the
-// ground behind it hatched; the contested sectors along it to choose from.
+// red, the alliance's eastern flank in slate; the towns of the front (js/war.js), each held by one side, and the line
+// burning where their ground meets — moved the moment a town changes hands. A town under attack rings; one calling for
+// reinforcements, or being fought for, goes gray.
 import { COUNTRIES, TOWNS, GRATICULE, MAP_W, MAP_H } from "../data/europe.js";
+import { POINTS, NB, action } from "./war.js";
 
 const NS = "http://www.w3.org/2000/svg";
 let P = null;
@@ -22,12 +24,6 @@ const SIDE = {
   "N. Macedonia": "alliance", "North Macedonia": "alliance", Portugal: "alliance", Spain: "alliance", Luxembourg: "alliance", Iceland: "alliance",
   Moldova: "neutral", Georgia: "neutral",
 };
-// the front, north to south (lon, lat)
-const FRONT = [[37.9, 50.36], [37.55, 49.95], [37.65, 49.7], [37.95, 49.25], [37.85, 48.98], [38.05, 48.6], [37.85, 48.3], [37.55, 48.12],
-  [37.25, 47.9], [36.6, 47.72], [36.0, 47.52], [35.6, 47.45], [35.1, 47.55], [34.5, 47.5], [33.9, 47.15], [33.37, 46.77], [32.85, 46.68], [32.4, 46.52], [31.95, 46.48]];
-// the ground held beyond it: back east along the border, round Crimea and the Azov shore
-const HELD = [...FRONT, [31.5, 46.1], [32.4, 45.3], [33.4, 44.3], [35.4, 44.5], [36.7, 45.3], [38.4, 46.8], [40.2, 47.2], [40.3, 48.6], [40.2, 49.6], [38.6, 50.1], [38.1, 50.45]];
-
 export const SECTORS = [
   { id: "sumy", name: "SUMY", at: [34.9, 50.95], hold: 76, text: "The northern border. Glide bombs and raids across the line from Kursk; the villages along it emptied." },
   { id: "kharkiv", name: "KHARKIV", at: [36.6, 50.15], hold: 72, text: "The city holds. Drones overhead day and night; the border villages change hands by the week." },
@@ -46,19 +42,55 @@ export const SECTORS = [
   { id: "melitopol", name: "MELITOPOL", at: [35.4, 46.85], hold: 9, deep: ["zaporizhzhia"], text: "The land bridge to Crimea: rail yards, depots and the open steppe to the sea." },
   { id: "crimea", name: "CRIMEA", at: [34.1, 45.35], hold: 4, deep: ["kherson", "dnipro"], text: "The isthmus at Chonhar, and the peninsula beyond. The last of it." },
 ];
-// a sector can be fought in if it's on the line, or the line beside it has been pushed past 65
-export const sectorOpen = s => !s.deep || s.deep.some(id => (SECTORS.find(o => o.id === id) || {}).hold >= 65);
-// how hard the fighting is there, 1 to 5: the further the war has been pushed, the more armour and helicopters
-export const intensity = s => Math.min(5, (s.deep ? 4 : 1 + Math.floor(s.hold / 30)) + (WAR_NOW.attacks && WAR_NOW.attacks[s.id] ? 1 : 0));
-export const WAR_NOW = { attacks: {}, war: 1, history: [] };
+// (the sectors: what each kind of ground is like, for the towns in it)
+export const sectorOf = id => SECTORS.find(s => s.id === id) || SECTORS[1];
 
-// the war as the server has it (net.js): each sector's hold, and the line moved with it — a point of hold is about a
-// kilometre and a half of ground, east where we've gained, west where we've lost, near each sector
-const START = Object.fromEntries(SECTORS.map(s => [s.id, s.hold]));
-export function applyWar(w) { if (!w || !w.sectors) return; for (const s of SECTORS) if (typeof w.sectors[s.id] === "number") s.hold = Math.round(w.sectors[s.id]);
-  WAR_NOW.attacks = w.attacks || {}; WAR_NOW.war = w.war || 1; WAR_NOW.history = w.history || []; }
-const live = pts => pts.map(([lon, lat]) => { let best = null, bd = 1e9; for (const s of SECTORS) { if (s.deep) continue; const d = Math.hypot(s.at[0] - lon, s.at[1] - lat); if (d < bd) { bd = d; best = s; } }
-  const k = Math.max(0, 1 - bd / 1.2); return [lon + (best.hold - START[best.id]) * 0.02 * k, lat]; });
+// ---- the ground each side holds: every patch of it belongs to the town nearest it (within a hundred km or so); the
+// line runs where one side's patches meet the other's, smoothed
+const G = { lon0: 30.0, lat0: 44.2, d: 0.04, nx: 275, ny: 200 };
+const COS = Math.cos(48 * Math.PI / 180);
+let NEAR = null;
+function nearest() {
+  if (NEAR) return NEAR;
+  NEAR = new Int16Array(G.nx * G.ny).fill(-1);
+  // (ground outside Ukraine is Russia's, unless the town nearest it is one of the towns over the border — Sudzha)
+  const ctx = document.createElement("canvas").getContext("2d"), ukr = new Path2D(COUNTRIES.find(c => c.name === "Ukraine").d);
+  const inUkr = (lon, lat) => ctx.isPointInPath(ukr, ...px(lon, lat));
+  const pIn = POINTS.map(p => inUkr(...p.at));
+  for (let j = 0; j < G.ny; j++) for (let i = 0; i < G.nx; i++) {
+    const lon = G.lon0 + (i + 0.5) * G.d, lat = G.lat0 + (j + 0.5) * G.d; let b = -1, bd = 1.0;
+    for (let k = 0; k < POINTS.length; k++) { const d = Math.hypot((POINTS[k].at[0] - lon) * COS, POINTS[k].at[1] - lat); if (d < bd) { bd = d; b = k; } }
+    NEAR[j * G.nx + i] = b >= 0 && !pIn[b] ? b : b >= 0 && !inUkr(lon, lat) ? -2 : b;
+  }
+  return NEAR;
+}
+export function ground(S) {
+  const N = nearest(), side = new Int8Array(G.nx * G.ny);   // 0 none, 1 ours, 2 theirs
+  for (let c = 0; c < N.length; c++) if (N[c] >= 0) side[c] = S.own[POINTS[N[c]].id] === "ru" ? 2 : 1; else if (N[c] === -2) side[c] = 2;
+  // the fill, a rectangle for each run of a row
+  const runs = { 1: [], 2: [] };
+  for (let j = 0; j < G.ny; j++) { let i = 0; while (i < G.nx) { const v = side[j * G.nx + i]; let e = i + 1; while (e < G.nx && side[j * G.nx + e] === v) e++; if (v) runs[v].push([i, e, j]); i = e; } }
+  const ll = (i, j) => [G.lon0 + i * G.d, G.lat0 + j * G.d];
+  const fill = v => runs[v].map(([a, b, j]) => path([ll(a, j), ll(b, j), ll(b, j + 1), ll(a, j + 1)]) + "Z").join("");
+  // the line: every edge between a patch of ours and one of theirs, joined end to end, then rounded off
+  const segs = [];
+  for (let j = 0; j < G.ny; j++) for (let i = 0; i < G.nx; i++) { const v = side[j * G.nx + i]; if (!v) continue;
+    if (i + 1 < G.nx) { const w = side[j * G.nx + i + 1]; if (w && w !== v) segs.push([[i + 1, j], [i + 1, j + 1]]); }
+    if (j + 1 < G.ny) { const w = side[(j + 1) * G.nx + i]; if (w && w !== v) segs.push([[i, j + 1], [i + 1, j + 1]]); } }
+  const at = new Map(), key = p => p[0] + "," + p[1];
+  segs.forEach((s, n) => { for (const p of s) { const k = key(p); if (!at.has(k)) at.set(k, []); at.get(k).push(n); } });
+  const used = new Uint8Array(segs.length), lines = [];
+  const walk = (n, from) => { const out = [from]; let cur = n, p = from;
+    for (;;) { used[cur] = 1; const s = segs[cur], q = key(s[0]) === key(p) ? s[1] : s[0]; out.push(q); p = q;
+      const nx = (at.get(key(q)) || []).find(m => !used[m]); if (nx === undefined) return out; cur = nx; } };
+  // (from the loose ends first, so each line is whole)
+  for (const [k, list] of at) if (list.length === 1 && !used[list[0]]) { const [a, b] = k.split(",").map(Number); lines.push(walk(list[0], [a, b])); }
+  segs.forEach((s, n) => { if (!used[n]) lines.push(walk(n, s[0])); });
+  const smooth = pts => { let P = pts; for (let r = 0; r < 4; r++) { const Q = [P[0]]; for (let k = 0; k < P.length - 1; k++) { const [a, b] = [P[k], P[k + 1]]; Q.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } Q.push(P[P.length - 1]); P = Q; } return P; };
+  const front = lines.filter(l => l.length > 3).map(l => smooth(l.map(([i, j]) => ll(i, j))));
+  return { ours: fill(1), theirs: fill(2), front: front.map(path).join(""), km: front.reduce((n, l) => n + km(l), 0) };
+}
+const km = l => { let n = 0; for (let i = 1; i < l.length; i++) { const r = Math.PI / 180, [a, b] = [l[i - 1], l[i]]; n += 6371 * Math.hypot((b[0] - a[0]) * r * Math.cos(a[1] * r), (b[1] - a[1]) * r); } return n; };
 const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
 const path = pts => pts.map(([lon, lat], i) => (i ? "L" : "M") + px(lon, lat).map(v => v.toFixed(1)).join(",")).join("");
 
@@ -76,12 +108,18 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   el("rect", { class: "sea", x: -2000, y: -2000, width: MAP_W + 4000, height: MAP_H + 4000 }, world);
   for (const d of GRATICULE) el("path", { class: "grat", d }, world);
   for (const c of COUNTRIES) el("path", { class: "land " + (SIDE[c.name] || ""), d: c.d, "data-name": c.name }, world);
-  // the glow of the fighting under the front
-  const LF = live(FRONT), LH = live(FRONT).concat(HELD.slice(FRONT.length));
-  el("path", { d: path(LF), stroke: "#ff3a10", "stroke-width": 40, fill: "none", opacity: 0.35, filter: "url(#soft)" }, world);
-  el("path", { class: "occupied", d: path(LH) + "Z", "clip-path": `url(#ukrClip${big ? "B" : "S"})` }, world);
-  el("path", { class: "front", d: path(LF) }, world);
-  el("path", { class: "front dash", d: path(LF) }, world);
+  // the ground: theirs hatched red over Ukraine, ours hatched blue over Russia; the glow of the fighting along the line
+  const rus = COUNTRIES.find(c => c.name === "Russia"), cr = el("clipPath", { id: "rusClip" + (big ? "B" : "S") }, defs); el("path", { d: rus.d }, cr);
+  const land = el("clipPath", { id: "landClip" + (big ? "B" : "S") }, defs); el("path", { d: ukr.d }, land); el("path", { d: rus.d }, land);
+  const hatchB = el("pattern", { id: "hatchB", width: 7, height: 7, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
+  el("rect", { width: 7, height: 7, fill: "rgba(40,90,170,.35)" }, hatchB); el("line", { x1: 0, y1: 0, x2: 0, y2: 7, stroke: "rgba(110,170,255,.55)", "stroke-width": 2 }, hatchB);
+  const L = {
+    theirs: el("path", { class: "occupied", "clip-path": `url(#ukrClip${big ? "B" : "S"})` }, world),
+    ours: el("path", { class: "liberated", "clip-path": `url(#rusClip${big ? "B" : "S"})` }, world),
+    glow: el("path", { stroke: "#ff3a10", "stroke-width": 40, fill: "none", opacity: 0.35, filter: "url(#soft)", "clip-path": `url(#landClip${big ? "B" : "S"})` }, world),
+    front: el("path", { class: "front", "clip-path": `url(#landClip${big ? "B" : "S"})` }, world),
+    dash: el("path", { class: "front dash", "clip-path": `url(#landClip${big ? "B" : "S"})` }, world),
+  };
 
   // countries' names
   const NAMES = [["UKRAINE", 31.2, 49.3], ["RUSSIA", 43.5, 55.2, "big"], ["BELARUS", 27.9, 53.4], ["POLAND", 19.4, 52.1], ["ROMANIA", 24.8, 45.9],
@@ -92,44 +130,48 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   // towns
   const CAPS = new Set(["Kyiv", "Moscow", "Warsaw", "Minsk", "Berlin", "Vilnius", "Riga", "Bucharest", "Chisinau", "Budapest", "Tallinn", "Helsinki"]);
   // (on the big map, the towns a sector already names are left to the sector)
-  const show = big ? Object.keys(TOWNS).filter(n => !["Kharkiv", "Kherson", "Zaporizhzhia"].includes(n)) : ["Kyiv", "Moscow", "Warsaw", "Minsk", "Kharkiv", "Odesa", "Dnipro"];
+  const show = big ? Object.keys(TOWNS) : ["Kyiv", "Moscow", "Warsaw", "Minsk", "Kharkiv", "Odesa", "Dnipro"];
   for (const n of show) {
-    if (SECTORS.some(s => s.name === n.toUpperCase())) continue;   // (a sector of the same name labels it)
+    if (big && POINTS.some(p => p.name === n.toUpperCase())) continue;   // (a town of the front labels itself)
     const [x, y] = TOWNS[n], g = el("g", { class: "town" + (CAPS.has(n) ? " cap" : "") }, world);
     el("circle", { cx: x, cy: y, r: CAPS.has(n) ? 4.5 : 2.6 }, g);
     const t = el("text", { x: x + 7, y: y + 4.5 }, g); t.textContent = n.toUpperCase();
   }
 
-  // units either side of the line (infantry: a cross; armour: an oval)
-  if (big) {
-    const U = [["b", 35.9, 49.75, "inf"], ["b", 36.7, 49.3, "arm"], ["b", 36.9, 48.75, "inf"], ["b", 36.3, 48.25, "arm"], ["b", 35.2, 47.95, "inf"], ["b", 34.0, 47.75, "inf"], ["b", 32.9, 47.2, "arm"],
-      ["r", 39.0, 49.9, "arm"], ["r", 39.0, 49.0, "inf"], ["r", 38.8, 48.1, "arm"], ["r", 37.6, 47.4, "inf"], ["r", 36.0, 46.95, "inf"], ["r", 34.6, 46.7, "arm"], ["r", 33.4, 46.15, "inf"]];
-    for (const [s, lon, lat, k] of U) {
-      const [x, y] = px(lon, lat), g = el("g", { class: "unit " + s, transform: `translate(${x - 7.7},${y - 4.9}) scale(.7)` }, world);
-      el("rect", { width: 22, height: 14 }, g);
-      el("path", { d: k === "inf" ? "M0,0L22,14M22,0L0,14" : "M5,4h12a3,3 0 0 1 0,6h-12a3,3 0 0 1 0,-6z" }, g);
+  // the towns of the front: ours blue, theirs red, gray where they're being fought for; a ring where the enemy attacks
+  // (the names: the cities' always, a town's when it's fought for, the rest when zoomed in or pointed at)
+  const MAJOR = new Set(["kharkiv", "sumy", "kupiansk", "kramatorsk", "bakhmut", "pokrovsk", "zaporizhzhia", "dnipro", "kherson", "mykolaiv", "donetsk", "luhansk", "mariupol", "melitopol", "sevastopol", "simferopol"]);
+  const marks = el("g", {}, world), nodes = {}; let picked = null, last = null, K = 1;
+  // (zoomed in, the towns stay the same size on screen)
+  const rescale = () => { for (const g of marks.children) g.setAttribute("transform", g.dataset.at + ` scale(${K.toFixed(3)})`); };
+  function update(S, now = Date.now()) {
+    last = S; const gd = ground(S);
+    L.theirs.setAttribute("d", gd.theirs); L.ours.setAttribute("d", gd.ours);
+    for (const k of ["glow", "front", "dash"]) L[k].setAttribute("d", gd.front);
+    marks.textContent = "";
+    for (const p of POINTS) {
+      const [x, y] = px(...p.at), op = S.ops[p.id], a = action(S, p.id), line = NB[p.id].some(n => S.own[n] !== S.own[p.id]);
+      if (!line && !op && !MAJOR.has(p.id)) continue;   // (only the towns on the line, and the cities behind it)
+      const g = el("g", { class: "pt " + (op && op.phase === "open" ? "grey" : S.own[p.id]) + (op ? " op " + op.kind + " " + op.phase : "") + (a ? " act" : "") + (picked === p.id ? " on" : ""), "data-at": `translate(${x.toFixed(1)},${y.toFixed(1)})`, transform: `translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${K.toFixed(3)})` }, marks);
+      if (op && op.kind === "assault") el("circle", { class: "ping attack", r: big ? 14 : 20 }, g);
+      el("circle", { class: "hit", r: big ? 11 : 16 }, g);
+      el("circle", { class: "dot", r: big ? (line ? 4.2 : 3) : 6 }, g);
+      if (big) { const t = el("text", { x: 7, y: 3.5, class: MAJOR.has(p.id) || op ? "" : "minor" }, g); t.textContent = p.name;
+        if (op) { const left = Math.max(0, Math.round((op.end - now) / 1000)), c = el("text", { class: "clock", x: 7, y: 13 }, g);
+          c.textContent = (op.kind === "assault" ? (op.phase === "hold" ? "HOLDING " : "HELP NEEDED ") : "UNDER ATTACK ") + `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; } }
+      g.addEventListener("pointerenter", () => onHover && onHover(p));
+      g.addEventListener("pointerleave", () => onHover && onHover(null));
+      g.addEventListener("click", e => { e.stopPropagation(); picked = p.id; for (const n of marks.children) n.classList.toggle("on", n === g); onPick && onPick(p); });
+      nodes[p.id] = g;
     }
-  }
-
-  // the sectors: a hexagon on each, a pulse where the fighting is worst
-  const hex = r => Array.from({ length: 6 }, (_, i) => { const a = Math.PI / 6 + i * Math.PI / 3; return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`; }).join(" ");
-  const nodes = {};
-  for (const s of SECTORS) {
-    const [x, y] = px(...s.at), g = el("g", { transform: `translate(${x},${y})` }, world);
-    const shut = !sectorOpen(s), hit = WAR_NOW.attacks && WAR_NOW.attacks[s.id];
-    if (hit) el("circle", { class: "ping attack", r: 18 }, g); else if (s.hold < 50 && !shut) el("circle", { class: "ping", r: 14 }, g);
-    const h = el("polygon", { class: "sector" + (shut ? " shut" : "") + (s.deep ? " deep" : "") + (hit ? " hit" : ""), points: hex(big ? 20 : 34) }, g);
-    el("polygon", { points: hex(7), fill: s.hold >= 50 ? "#4f8fd8" : "#d0452f", stroke: "#05070a", "stroke-width": 1.5 }, g);
-    if (big) { const left = SECTORS.indexOf(s) % 2 === 1; const t = el("text", { x: left ? -14 : 14, y: 4, "text-anchor": left ? "end" : "start", fill: "#f4f5f7", "font-size": 9, "letter-spacing": ".14em", "paint-order": "stroke", stroke: "#05070a", "stroke-width": 3 }, g); t.textContent = s.name; }
-    h.addEventListener("pointerenter", () => onHover && onHover(s));
-    h.addEventListener("pointerleave", () => onHover && onHover(null));
-    h.addEventListener("click", e => { e.stopPropagation(); for (const k in nodes) nodes[k].classList.toggle("on", k === s.id); onPick && onPick(s); });
-    nodes[s.id] = h;
+    return gd;
   }
 
   // the view: the eastern front framed; the big map pans and zooms
   const [cx, cy] = big ? px(34.8, 48.6) : px(33.5, 49.0);
-  let view = big ? { x: cx - 470, y: cy - 260, w: 940, h: 520 } : { x: cx - 330, y: cy - 330, w: 660, h: 640 };
+  // (the big map opens on the front, left of the town card)
+  const [fx, fy] = px(37.4, 48.1);
+  let view = big ? { x: fx - 300, y: fy - 200, w: 700, h: 390 } : { x: cx - 330, y: cy - 330, w: 660, h: 640 };
   // (the view kept on the map: what shows on screen — more than the viewBox one way, as it's sliced to fill — never runs
   // past the edge of the land drawn, where the coast and the borders stop in a straight line)
   const setView = () => {
@@ -137,7 +179,7 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
       if (vw > MAP_W || vh > MAP_H) { const f = Math.min(MAP_W / vw, MAP_H / vh); view.w *= f; view.h *= f; return setView(); }
       const cx = view.x + view.w / 2, cy = view.y + view.h / 2;
       const nx = Math.max(vw / 2, Math.min(MAP_W - vw / 2, cx)), ny = Math.max(vh / 2, Math.min(MAP_H - vh / 2, cy)); view.x += nx - cx; view.y += ny - cy; }
-    svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); };
+    svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); K = Math.max(0.3, Math.min(1, view.w / 1000)); svg.classList.toggle("zin", view.w < 560); rescale(); };
   setView();
   if (big) {
     let drag = null;
@@ -152,15 +194,6 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
       view.x += (view.w - nw) * mx; view.y += (view.h - nh) * my; view.w = nw; view.h = nh; setView();
     }, { passive: false });
   }
-  return { svg, select: id => { for (const k in nodes) nodes[k].classList.toggle("on", k === id); } };
+  return { svg, update, select: id => { picked = id; for (const k in nodes) nodes[k].classList.toggle("on", k === id); }, focus: id => { const p = POINTS.find(q => q.id === id); if (!p || !big) return; const [x, y] = px(...p.at); view.x = x - view.w / 2; view.y = y - view.h / 2; setView(); } };
 }
 
-// the front's length in km, measured on the ground
-export function frontKm() {
-  let km = 0;
-  for (let i = 1; i < FRONT.length; i++) {
-    const [a, b] = [FRONT[i - 1], FRONT[i]], r = Math.PI / 180, dl = (b[0] - a[0]) * r, p1 = a[1] * r, p2 = b[1] * r;
-    km += 6371 * Math.acos(Math.min(1, Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos(dl)));
-  }
-  return Math.round(km);
-}

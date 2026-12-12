@@ -47,11 +47,11 @@
     <div class="card mapcard" id="mapCard">
       <div class="cardhead"><span>THEATRE</span><b>EASTERN FRONT</b><em class="live">● LIVE</em></div>
       <div class="mapwrap" id="miniMap"></div>
-      <div class="cardfoot"><span id="miniSector">Hover a sector</span><button class="go" id="openMap">OPEN WAR MAP ›</button></div>
+      <div class="cardfoot"><span id="miniSector">Hover a town</span><button class="go" id="openMap">OPEN WAR MAP ›</button></div>
     </div>
     <div class="card stats">
       <div><b id="stFront">1,184 km</b><span>FRONT LINE</span></div>
-      <div><b id="stSectors">9</b><span>SECTORS CONTESTED</span></div>
+      <div><b id="stSectors">0</b><span>TOWNS FOUGHT FOR</span></div>
       <div><b id="stOnline">—</b><span>IN THEATRE</span></div>
     </div>
   </section>
@@ -89,21 +89,21 @@
     <div class="wm-head">
       <button class="back" id="closeMap">‹ BACK</button>
       <div><span>THEATRE OF OPERATIONS</span><b>EASTERN FRONT</b></div>
+      <div class="wm-mode"><button data-war="solo">SOLO</button><button data-war="global">GLOBAL · CO-OP</button><em id="wmHeld"></em></div>
     </div>
     <aside class="card wm-side" id="sectorCard">
-      <div class="cardhead"><span>SECTOR</span><b id="scName">—</b></div>
-      <p id="scText">Choose a sector on the map.</p>
+      <div class="cardhead"><span id="scMode">WAR</span><b id="scName">—</b></div>
+      <p id="scText">Choose a town on the map: one of theirs on the line to attack, or one of ours under attack to defend.</p>
       <div class="scorders"><span class="tag">ORDERS · CHOOSE A CONTRACT</span><div id="scOrders"></div></div>
-      <div class="scbar"><i id="scHold"></i></div>
-      <div class="sclegend"><span class="blu">ALLIED</span><span id="scPct">—</span><span class="red">HOSTILE</span></div>
-      <div class="coop"><span class="tag">CO-OP · UP TO FOUR</span>
+      <div class="coop" id="coopBox"><span class="tag">CO-OP · UP TO FOUR</span>
         <div class="coopRow"><button class="go ghost" id="coopHost">HOST CO-OP</button><input id="coopCode" maxlength="5" placeholder="CODE" spellcheck="false" autocomplete="off"><button class="go ghost" id="coopJoin">JOIN</button></div>
         <p id="coopMsg"></p></div>
-      <button class="go wide" id="deploy" disabled>DEPLOY</button>
+      <button class="go wide" id="deploy" disabled>CHOOSE A TOWN</button>
     </aside>
-    <div class="wm-legend card"><span><i class="k front"></i>FRONT LINE</span><span><i class="k allied"></i>ALLIED</span><span><i class="k hostile"></i>HOSTILE</span><span><i class="k nato"></i>ALLIANCE</span></div>
+    <div class="wm-legend card"><span><i class="k front"></i>FRONT LINE</span><span><i class="k allied"></i>ALLIED</span><span><i class="k hostile"></i>HOSTILE</span><span><i class="k grey"></i>FOUGHT FOR</span><span><i class="k nato"></i>ALLIANCE</span></div>
   </section>
 
+  <div id="alerts"></div>
   <div id="toast"></div>
   <script type="module" src="js/main.js"></script>
 </body>

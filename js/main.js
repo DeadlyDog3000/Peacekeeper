@@ -8,8 +8,9 @@ import { paintCity } from "./city.js";
 import { CAMOS, camoCanvas } from "./camo.js";
 import { startMusic, setMusicVolume, renderMusic } from "./music.js";
 import { setClickVolume } from "./clicks.js";
-import { loadProjection, buildMap, SECTORS, frontKm, applyWar, sectorOpen, intensity, WAR_NOW } from "./warmap.js";
-import { getWar, lastWar, keepBeating, room, newCode } from "./net.js";
+import { loadProjection, buildMap, sectorOf } from "./warmap.js";
+import { getWar, lastWar, keepBeating, room, newCode, deployTo } from "./net.js";
+import * as W from "./war.js";
 
 const $ = id => document.getElementById(id);
 const SAVE = "peacekeeper.kit";
@@ -50,72 +51,147 @@ for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", (
 });
 document.querySelector(".tab.on").dataset.was = "map";
 
-// ---- the war map
-await loadProjection();
-// (the war as everyone's fought it: the server's holds, or the last seen if it can't be reached in a moment and a half)
-applyWar(lastWar()); applyWar(await Promise.race([getWar(), new Promise(r => setTimeout(r, 1500))]));
-const warStats = w => { $("stSectors").textContent = SECTORS.filter(s => sectorOpen(s) && s.hold < 70).length; $("stOnline").textContent = w && typeof w.online === "number" ? w.online.toLocaleString() : "—"; };
-$("stFront").textContent = frontKm().toLocaleString() + " km";
-warStats(lastWar());
-keepBeating(w => { applyWar(w); warStats(w); if (chosen) pick(chosen); });
-// (which war this is, and how the last one ended: when one side takes the whole front, the map starts over)
-const warLine = () => `WAR ${WAR_NOW.war}` + (WAR_NOW.history[0] ? ` · THE LAST WON BY ${WAR_NOW.history[0].winner === "ukraine" ? "UKRAINE" : "RUSSIA"}` : "") + (Object.keys(WAR_NOW.attacks || {}).length ? " · ENEMY OFFENSIVE UNDER WAY" : "");
-setTimeout(() => { $("miniSector").textContent = warLine(); }, 1600);
-buildMap($("miniMap"), { onHover: s => { $("miniSector").textContent = s ? `${s.name} — ${s.hold}% HELD` + (WAR_NOW.attacks[s.id] ? " · UNDER ATTACK" : !sectorOpen(s) ? " · BEHIND THEIR LINE" : "") : warLine(); }, onPick: s => { openMap(); pick(s); big.select(s.id); } });
-const big = buildMap($("bigMap"), { big: true, onPick: s => pick(s) });
-// (the map's in: once the soldier is too, the loading screen fades)
+// ---- the war map: two wars on the same front, town by town (js/war.js). SOLO is yours alone, kept on this machine;
+// GLOBAL is everyone's, on the server, fought co-op — deploy to a town and you're in the battle there with whoever else
+// went. The enemy attacks in both: a town's garrison holds out two minutes, then calls for reinforcements (a card at
+// the top right, wherever you are in the menu, with a button to go)
+await loadProjection(); await W.loadPoints();
+const MODE_KEY = "peacekeeper.warmode";
+let mode = (() => { try { return localStorage.getItem(MODE_KEY) || "global"; } catch { return "global"; } })();
+// (the global war as the server last told it, its clock against ours)
+let GLOBAL = null, skew = 0;
+const fromServer = w => { if (!w || !w.points) return; GLOBAL = { own: { ...Object.fromEntries(W.POINTS.map(p => [p.id, p.start])), ...w.points }, ops: w.ops || {}, war: w.war || 1, history: w.history || [], online: w.online };
+  if (w.now) skew = w.now - Date.now(); };
+fromServer(lastWar());
+fromServer(await Promise.race([getWar(), new Promise(r => setTimeout(r, 1500))]));
+const war = () => mode === "global" && GLOBAL ? GLOBAL : W.solo();
+const clock = () => mode === "global" ? Date.now() + skew : Date.now();
+const big = buildMap($("bigMap"), { big: true, onPick: p => pick(p), onHover: p => p && hoverLine(p) });
+const mini = buildMap($("miniMap"), { onHover: p => { $("miniSector").textContent = p ? hoverLine(p) : warLine(); }, onPick: p => { openMap(); pick(p); big.select(p.id); big.focus(p.id); } });
+const hoverLine = p => { const S = war(), op = S.ops[p.id], a = W.action(S, p.id);
+  return `${p.name} — ${S.own[p.id] === "ua" ? "OURS" : "THEIRS"}` + (op ? (op.kind === "assault" ? (op.phase === "hold" ? " · UNDER ATTACK, HOLDING" : " · REINFORCEMENTS NEEDED") : " · OUR ATTACK UNDER WAY") : a === "attack" ? " · CAN BE ATTACKED" : ""); };
+const warLine = () => { const S = war(), n = Object.keys(S.ops).length;
+  return `${mode === "global" ? "GLOBAL" : "SOLO"} · WAR ${S.war || 1}` + (S.history && S.history[0] ? ` · THE LAST WON BY ${S.history[0].winner === "ukraine" ? "UKRAINE" : "RUSSIA"}` : "") + (n ? ` · ${n} TOWN${n > 1 ? "S" : ""} FOUGHT FOR` : ""); };
+let drawnKey = "";
+function redraw(force) {
+  const S = war(), now = clock(), key = mode + JSON.stringify(S.own) + JSON.stringify(S.ops);
+  // (the ground and the line only when a town or a battle has changed; the clocks every second on the big map)
+  if (force || key !== drawnKey) { drawnKey = key; const gd = mini.update(S, now); $("stFront").textContent = Math.round(gd.km).toLocaleString() + " km"; }
+  if ($("warMap").classList.contains("on")) big.update(S, now);
+  const ours = W.POINTS.filter(p => S.own[p.id] === "ua").length;
+  $("stSectors").textContent = Object.keys(S.ops).length; $("stOnline").textContent = mode === "global" ? (GLOBAL && typeof GLOBAL.online === "number" ? GLOBAL.online.toLocaleString() : "—") : "1";
+  $("wmHeld").textContent = `${ours} OF ${W.POINTS.length} TOWNS HELD`;
+  if (!$("miniSector").matches(":hover")) $("miniSector").textContent = warLine();
+  if (chosen) pick(chosen, true);
+  alerts();
+}
+function setMode(m) { mode = m; try { localStorage.setItem(MODE_KEY, m); } catch {}
+  for (const b of document.querySelectorAll("[data-war]")) b.classList.toggle("on", b.dataset.war === m);
+  $("coopBox").hidden = m === "global"; redraw(true); }
+for (const b of document.querySelectorAll("[data-war]")) b.onclick = () => setMode(b.dataset.war);
+keepBeating(w => { fromServer(w); redraw(); });
+// (the solo war's clock, and every clock on the map, each second)
+setInterval(() => { for (const n of W.soloTick()) soloNews(n); redraw(); }, 1000);
+const soloNews = n => { const p = W.BY[n.id]; if (!p && n.t !== "war") return;
+  if (n.t === "lost" && mode === "solo") toast(`${p.name} HAS FALLEN`); if (n.t === "war") toast(n.winner === "ukraine" ? "THE WAR IS WON" : "THE WAR IS LOST"); };
+// (the loading screen fades once the soldier is in)
 soldierReady.then(() => { ldSet(1, "READY"); setTimeout(() => { $("loading").classList.add("done"); clearInterval(LD.tipTimer); }, 450); });
 $("mapCard").addEventListener("click", openMap);
 $("openMap").addEventListener("click", e => { e.stopPropagation(); openMap(); });
 $("closeMap").addEventListener("click", closeMap);
 addEventListener("keydown", e => { if (e.key === "Escape") closeMap(); });
-function openMap() { $("warMap").classList.add("on"); $("warMap").setAttribute("aria-hidden", "false"); }
+function openMap() { $("warMap").classList.add("on"); $("warMap").setAttribute("aria-hidden", "false"); big.update(war(), clock()); }
 function closeMap() { $("warMap").classList.remove("on"); $("warMap").setAttribute("aria-hidden", "true"); }
-let chosen = null;
-let order = null;
-function pick(s) {
-  chosen = s; drawOrders();
-  const shut = !sectorOpen(s), hit = WAR_NOW.attacks && WAR_NOW.attacks[s.id], n = intensity(s);
-  $("scName").textContent = s.name;
-  $("scText").textContent = (hit ? "UNDER ATTACK — the enemy is pushing here now. Win a battle to throw them back. " : "") +
-    (shut ? "Behind the enemy's line: push " + s.deep.map(id => SECTORS.find(o => o.id === id).name).join(" or ") + " past 65% to open it. " : "") + s.text +
-    " Fighting: " + ["", "LIGHT", "STEADY", "HEAVY", "FIERCE", "ALL-OUT"][n] + ".";
-  $("scHold").style.width = s.hold + "%"; $("scPct").textContent = `${s.hold}% / ${100 - s.hold}%`;
-  $("deploy").disabled = shut;
+let chosen = null, order = null;
+const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+function pick(p, quiet) {
+  chosen = p; if (!quiet) drawOrders();
+  const S = war(), op = S.ops[p.id], a = W.action(S, p.id), sec = sectorOf(p.sector), left = op ? op.end - clock() : 0;
+  $("scName").textContent = p.name;
+  $("scMode").textContent = mode === "global" ? "GLOBAL WAR · CO-OP" : "SOLO WAR";
+  $("scText").textContent = (a === "holding" ? `UNDER ATTACK — the garrison is holding out alone. In ${mmss(left)} it calls for reinforcements. ` :
+    a === "defend" ? `REINFORCEMENTS NEEDED — the enemy is in the town. ${mmss(left)} to get there and throw them out, or it falls. ` :
+    a === "join" ? `OUR ATTACK IS UNDER WAY — ${mode === "global" ? "deploy to fight in it alongside whoever is there. " : ""}${mmss(left)} left. ` :
+    a === "attack" ? "Theirs, on the line. Attack it: the town goes gray until the battle's won or lost; win, and the line moves. " :
+    S.own[p.id] === "ua" ? "Ours. Nothing to fight for here now. " : "Theirs, behind their line: take the towns between first. ") + sec.text;
+  const btn = $("deploy");
+  btn.textContent = { defend: "DEFEND " + p.name, join: "JOIN THE ATTACK", attack: "ATTACK " + p.name, holding: "GARRISON HOLDING · " + mmss(left) }[a] || "NOTHING TO FIGHT FOR";
+  btn.disabled = !a || a === "holding";
+  btn.classList.toggle("red", a === "defend");
 }
-// DEPLOY: into the battle for the chosen sector (battle.html), the menu's ?mute carried over
-// the contracts on offer: one picked, its sector chosen with it
+// the contracts on offer: one picked, it pays for the battle if its sector is the town's (or it names none)
 function drawOrders() {
-  const os = C.orders(SECTORS.filter(sectorOpen).map(s => s.name)), el = $("scOrders");
+  const S = war(), names = [...new Set(W.POINTS.filter(p => W.action(S, p.id) && W.action(S, p.id) !== "holding").map(p => sectorOf(p.sector).name))];
+  const os = C.orders(names.length ? names : ["KHARKIV"]), el = $("scOrders");
   if (order && !os.includes(order)) order = null;
-  el.innerHTML = os.map(o => `<button class="sco ${order === o ? "on" : ""}" data-o="${o.id}"><b>${C.KINDS[o.kind].name}</b><span>${o.sector || "ANY SECTOR"} · ${"▮".repeat(o.diff)}${"▯".repeat(3 - o.diff)}</span><em>$${o.pay.toLocaleString("en-US")}</em><p>${C.KINDS[o.kind].text}</p><i class="intel ${(o.intel || "").toLowerCase()}">INTEL: ${o.intel || "NONE"} · ${o.est ? `EST. ${o.est[0]}–${o.est[1]} HOSTILES` : "STRENGTH UNKNOWN"}${o.reported && o.reported.length ? " · REPORTED: " + o.reported.map(t => C.THREATS[t].name).join(", ") : ""}</i></button>`).join("");
-  el.querySelectorAll("[data-o]").forEach(b => b.onclick = () => { order = os.find(o => o.id === b.dataset.o);
-    const sec = SECTORS.find(s => s.name === order.sector); if (sec && sec !== chosen) { pick(sec); big.select(sec.id); } else drawOrders(); });
+  el.innerHTML = os.map(o => `<button class="sco ${order === o ? "on" : ""}" data-o="${o.id}"><b>${C.KINDS[o.kind].name}</b><span>${o.sector || "ANY SECTOR"} · ${"▮".repeat(o.diff)}${"▯".repeat(3 - o.diff)}</span><em>$${o.pay.toLocaleString("en-US")}</em><p>${C.KINDS[o.kind].text}</p><i class="intel ${(o.intel || "").toLowerCase()}">INTEL ${o.intel || "—"}</i></button>`).join("");
+  el.querySelectorAll("[data-o]").forEach(b => b.onclick = () => { order = order && order.id === b.dataset.o ? null : os.find(o => o.id === b.dataset.o);
+    // (a contract's sector: its town on the line picked with it)
+    if (order && order.sector && (!chosen || sectorOf(chosen.sector).name !== order.sector)) { const t = W.POINTS.find(p => sectorOf(p.sector).name === order.sector && W.action(war(), p.id) && W.action(war(), p.id) !== "holding"); if (t) { pick(t); big.select(t.id); big.focus(t.id); return; } }
+    drawOrders(); });
 }
 drawOrders();
-// CO-OP: host a room (a code for your friends; DEPLOY takes them with you), or join one by its code. A guest waits here
-// until the host is in the field, then follows him into the same sector
+// CO-OP in the solo war: host a room (a code for your friends; DEPLOY takes them with you), or join one by its code. In
+// the global war co-op is the town's own battle. A guest waits here until the host is in the field, then follows him
 let coopCode = null, coopRoom = null;
 // (a test server named on the menu's address goes on into the battle)
-const carry = q => { const v = new URLSearchParams(location.search).get("pkserver"); if (v) q.set("pkserver", v); };
+const carry = q => { const v = new URLSearchParams(location.search).get("pkserver"); if (v) q.set("pkserver", v); if (new URLSearchParams(location.search).has("mute")) q.set("mute", ""); };
+const go = q => { location.href = "battle.html?" + q.toString().replace(/mute=(&|$)/, "mute$1"); };
 $("coopHost").onclick = () => { coopCode = coopCode ? null : newCode(); $("coopHost").textContent = coopCode ? "STOP HOSTING" : "HOST CO-OP";
   $("coopMsg").innerHTML = coopCode ? `ROOM CODE <b>${coopCode}</b> · GIVE IT TO YOUR SQUAD, THEN DEPLOY` : ""; };
-$("coopJoin").onclick = () => {
-  const code = $("coopCode").value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(code)) { $("coopMsg").textContent = "A ROOM CODE IS FIVE LETTERS"; return; }
+function joinRoom(code, extra = {}, msg = "WAITING FOR THE HOST TO DEPLOY…") {
   if (coopRoom) coopRoom.close();
-  const go = () => { $("coopMsg").textContent = "WAITING FOR THE HOST TO DEPLOY…";
+  const tryIt = () => { $("coopMsg").textContent = msg; toast(msg);
     coopRoom = room(code, "guest").on("hello", j => { coopRoom.close(); coopRoom = null;
-        const q = new URLSearchParams({ sector: j.sector, name: j.name, join: code }); carry(q); if (new URLSearchParams(location.search).has("mute")) q.set("mute", "");
-        location.href = "battle.html?" + q.toString().replace(/mute=(&|$)/, "mute$1"); })
+        const q = new URLSearchParams({ sector: j.sector, name: j.name, join: code, ...extra }); carry(q); go(q); })
       .on("error", j => { $("coopMsg").textContent = j.why + " · TRYING AGAIN"; })
-      .on("close", () => { if (coopRoom) { coopRoom = null; setTimeout(() => { if (!coopRoom && $("coopCode").value.trim().toUpperCase() === code) go(); }, 3000); } }); };
-  go();
-};
-$("deploy").addEventListener("click", () => {
-  if (!chosen) return;
-  const q = new URLSearchParams({ sector: chosen.id || "", name: chosen.name }); if (order) q.set("order", order.id); q.set("int", intensity(chosen)); if (coopCode) q.set("host", coopCode); carry(q); if (new URLSearchParams(location.search).has("mute")) q.set("mute", "");
-  location.href = "battle.html?" + q.toString().replace(/mute=(&|$)/, "mute$1");
-});
+      .on("close", () => { if (coopRoom) { coopRoom = null; setTimeout(() => { if (!coopRoom) tryIt(); }, 3000); } }); };
+  tryIt();
+}
+$("coopJoin").onclick = () => { const code = $("coopCode").value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(code)) { $("coopMsg").textContent = "A ROOM CODE IS FIVE LETTERS"; return; } joinRoom(code); };
+// DEPLOY: into the battle at the town (battle.html): solo, at once; global, into its room, hosting or joining
+async function deployAt(p, m = mode) {
+  if (m !== mode) setMode(m);
+  const S = war(), a = W.action(S, p.id); if (!a || a === "holding") return;
+  const q = new URLSearchParams({ sector: p.sector, name: p.name, point: p.id, war: m, int: W.intensity(S, p.id) });
+  if (order && (!order.sector || order.sector === sectorOf(p.sector).name)) q.set("order", order.id);
+  carry(q);
+  if (m === "solo") { q.set("kind", W.soloDeploy(p.id)); if (coopCode) q.set("host", coopCode); return go(q); }
+  $("deploy").disabled = true; $("deploy").textContent = "CALLING IT IN…";
+  const j = await deployTo(p.id);
+  if (!j || j.error) { toast(j && j.error || "THE SERVER CAN'T BE REACHED"); if (j && j.war) fromServer(j.war); redraw(true); return; }
+  fromServer(j.war); q.set("kind", j.kind);
+  if (j.role === "host") { q.set("host", j.room); return go(q); }
+  joinRoom(j.room, { point: p.id, war: "global", kind: j.kind }, `JOINING THE BATTLE AT ${p.name}…`);
+}
+$("deploy").addEventListener("click", () => chosen && deployAt(chosen));
+
+// ---- the calls for reinforcements: a card for each town of ours the enemy is in (both wars), with its time left
+const gone = new Set();
+function alerts() {
+  const box = $("alerts"), list = [];
+  for (const [m, S, now] of [["global", GLOBAL, Date.now() + skew], ["solo", W.solo(), Date.now()]]) if (S) for (const id in S.ops) {
+    const op = S.ops[id]; if (op.kind !== "assault") continue;
+    const k = m + id + op.phase; if (gone.has(k)) continue; list.push({ m, id, op, k, left: op.end - now });
+  }
+  // (each card made once and kept: only its clock changes, so it doesn't slide in again every second)
+  const keep = new Set(list.map(l => l.k));
+  for (const c of [...box.children]) if (!keep.has(c.dataset.k)) c.remove();
+  for (const { m, id, op, k, left } of list) {
+    let c = box.querySelector(`[data-k="${k}"]`);
+    if (!c) {
+      c = document.createElement("div"); c.className = "al " + op.phase; c.dataset.k = k;
+      c.innerHTML = `<i></i><div><span>${m === "global" ? "GLOBAL WAR" : "SOLO WAR"} · ${op.phase === "hold" ? "UNDER ATTACK" : "REINFORCEMENTS NEEDED"}</span><b>${W.BY[id].name}</b><em></em></div>
+        ${op.phase === "open" ? `<button class="go">DEPLOY</button>` : ""}<button class="x" title="Dismiss">×</button>`;
+      const go = c.querySelector(".go"); if (go) go.onclick = () => deployAt(W.BY[id], m);
+      c.querySelector(".x").onclick = () => { gone.add(k); c.remove(); };
+      box.appendChild(c);
+    }
+    const t = (op.phase === "hold" ? "THE GARRISON IS HOLDING · " : "FALLS IN ") + mmss(left), em = c.querySelector("em");
+    if (em.textContent !== t) em.textContent = t;
+  }
+}
+setMode(mode);
 
 // ---- loadout: the soldier under the light, a card for each part of his kit with a line to where it's carried
 const COVERS = { camo: ["COVERED", null], tan: ["TAN", "#9c8a68"], green: ["RANGER", "#4a5240"], black: ["BLACK", "#1d1f22"], none: ["NONE", "#000"] };

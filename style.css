@@ -256,4 +256,47 @@ body.screen .lo-list, body.screen .lo-call, body.screen #loLines { visibility: h
 /* the war map: the ground beyond the line (dashed, shut until the line beside it is pushed past 65), and an offensive */
 .sector.deep { stroke: rgba(208,69,47,.55); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .sector.shut { cursor: not-allowed; fill: rgba(5,7,10,.35); }
-.ping.attack { stroke: #ffb02e; stroke-width: 2.5; animation-duration: 1.2s; }
+.ping.attack { stroke: #ffb02e; stroke-width: 2; animation: none; opacity: .85; }
+
+/* the towns of the front: a dot each, ours blue and theirs red, gray where they're being fought for; their names on
+   the big map, and the clock of the battle there */
+.pt { cursor: pointer; }
+.pt .hit { fill: transparent; }
+.pt .dot { stroke: #05070a; stroke-width: 1.5; transition: fill .4s; }
+.pt.ua .dot { fill: #4f8fd8; } .pt.ru .dot { fill: #d0452f; } .pt.grey .dot { fill: #a3a9b0; stroke: #f4f5f7; }
+.pt.act .dot { stroke: #f4f5f7; stroke-width: 1.5; }
+.pt:hover .dot, .pt.on .dot { stroke: var(--accent); stroke-width: 2.5; }
+.pt.on .hit { fill: rgba(240,242,246,.12); }
+.pt text { fill: #e6e9ee; font-size: 7.5px; letter-spacing: .12em; paint-order: stroke; stroke: #05070a; stroke-width: 2.5px; pointer-events: none; }
+.pt.ru text { fill: #f0b3a8; }
+.pt text.clock { font-size: 6.5px; fill: #ffb02e; letter-spacing: .1em; }
+.pt.push text.clock { fill: #c9ced4; }
+.liberated { fill: url(#hatchB); stroke: none; pointer-events: none; }
+.k.grey { background: #9aa0a8; }
+.wm-mode { display: flex; align-items: center; gap: 0; margin-left: 18px; }
+.wm-mode button { padding: 8px 16px; font-family: var(--ui); font-size: 11px; letter-spacing: .22em; color: var(--dim); background: rgba(10,12,15,.7); border: 1px solid rgba(240,242,246,.22); cursor: pointer; }
+.wm-mode button + button { border-left: 0; }
+.wm-mode button.on { color: #05070a; background: var(--accent); border-color: var(--accent); }
+.wm-mode em { margin-left: 14px; font-style: normal; font-size: 10px; letter-spacing: .26em; color: var(--dim); }
+#deploy.red:not(:disabled) { background: #d0452f; border-color: #d0452f; color: #fff; }
+
+/* the calls for reinforcements, top right over everything */
+#alerts { position: fixed; left: 18px; top: 92px; z-index: 40; display: flex; flex-direction: column; gap: 8px; width: 330px; pointer-events: none; }
+#alerts .al { pointer-events: auto; display: grid; grid-template-columns: 4px 1fr auto auto; align-items: center; gap: 12px; padding: 10px 10px 10px 0; background: rgba(8,9,12,.92);
+  border: 1px solid rgba(255,176,46,.45); box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: alIn .35s cubic-bezier(.2,.7,.2,1); }
+@keyframes alIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
+#alerts .al > i { align-self: stretch; background: #ffb02e; }
+#alerts .al.open { border-color: rgba(208,69,47,.8); } #alerts .al.open > i { background: #d0452f; }
+/* (the time left before it falls, flashing amber and red) */
+#alerts .al.open em { animation: alTime 1s steps(1) infinite; }
+@keyframes alTime { 0% { color: #ffb02e; } 50% { color: #ff4a32; } }
+#alerts .al span { display: block; font-size: 9px; letter-spacing: .24em; color: #ffb02e; } #alerts .al.open span { color: #ff8a7a; }
+#alerts .al b { display: block; font-size: 17px; letter-spacing: .12em; margin: 2px 0; }
+#alerts .al em { font-style: normal; font-size: 10px; letter-spacing: .18em; color: var(--dim); font-variant-numeric: tabular-nums; }
+#alerts .al .go { padding: 9px 14px; font-size: 11px; background: #d0452f; border-color: #d0452f; color: #fff; }
+#alerts .al .x { background: none; border: 0; color: var(--dim); font-size: 18px; cursor: pointer; padding: 0 4px; }
+/* (a quieter map: minor towns' names only zoomed in or pointed at; the dots off the line smaller) */
+.pt text.minor { display: none; }
+svg.zin .pt text.minor, .pt:hover text.minor, .pt.on text.minor { display: inline; }
+.pt:hover text, .pt.on text { fill: var(--accent); }
+.pt.op text:not(.clock) { fill: #fff; }

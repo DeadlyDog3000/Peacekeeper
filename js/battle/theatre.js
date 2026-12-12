@@ -40,4 +40,5 @@ Object.assign(THEATRES, {
 });
 const Q = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 export const THEATRE_ID = THEATRES[Q.get("sector")] ? Q.get("sector") : "kharkiv";
-export const TH = THEATRES[THEATRE_ID];
+// (a battle for a town of the war is fought in that town: its name on the village)
+export const TH = Q.get("point") && Q.get("name") ? { ...THEATRES[THEATRE_ID], village: Q.get("name").toUpperCase() } : THEATRES[THEATRE_ID];
