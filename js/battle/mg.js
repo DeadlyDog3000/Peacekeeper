@@ -57,7 +57,7 @@ export function m2Gun() {
 
   // ---- the post: a squared timber dug in, braced by two planks nailed across its foot; the steel socket on its head
   const S = new Piece();
-  S.add(rbox(0.14, 0.86, 0.14, 0.012), M.wood, 0, 0.43, 0, Math.PI / 2, 0, 0);
+  S.add(rbox(0.14, 0.86, 0.14, 0.012), M.wood, 0, 0.43, 0);
   for (const a of [0, Math.PI / 2]) S.add(rbox(0.4, 0.05, 0.12, 0.008), M.wood, 0, 0.03, 0, 0, a, 0);
   S.add(cyl(0.05, 0.05, 0.1, 18, "y"), M.steel, 0, 0.9, 0);              // the socket's sleeve
   S.add(rbox(0.17, 0.012, 0.17, 0.004), M.steel, 0, 0.855, 0);          // its plate, screwed down on the timber

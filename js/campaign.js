@@ -10,18 +10,21 @@
 //             a man killed is lost, and another has to be recruited
 //   orders    the contracts on offer for the next battle: what to do, how hard, what it pays
 import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt } from "./arms.js";
+import { EXTRA_PRICE } from "./parts.js";
 
 const KEY = "peacekeeper.profile";
 export const PRICE = {
   gun: { m4: 0, pistol: 0, akm: 700, ak12: 1300, vityaz: 900, l85: 1100, g3: 1600, mp133: 800, saiga: 1500, mosin: 600, svd: 2600, rpg7: 3500 },
   att: { muzzle: { flash: 0, none: 0, comp: 250, supp: 600, supp2: 1100 }, optic: { iron: 0, pso: 0, dot: 300, holo: 450, rmr: 350, acog: 900, scope: 1400 },
     laser: { none: 0, peq: 350 }, mag: { std: 0, ext: 400 } },
-  fpv: 250, recon: 100, recruit: 900, aim: [500, 900, 1500], armour: [400, 800, 1300],
+  // (and the rest: parts.js)
+  fpv: 100, recon: 100, recruit: 900, aim: [500, 900, 1500], armour: [400, 800, 1300],
 };
 // ---------------------------------------------------------------------------------------------------- level
 // experience from every battle (each kill, each headshot, the battle fought, more for a win); the level it makes
 // unlocks the better guns and vehicles. Not there yet, you can still buy one, but dearer: a quarter on its price for
 // each level short (two and a half times it at most)
+for (const s in EXTRA_PRICE) PRICE.att[s] = Object.assign(PRICE.att[s] || {}, EXTRA_PRICE[s]);
 export const XP = { battle: 100, win: 400, kill: 40, head: 20, town: 300 };
 export const LEVEL_MAX = 30;
 export const xpFor = n => 250 * (n - 1) * n;                  // (the experience level n starts at: 2 at 500, 5 at 5,000, 10 at 22,500)

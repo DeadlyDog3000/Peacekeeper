@@ -305,7 +305,7 @@ export class Operator {
     if (old) { if (keep) { this.slung = old; } else { old.parent && old.parent.remove(old); if (this.slung === old) this.slung = null; } }
     if (this.slung && this.slung.userData.info.key === key) { this.slung.parent && this.slung.parent.remove(this.slung); this.slung = null; }
     const { obj, info } = buildGun(A.guns, key, att); this.gun = obj; this.info = info; this.key = key; this.parent.add(obj);
-    this.kind = WEAPONS[key].kind; this.w = WEAPONS[key]; this.twist = this.kind === "pistol" ? 0.12 : 0.5;
+    this.legs = undefined; this.alt = 0; this.kind = WEAPONS[key].kind; this.w = WEAPONS[key]; this.twist = this.kind === "pistol" ? 0.12 : 0.5;
     this.hold = HOLDS[key];
     // (the magazine: the model's own, if it has one apart, and a copy of it to carry in the left hand during a reload)
     this.mag = null; obj.traverse(o => { if (o.isMesh && /_mag$/.test(o.name)) this.mag = o; });
@@ -486,7 +486,9 @@ export class Operator {
       const a0 = at.clone().addScaledVector(fwd, this.kind === "pistol" ? 0 : this.kick * 0.035 * this.w.recoil);
       if (this.lower) a0.addScaledVector(fwd, this.lower * 0.05).addScaledVector(right, this.lower * 0.06).addScaledVector(up, this.lower * 0.06);
       // (the gun tipped nose-down by the sights' own climb, so their line, not the bore's, runs along the look)
-      const t = this.info.tilt || 0, e = this.info.eye, ey = e.y * Math.cos(t) - e.z * Math.sin(t), ez = e.y * Math.sin(t) + e.z * Math.cos(t);
+      const al = this.alt || 0, C = this.info.cant, e = C && al > 0.001 ? this.info.eye.clone().lerp(C.eye, al) : this.info.eye, ro = C ? C.roll * al : 0;
+      if (ro) { const x = e.x * Math.cos(ro) - e.y * Math.sin(ro); e.y = e.x * Math.sin(ro) + e.y * Math.cos(ro); e.x = x; }
+      const t = (this.info.tilt || 0) * (C ? 1 - al : 1), ey = e.y * Math.cos(t) - e.z * Math.sin(t), ez = e.y * Math.sin(t) + e.z * Math.cos(t);
       this.eyeW = (this.eyeW || new THREE.Vector3()).copy(a0).addScaledVector(right, -e.x).addScaledVector(u0, ey).addScaledVector(f0, ez);
       if (this.kind === "pistol" && this.fpView) this.eyeW.addScaledVector(f0, -0.18);   // (his eye at his face, the pistol out at arm's length)
       this.eyeF = f0; this.eyeU = u0; this.eyeR = right;
@@ -494,6 +496,11 @@ export class Operator {
     this.gun.position.copy(at);
     const x = right.clone().negate(); _m.makeBasis(x, up, fwd); this.gun.quaternion.setFromRotationMatrix(_m);
     if (this.info.tilt) this.gun.rotateX(this.info.tilt * (1 - this.lower));
+    // (onto the canted sight: the gun rolled over until the small dot stands upright; a magnifier folded off its mount;
+    //  a bipod's legs dropped when he's down behind it)
+    if (this.info.cant && this.alt) this.gun.rotateZ(this.info.cant.roll * this.alt * (1 - this.lower));
+    if (this.info.flip) this.info.flip.rotation.z = 1.65 * (this.alt || 0);
+    { const L = this.legs === undefined ? (this.legs = this.gun.getObjectByName("bipodLegs") || null) : this.legs; if (L) L.rotation.x += ((this.braced ? -0.12 : -1.5) - L.rotation.x) * 0.2; }
     if (this.lower) this.gun.rotateZ(this.lower * (this.kind === "pistol" ? 0.2 : 0.5));
     if (this.kick) this.gun.rotateX(-this.kick * (this.kind === "pistol" ? 0.16 : 0.06));
     if (this.tilt) this.gun.rotateZ(this.tilt * 0.22);

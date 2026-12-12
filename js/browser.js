@@ -3,6 +3,14 @@
 // with a link to download the game (which runs better: its own GPU settings, no browser overhead) and, if it's not
 // already on, a way to try PERFORMANCE graphics first. In the app this does nothing.
 const IN_APP = location.protocol === "app:" || /Electron/i.test(navigator.userAgent);
+
+// QUIT GAME, in the menu and the pause screen: the app closes (a browser's tab is the player's to close, so it isn't
+// shown there). A second click to be sure
+export function quitButton() {
+  const b = document.getElementById("quitGame"); if (!b || !IN_APP) return; document.documentElement.classList.add("inapp"); let t = 0;
+  b.addEventListener("click", () => { if (b.classList.contains("sure")) { window.close(); return; } b.classList.add("sure"); b.textContent = "SURE? CLICK AGAIN"; clearTimeout(t); t = setTimeout(() => { b.classList.remove("sure"); b.textContent = "QUIT GAME"; }, 3000); });
+}
+quitButton();
 const GET = "https://deadlydog3000.github.io/deadlydog-productions/peacekeeper.html";
 const SEEN = "peacekeeper.slowSeen";
 export const inBrowser = !IN_APP;

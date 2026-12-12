@@ -56,7 +56,9 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 .xpbar i { display: block; height: 100%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 .callsign { font-size: 12px; color: var(--dim); letter-spacing: .14em; }
 
-#tabs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 16px; }
+.zin2 .cname { opacity: 0; } .cname { transition: opacity .2s; }
+#quitGame { display: none; } .inapp #quitGame { display: inline-block; } #quitGame.sure { color: #ffb0a4; border-color: #ff6b5b; }
+#tabs { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 16px; }
 .tab { height: 34px; font-size: 13px; font-weight: 500; letter-spacing: .14em; color: var(--dim); position: relative; overflow: hidden; transition: color .15s, border-color .15s, background .15s; }
 .tab::before { content: ""; position: absolute; inset: 0; opacity: .5;
   background-image: radial-gradient(rgba(255,255,255,.13) 1px, transparent 1.2px); background-size: 5px 5px;
@@ -146,7 +148,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 .land.allied { fill: #1b2f48; stroke: #4a79ac; stroke-width: 1.1; }
 .land.hostile { fill: #301614; stroke: #6e2c22; }
 .land.neutral { fill: #25232b; }
-.river { fill: none; stroke: #5a8fc4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; opacity: .85; }
+.river { fill: none; stroke: #16273d; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; opacity: .85; }
 .river.w3 { stroke-width: 2; } .river.w2 { stroke-width: 1.2; opacity: .7; }
 .teeth { fill: none; stroke: #e0452a; stroke-width: 9; stroke-dasharray: 2 7; vector-effect: non-scaling-stroke; opacity: .9; pointer-events: none; }
 .occupied { fill: url(#hatch); stroke: none; pointer-events: none; }

@@ -26,7 +26,7 @@
 import * as THREE from "three";
 import * as FX from "./fx.js";
 import * as V from "./vehicles.js";
-import { height, MOTOR, BLOCK, COLLIDE, LIMIT, EDGE, roadX, BASE, BELTS } from "./world.js";
+import { height, SLABS, MOTOR, BLOCK, COLLIDE, LIMIT, EDGE, roadX, BASE, BELTS } from "./world.js";
 import { explode, TARGETS } from "./threats.js";
 import * as C from "../campaign.js";
 
@@ -50,7 +50,7 @@ if (typeof window !== "undefined") window.__dv = DV;
 // (test runs: call one in and climb aboard from the console)
 if (typeof window !== "undefined" && /[?&]god/.test(location.search)) DV.test = { spawn: k => spawn(k), getIn: v => getIn(v) };
 if (typeof window !== "undefined" && /[?&]god/.test(location.search)) window.__spawnV = k => spawn(k);
-DV.test = { spawn: k => spawn(k), getIn: v => getIn(v), step: (dt, IN) => driveUpdate(dt, IN) };
+DV.test = { spawn: k => spawn(k), getIn: v => getIn(v), getOut: () => getOut(), step: (dt, IN) => driveUpdate(dt, IN) };
 
 export function initDrive(ctx) {
   B = ctx;
@@ -74,14 +74,26 @@ function helipad() {
     c.fillStyle = "#e9e7df"; const s = w * 0.2; c.fillRect(w / 2 - s * 0.8, w / 2 - s, s * 0.32, s * 2); c.fillRect(w / 2 + s * 0.48, w / 2 - s, s * 0.32, s * 2); c.fillRect(w / 2 - s * 0.5, w / 2 - s * 0.14, s, s * 0.28);
   });
   const m = new THREE.Mesh(new THREE.BoxGeometry(17, 0.3, 17), [0, 0, new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 }), 0, 0, 0].map(k => k || new THREE.MeshStandardMaterial({ color: 0x5a5953, roughness: 0.95 })));
-  m.position.set(x, y + 0.02, z); m.receiveShadow = true; B.scene.add(m);
+  m.position.set(x, y + 0.02, z); m.receiveShadow = true; B.scene.add(m); SLABS.push({ x, z, hw: 8.5, hd: 8.5, top: y + 0.17 });
   // (the windsock on its pole at the pad's corner)
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 5, 8), new THREE.MeshStandardMaterial({ color: 0x8a8a84, metalness: 0.6, roughness: 0.4 }));
-  pole.position.set(x - 9.5, height(x - 9.5, z + 9.5) + 2.5, z + 9.5); pole.castShadow = true; B.scene.add(pole);
+  pole.position.set(x - 9.5, height(x - 9.5, z + 9.5) + 2.5, z + 9.5); pole.castShadow = true; B.scene.add(pole); solid(x - 9.5, z + 9.5, 0.08, 5);
   const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.12, 1.8, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0xd8692e, roughness: 0.85, side: THREE.DoubleSide }));
   sock.rotation.z = Math.PI / 2 - 0.25; sock.position.set(x - 8.6, pole.position.y + 2.3, z + 9.5); B.scene.add(sock);
 }
 // the Little Bird's pad: a smaller slab beside the big one, on whichever side is clear of walls and trees
+const solid = (x, z, r, h) => { const y = height(x, z); COLLIDE.push({ min: new THREE.Vector3(x - r, y - 0.1, z - r), max: new THREE.Vector3(x + r, y + h, z + r), kind: "wood" }); };
+// your vehicles' bodies, for a man walking into one: half its width, its back and front, its height (a helicopter's
+// cabin, not her rotor or her tail boom, which are over his head)
+const BODY = { tank: [1.75, -3.5, 3.3, 2.4], jeep: [1.12, -2.35, 2.4, 1.9], jeepA: [1.12, -2.35, 2.4, 1.9], bird: [0.78, -1.3, 1.6, 2.3], heli: [1.2, -3.6, 4.6, 2.7] };
+export function offVehicles(x, z, y, r) {
+  for (const k in BODY) { const v = DV[k]; if (!v || DV.in === v || !v.m) continue; const g = v.m.g.position, dx = x - g.x, dz = z - g.z; if (dx * dx + dz * dz > 36 || Math.abs(g.y - y) > 2) continue;
+    const [w, b, f] = BODY[k], a = v.air ? yawOf(v.q) : v.yaw, c = Math.cos(a), s = Math.sin(a); let lx = dx * c - dz * s, lz = dx * s + dz * c;
+    if (Math.abs(lx) >= w + r || lz <= b - r || lz >= f + r) continue;
+    const o = [w + r - lx, lx + w + r, f + r - lz, lz - b + r], m = Math.min(...o); if (m === o[0]) lx = w + r; else if (m === o[1]) lx = -w - r; else if (m === o[2]) lz = f + r; else lz = b - r;
+    x = g.x + lx * c + lz * s; z = g.z - lx * s + lz * c; }
+  return [x, z];
+}
 function smallPad() {
   const p = { x: MOTOR.small.x, z: MOTOR.small.z }, y = height(p.x, p.z);
   const t = canvasTex(256, 256, (c, w) => { c.fillStyle = "#6d6c66"; c.fillRect(0, 0, w, w);
@@ -89,7 +101,7 @@ function smallPad() {
     c.strokeStyle = "#d8c24a"; c.lineWidth = 10; c.strokeRect(14, 14, w - 28, w - 28);
     c.fillStyle = "#e9e7df"; c.font = "700 120px Oswald, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("H", w / 2, w / 2 + 6); });
   const m = new THREE.Mesh(new THREE.BoxGeometry(9, 0.3, 9), [0, 0, new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 }), 0, 0, 0].map(k => k || new THREE.MeshStandardMaterial({ color: 0x5a5953, roughness: 0.95 })));
-  m.position.set(p.x, y + 0.02, p.z); m.receiveShadow = true; B.scene.add(m);
+  m.position.set(p.x, y + 0.02, p.z); m.receiveShadow = true; B.scene.add(m); SLABS.push({ x: p.x, z: p.z, hw: 4.5, hd: 4.5, top: y + 0.17 });
   return p;
 }
 // the lot: one hardstanding, 26 by 16, painted in bays — the tank's on the west, the two Humvees' side by side on the
@@ -111,7 +123,7 @@ function lot() {
     bay(-12.5, -7, -0.5, 7, "ARMOUR"); bay(0.5, -7, 12.5, -0.2, "HMMWV 2"); bay(0.5, 0.2, 12.5, 7, "HMMWV 1");
   });
   const m = new THREE.Mesh(new THREE.BoxGeometry(LOT_W, 0.16, LOT_D), new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
-  m.position.set(x, y - 0.02, z); m.receiveShadow = true; B.scene.add(m);
+  m.position.set(x, y - 0.02, z); m.receiveShadow = true; B.scene.add(m); SLABS.push({ x, z, hw: LOT_W / 2, hd: LOT_D / 2, top: y + 0.06 });
 }
 // where each is parked on the lot: [x, z] from its middle, all facing east (+x), toward the gate
 const BAY = { tank: [-6.5, 0], jeep: [6.5, 3.6], jeepA: [6.5, -3.6] }, EAST = Math.PI / 2;
@@ -133,7 +145,7 @@ function post(kind, x, z, text) {
     c.fillStyle = "#e8e4d6"; c.font = "600 46px Oswald, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, w / 2, h / 2 + 2); }) }));
   sign.position.y = 2.05; sign.rotation.y = Math.PI / 2; g.add(sign);
   const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.22), new THREE.MeshStandardMaterial({ color: 0x3d4430, roughness: 0.7 })); box.position.set(0.12, 1.05, 0); g.add(box);
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; }); B.scene.add(g);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; }); B.scene.add(g); solid(x, z, 0.12, 2.2);
   return { kind, p: new THREE.Vector3(x, y, z) };
 }
 
@@ -142,7 +154,7 @@ function spawn(kind) {
   clearWrecks(kind);
   if (kind === "bird") {
     const m = V.bird("ua"); if (!m) { B.toast("NO LITTLE BIRD ON THIS FRONT"); return; }
-    const { x, z } = DV.small, y = height(x, z) + 0.17;
+    const { x, z } = DV.small, y = height(x, z);
     m.g.position.set(x, y, z); B.scene.add(m.g);
     DV.bird = vehicle({ kind, m, frail: 1.3, r: 3, air: true, centre: new THREE.Vector3(0, 1.5, 0),
       vel: new THREE.Vector3(), w: new THREE.Vector3(), q: m.g.quaternion, coll: 0, rpm: 0, stick: new THREE.Vector2(), ground: true, crew: [0, 0], crewN: [0, 0], gunT: 0,
@@ -150,7 +162,7 @@ function spawn(kind) {
     B.toast("THE LITTLE BIRD IS ON ITS PAD · HOLD F BESIDE IT TO GET IN");
   } else if (kind === "heli") {
     const m = V.hawk("ua"); if (!m) { B.toast("NO HELICOPTER ON THIS FRONT"); return; }
-    const { x, z } = MOTOR.pad, y = height(x, z) + 0.17;
+    const { x, z } = MOTOR.pad, y = height(x, z);
     m.g.position.set(x, y, z); B.scene.add(m.g);
     DV.heli = vehicle({ kind, m, r: 4.2, air: true, centre: new THREE.Vector3(0, 1.6, -0.5),
       vel: new THREE.Vector3(), w: new THREE.Vector3(), q: m.g.quaternion, coll: 0, rpm: 0, stick: new THREE.Vector2(), ground: true, crew: [0, 0], crewN: [0, 0], gunT: 0,
@@ -377,6 +389,9 @@ function heliStep(H, dt, IN) {
     H.stick.x = THREE.MathUtils.clamp(H.stick.x + IN.dx * 0.0042, -1, 1); H.stick.y = THREE.MathUtils.clamp(H.stick.y - IN.dy * 0.0042, -1, 1);
     H.rpm = Math.min(1, H.rpm + dt / 7);
   } else H.rpm = Math.max(0, H.rpm - dt / (H.alive ? 14 : 4));
+  // (nobody at the controls: the collective goes down with him getting out, and she stays on her wheels while the rotor
+  //  winds down — it stayed where he'd left it before, and she flew off empty and came down hard)
+  if (!IN && H.alive && !H.falling) { H.coll = Math.max(0, H.coll - dt * 2.5); const up = g.position.y - height(g.position.x, g.position.z); if (up < 5) { H.coll = 0; H.vel.y = Math.max(-1.6, Math.min(0, H.vel.y)); H.vel.x *= 1 - Math.min(1, dt * 3); H.vel.z *= 1 - Math.min(1, dt * 3); } }
   const back = Math.min(1, dt * 2.4); H.stick.x -= H.stick.x * back; H.stick.y -= H.stick.y * back;
   if (H.falling) { H.coll = 0.25; pedal = 0; H.stick.set(0, 0); }
   // the rotor's thrust along her up: the collective times the rotor's speed squared; thinner air higher up, more lift
@@ -403,7 +418,7 @@ function heliStep(H, dt, IN) {
   // move, then the ground and what's standing on it
   g.position.addScaledVector(H.vel, dt); fence(g.position, H.vel);
   // (her wheels on the ground, or on the pad's slab)
-  const pad = MOTOR.heli && ((Math.abs(g.position.x - MOTOR.pad.x) < 8.5 && Math.abs(g.position.z - MOTOR.pad.z) < 8.5) || (DV.small && Math.abs(g.position.x - DV.small.x) < 4.5 && Math.abs(g.position.z - DV.small.z) < 4.5)), gy = height(g.position.x, g.position.z) + (pad ? 0.17 : 0);
+  const gy = height(g.position.x, g.position.z);
   H.ground = false;
   if (g.position.y <= gy) {
     const vy = -H.vel.y, level = _u.y; H.ground = true;

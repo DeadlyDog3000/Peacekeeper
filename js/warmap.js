@@ -153,7 +153,7 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   const coast = el("g", { class: "coast" }, world); for (const c of COUNTRIES) { el("path", { class: "c2", d: c.d }, coast); el("path", { class: "c1", d: c.d }, coast); }
   for (const c of COUNTRIES) el("path", { class: "land " + (SIDE[c.name] || ""), d: c.d, "data-name": c.name }, world);
   // (the rivers the war is fought along)
-  const rv = el("g", { class: "rivers" }, world);
+  const rv = el("g", { class: "rivers", "clip-path": `url(#ukrClip${big ? "B" : "S"})` }, world);   // (only over Ukraine: run on across Russia and the sea they read as borders)
   for (const [w, pts] of RIVERS) el("path", { d: smoothPath(pts), class: "river w" + w }, rv);
   // the ground: theirs hatched red over Ukraine, ours hatched blue over Russia; the glow of the fighting along the line
   const rus = COUNTRIES.find(c => c.name === "Russia"), cr = el("clipPath", { id: "rusClip" + (big ? "B" : "S") }, defs); el("path", { d: rus.d }, cr);
@@ -180,12 +180,13 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   // towns
   const CAPS = new Set(["Kyiv", "Moscow", "Warsaw", "Minsk", "Berlin", "Vilnius", "Riga", "Bucharest", "Chisinau", "Budapest", "Tallinn", "Helsinki"]);
   // (on the big map, the towns a sector already names are left to the sector)
+  const towns = [];
   const show = big ? Object.keys(TOWNS) : ["Kyiv", "Moscow", "Warsaw", "Minsk", "Kharkiv", "Odesa", "Dnipro"];
   for (const n of show) {
     if (big && POINTS.some(p => p.name === n.toUpperCase())) continue;   // (a town of the front labels itself)
-    const [x, y] = TOWNS[n], g = el("g", { class: "town" + (CAPS.has(n) ? " cap" : "") }, world);
-    el("circle", { cx: x, cy: y, r: CAPS.has(n) ? 4.5 : 2.6 }, g);
-    const t = el("text", { x: x + 7, y: y + 4.5 }, g); t.textContent = n.toUpperCase();
+    const [x, y] = TOWNS[n], g = el("g", { class: "town" + (CAPS.has(n) ? " cap" : ""), "data-at": `translate(${x},${y})`, transform: `translate(${x},${y})` }, world); towns.push(g);
+    el("circle", { cx: 0, cy: 0, r: CAPS.has(n) ? 4.5 : 2.6 }, g);
+    const t = el("text", { x: 7, y: 4.5 }, g); t.textContent = n.toUpperCase();
   }
 
   // the towns of the front: ours blue, theirs red, gray where they're being fought for; a ring where the enemy attacks
@@ -193,7 +194,9 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   const MAJOR = new Set(["kharkiv", "sumy", "kupiansk", "kramatorsk", "bakhmut", "pokrovsk", "zaporizhzhia", "dnipro", "kherson", "mykolaiv", "donetsk", "luhansk", "mariupol", "melitopol", "sevastopol", "simferopol"]);
   const marks = el("g", {}, world), nodes = {}; let picked = null, last = null, K = 1;
   // (zoomed in, the towns stay the same size on screen)
-  const rescale = () => { for (const g of marks.children) g.setAttribute("transform", g.dataset.at + ` scale(${K.toFixed(3)})`); };
+  const rescale = () => { for (const g of marks.children) g.setAttribute("transform", g.dataset.at + ` scale(${K.toFixed(3)})`);
+    const k = Math.min(1, view.w / 560); for (const g of towns) g.setAttribute("transform", g.dataset.at + ` scale(${k.toFixed(3)})`);
+    for (const h of [hatch, hatchB]) h.setAttribute("patternTransform", `rotate(45) scale(${k.toFixed(3)})`); };
   function update(S, now = Date.now()) {
     last = S; const gd = ground(S);
     L.theirs.setAttribute("d", gd.theirs); L.ours.setAttribute("d", gd.ours);
@@ -231,7 +234,7 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
       if (vw > MAP_W || vh > MAP_H) { const f = Math.min(MAP_W / vw, MAP_H / vh); view.w *= f; view.h *= f; return setView(); }
       const cx = view.x + view.w / 2, cy = view.y + view.h / 2;
       const nx = Math.max(vw / 2, Math.min(MAP_W - vw / 2, cx)), ny = Math.max(vh / 2, Math.min(MAP_H - vh / 2, cy)); view.x += nx - cx; view.y += ny - cy; }
-    svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); K = Math.max(0.3, Math.min(1, view.w / 1000)); svg.classList.toggle("zin", view.w < 560); rescale(); };
+    svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`); K = Math.max(0.07, Math.min(1, view.w / 1000)); svg.classList.toggle("zin", view.w < 560); svg.classList.toggle("zin2", view.w < 300); rescale(); };
   setView();
   if (big) {
     let drag = null;
@@ -241,7 +244,7 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
     svg.addEventListener("pointerup", () => { drag = null; });
     svg.addEventListener("wheel", e => {
       e.preventDefault(); const f = Math.exp(e.deltaY * 0.0015), r = svg.getBoundingClientRect();
-      const nw = Math.max(380, Math.min(MAP_W * 1.2, view.w * f)), nh = nw * view.h / view.w;
+      const nw = Math.max(70, Math.min(MAP_W * 1.2, view.w * f)), nh = nw * view.h / view.w;
       const mx = (e.clientX - r.left) / r.width, my = (e.clientY - r.top) / r.height;
       view.x += (view.w - nw) * mx; view.y += (view.h - nh) * my; view.w = nw; view.h = nh; setView();
     }, { passive: false });

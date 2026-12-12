@@ -57,6 +57,12 @@ export function height(x, z) {
   // (inside a house: its floor)
   for (const F of INTERIORS) { const dx = x - F.x, dz = z - F.z; if (dx * dx + dz * dz > F.r2) continue;
     const lx = dx * F.c - dz * F.s, lz = dx * F.s + dz * F.c; if (Math.abs(lx) < F.hw && Math.abs(lz) < F.hd) return F.y; }
+  // (on a slab laid over the ground — the helipads, the motor pool's lot: its top, with a short step up at the edge)
+  for (const s of SLABS) { const d = Math.max(Math.abs(x - s.x) - s.hw, Math.abs(z - s.z) - s.hd); if (d <= 0) return s.top; if (d < 0.2) { const g = ground(x, z); return s.top + (g - s.top) * d / 0.2; } }
+  return ground(x, z);
+}
+export const SLABS = [];   // { x, z, hw, hd, top }: added once the ground itself is built
+function ground(x, z) {
   let h = rawHeight(x, z);
   for (const F of FLATS) { const f = flatK(F, x, z); if (f > 0) h = h * (1 - f) + F.h * f; }
   return h;
@@ -535,7 +541,10 @@ function mgModel(stat, p, yaw) {
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.62, 10), steel); bar.rotation.x = Math.PI / 2; bar.position.set(0, 0.02, 0.55); pivot.add(bar);
   const hider = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.08, 10), steel); hider.rotation.x = Math.PI / 2; hider.position.set(0, 0.02, 0.88); pivot.add(hider);
   add(pivot, boxGeo(0.05, 0.1, 0.28), wood, 0, -0.03, -0.3); add(pivot, boxGeo(0.12, 0.13, 0.16), steel, 0.11, -0.04, 0.02);
-  for (const a of [0, 2.2, -2.2]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.15, 6), steel); leg.position.set(Math.sin(a) * 0.32, 0.5, Math.cos(a) * 0.32 - 0.05); leg.rotation.set(Math.cos(a) * -0.3, 0, Math.sin(a) * 0.3); g.add(leg); }
+  // (the tripod: its head under the receiver, the pintle up into the gun, three legs out of the head to the ground)
+  add(g, new THREE.CylinderGeometry(0.02, 0.02, 0.16, 12), steel, 0, 0.94, 0); add(g, new THREE.CylinderGeometry(0.055, 0.065, 0.07, 14), steel, 0, 0.85, 0);
+  for (const a of [0, 2.2, -2.2]) { const A = new THREE.Vector3(Math.sin(a) * 0.045, 0.86, Math.cos(a) * 0.045), F = new THREE.Vector3(Math.sin(a) * 0.5, -0.02, Math.cos(a) * 0.5), leg = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, A.distanceTo(F), 8), steel);
+    leg.position.copy(A).lerp(F, 0.5); leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), A.clone().sub(F).normalize()); leg.castShadow = true; g.add(leg); add(g, new THREE.CylinderGeometry(0.035, 0.04, 0.02, 10), steel, F.x, 0.012, F.z); }
   for (const L of [COLLIDE, BLOCK]) aabb(L, p.x, p.z, 0.25, 0.25, p.y, p.y + 1.15, 0, "metal");
   return { g, pivot, muzzle: hider };
 }

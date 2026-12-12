@@ -91,3 +91,23 @@
 .armoury .arin { width: 96vw; }
 .armoury .arbody { position: relative; }
 .armoury .arbody.gear, .armoury .arbody.side, .armoury .arbody.equip, .armoury .arbody.radio { height: calc(92vh - 140px); }
+
+/* the gunsmith's parts: the tabs, the slot list, what each part changes */
+.gs-tabs { display: flex; flex: none; } .gs-tabs button { flex: 1; height: 34px; font-family: inherit; font-size: 11px; letter-spacing: .2em; color: rgba(233,237,244,.6); background: rgba(8,12,20,.92); border: 0; border-bottom: 1.5px solid var(--line); cursor: pointer; }
+.gs-tabs button.on { color: var(--gold); border-bottom-color: var(--gold); } .gs-tabs button:hover { color: #fff; }
+.gs-list.parts { gap: 2px; }
+.gs-part { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px; padding: 8px 14px; text-align: left; font-family: inherit; color: #e9edf4; background: linear-gradient(90deg, rgba(20,30,48,.92), rgba(8,12,20,.92)); border: 0; border-left: 2px solid transparent; cursor: pointer; transition: background .15s; }
+.gs-part:hover { background: linear-gradient(90deg, rgba(34,50,78,.95), rgba(12,18,30,.95)); } .gs-part.fit { border-left-color: var(--gold); }
+.gs-part span { grid-column: 1; font-size: 9px; letter-spacing: .2em; color: rgba(233,237,244,.5); } .gs-part b { grid-column: 1; font-size: 13px; font-weight: 600; letter-spacing: .05em; } .gs-part.fit b { color: var(--gold); }
+.gs-part em { grid-column: 2; grid-row: 1 / span 2; font-style: normal; font-size: 10px; letter-spacing: .12em; color: rgba(233,237,244,.4); } .gs-part.strip b { font-size: 10px; letter-spacing: .2em; color: rgba(233,237,244,.55); font-weight: 500; }
+.gs-part .sw { display: inline-block; width: 26px; height: 10px; margin-right: 8px; border: 1px solid rgba(255,255,255,.3); }
+.gs-card .fx { display: flex; flex-wrap: wrap; gap: 3px 10px; grid-column: 2; margin-top: 5px; letter-spacing: .06em; } .gs-card .fx i, .gs-card p i { font-style: normal; font-size: 9.5px; } .gs-card i.up { color: #8fd18a; } .gs-card i.down { color: #ff8a7a; }
+.gs-card.wide img { grid-row: 1 / span 3; } .gs-flat { grid-row: 1 / span 3; height: 52px; display: grid; place-items: center; text-decoration: none; }
+.gs-flat i { display: block; width: 12px; height: 40px; border-radius: 5px 5px 2px 2px; background: linear-gradient(#c98b55 0 32%, #b98f3e 32% 100%); transform: rotate(38deg); }
+.gs-flat.glow i { width: 12px; height: 12px; border-radius: 50%; background: rgb(var(--g)); box-shadow: 0 0 14px 3px rgba(var(--g), .7), 0 0 0 14px rgba(var(--g), .08), 0 0 0 15px rgba(var(--g), .6); transform: none; }
+.gs-flat.internals i { width: 46px; height: 12px; border-radius: 3px; background: linear-gradient(#b9bec6, #5c626b); box-shadow: 14px -9px 0 -3px #8a9099; transform: none; }
+.gs-dot.hot { border-color: var(--gold); box-shadow: 0 0 0 6px rgba(227,182,94,.3); } .gs-dot.hot span { opacity: 1; }
+.gs-stats { grid-template-columns: minmax(300px, 400px) 1fr 1fr; padding: 10px 18px 12px; } .gs-col { gap: 4px; } .gs-row u { margin-top: 3px; } .gs-graph { width: 100%; height: auto; align-self: center; }
+.gs .gs-list { max-height: none; flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: rgba(200,210,230,.3) transparent; } .gs-list > * { flex: none; }
+.gs-card.wide img { height: 70px; object-fit: cover; } .gs-card.wide em { z-index: 1; } .gs-card.wide b { padding-right: 70px; }
+.gs-cart .gs-line { padding: 8px 16px; font-size: 11px; } .gs-lines { max-height: calc(100vh - 560px); min-height: 90px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(200,210,230,.3) transparent; }

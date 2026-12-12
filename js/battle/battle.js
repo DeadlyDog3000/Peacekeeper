@@ -25,12 +25,12 @@ import * as LB from "../lobby.js";
 import { watchSpeed } from "../browser.js";
 import { loadVehicles } from "./vehicles.js";
 import { openArmoury as armouryUI } from "../armouryui.js";
-import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, dmgAt } from "../arms.js";
+import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, dmgAt, handling } from "../arms.js";
 import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
 import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera, orderSquadDrone } from "./threats.js";
 import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, raiseAlarm } from "./intel.js";
-import { initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
+import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
 import { initCoop, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests } from "./coop.js";
 import { postResult } from "../net.js";
@@ -162,6 +162,8 @@ function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = i
 
 // ---------------------------------------------------------------------------------------------------- units
 // a gun as carried: what's fitted to it, its rounds in the magazine and spare, its fire mode
+// (the second sight, Z: the canted dot, or the magnifier swung aside and back)
+function swapSight(u) { const a = u.arm; if (!a.st.second) return; a.alt = !a.alt; a.st = statsFor(a.key, a.att, a.alt); FX.clickSound("empty"); if (!u.isPlayer) return; toast(a.st.second === "cant" ? (a.alt ? "CANTED SIGHT" : "MAIN SIGHT") : a.alt ? "MAGNIFIER ASIDE" : "MAGNIFIER IN"); updateHud(); }
 function arm(key, att) { const st = statsFor(key, att); return { key, att, st, mag: st.magSize, spare: st.spare, mode: st.modes[0] }; }
 class Unit {
   constructor(T, team, name, at, yaw) {
@@ -295,6 +297,7 @@ function move(u, dx, dz) {
       if (m === o[0]) nx = b.min.x - r; else if (m === o[1]) nx = b.max.x + r; else if (m === o[2]) nz = b.min.z - r; else nz = b.max.z + r; }
   }
   for (const o of units) { if (o === u || !o.alive) continue; const ex = nx - o.pos.x, ez = nz - o.pos.z, d = Math.hypot(ex, ez); if (d < 0.6 && d > 1e-4) { nx = o.pos.x + ex / d * 0.6; nz = o.pos.z + ez / d * 0.6; } }
+  if (!u.aboard) [nx, nz] = offVehicles(nx, nz, u.pos.y, r);
   const lim = EDGE; nx = Math.max(-lim, Math.min(lim, nx)); nz = Math.max(-lim, Math.min(lim, nz));
   const moved = Math.hypot(nx - u.pos.x, nz - u.pos.z);
   u.pos.x = nx; u.pos.z = nz; u.pos.y = height(nx, nz);
@@ -403,7 +406,7 @@ function fire(u, aimPoint, spread) {
   S.loud = true;
   if (h.unit && h.unit.alive && !h.unit.aboard) { FX.blood(h.point, dir, h.head ? 1.6 : 1); h.unit.lastHit = { dir: dir.clone(), at: h.point.clone(), k: st.pellets ? 0.6 : 1, t: performance.now() }; }
   if (h.unit) hurt(h.unit, st.pellets ? st.dmgK * Math.max(0.1, 1 - h.t / 40) * (h.head ? 1.6 : 1) : h.head ? 100 : dmgAt(st, h.t) * (0.85 + Math.random() * 0.3), u, st.pellets ? false : h.head);
-  if (h.target) h.target.onHit(dmgAt(st, h.t), u, h.point);
+  if (h.target) h.target.onHit(dmgAt(st, h.t) * (st.hard || 1), u, h.point);
   if (u.ai.sniper) meet("snipers");
   // (everyone in earshot knows where the shooting is: ninety metres, or thirty through a suppressor)
   for (const o of units) if (o.team !== u.team && o.alive && !o.isPlayer && o.pos.distanceTo(m) < st.hear) { o.ai.alert = Math.max(o.ai.alert, 12); o.ai.heard = m.clone(); }
@@ -590,7 +593,7 @@ function think(u, dt) {
     // (the squad holds its fire until the shooting starts: you open it, or they're seen)
     if (A.react <= 0 && onTarget && A.gap <= 0 && !(Q.has("noai") && u.team === "red") && (u.team === "red" || S.loud) && !onRadio(u)) {
       if (A.burst <= 0) A.burst = A.sniper ? 1 : 3 + Math.floor(Math.random() * 4);
-      if (u.cool <= 0 && fire(u, c, A.sniper ? 0.0025 + (T.speed > 1 ? 0.006 : 0) : ((u.team === "red" ? 0.02 + c.distanceTo(u.pos) * 0.00028 : 0.01 + c.distanceTo(u.pos) * 0.00012) + (T.speed > 1 ? 0.014 : 0) + (A.suppress > 0 ? 0.025 : 0) + (T.crouch ? 0.006 : 0)) * (u.ms ? u.ms.spread : 1))) {
+      if (u.cool <= 0 && fire(u, c, A.sniper ? 0.0025 + (T.speed > 1 ? 0.006 : 0) : ((u.team === "red" ? 0.02 + c.distanceTo(u.pos) * 0.00028 : 0.01 + c.distanceTo(u.pos) * 0.00012) + (T.speed > 1 ? 0.014 : 0) + (A.suppress > 0 ? 0.025 : 0) + (A.blind > S.time ? 0.05 : 0) + (T.crouch ? 0.006 : 0)) * (u.ms ? u.ms.spread : 1))) {
         if (--A.burst <= 0) A.gap = A.sniper ? 3.5 + Math.random() * 3 : 0.45 + Math.random() * 1.0 + (u.team === "red" ? 0.3 : 0); }
     }
   } else if (u.team === "blue" && S.sq.fireT > 0) {
@@ -743,6 +746,8 @@ function controls() {
     if (e.code === "Space" && !e.repeat && !driving() && !player.vault) { if (player.prone || player.crouch) { player.prone = false; player.crouch = false; } else tryVault(player); }
     if (e.code === "KeyR") reload(player);
     if (e.code === "KeyV") VIEW.side *= -1;
+    if (e.code === "KeyZ" && !e.repeat && !driving()) swapSight(player);
+    if (e.code === "KeyL" && !e.repeat && !driving() && player.gun.light) { LAMP.on = !LAMP.on; FX.clickSound("empty"); }
     // (Q and E: the camera over the left or the right shoulder; aiming, they lean instead)
     if (e.code === "KeyQ" && !IN.aim) VIEW.side = -1; if (e.code === "KeyE" && !IN.aim) VIEW.side = 1;
     if (e.code === "Digit1") switchTo(0); if (e.code === "Digit2") switchTo(1);
@@ -956,7 +961,7 @@ function playerUpdate(dt) {
   const ready = IN.aim || IN.fire || S.time - (u.lastFire ?? -9) < 1.2 || VIEW.fpK > 0.5;
   animate(u, u.vel.dot(fw), u.vel.dot(rt), run, busy && (u.healing || (u.switching && u.switching.t < 0.45)) ? 1 : ready ? 0 : 0.55);
   plant(u, dt);
-  VIEW.aimK += ((IN.aim && !busy && !run ? 1 : 0) - VIEW.aimK) * Math.min(1, dt * 12);
+  VIEW.aimK += ((IN.aim && !busy && !run ? 1 : 0) - VIEW.aimK) * Math.min(1, dt * Math.min(22, 3.9 / handling(st).ads));
   // leaning (Q left, E right): not running; not into a wall (a line from his chest out to where his head would go)
   { let want = run || !IN.aim ? 0 : (k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0);
     if (want) { const side = new THREE.Vector3(Math.cos(VIEW.yaw), 0, -Math.sin(VIEW.yaw)).multiplyScalar(-want), c = u.chest; const h = cast(c, side, 0.75, u, false); if (h.point) want *= Math.max(0, (h.t - 0.25) / 0.5); }
@@ -968,12 +973,24 @@ function playerUpdate(dt) {
   if (IN.fire && u.reload <= 0 && !busy && (!semi || IN.pull)) {
     if (u.mag <= 0) { if (u.cool <= 0) { reload(u); } }
     else { const aimPt = crosshairPoint(); const spread = (IN.aim ? st.spread : st.hipK) + (u.speed > 0.5 ? 0.008 : 0) * (IN.aim ? 0.4 : 1) - (u.prone ? 0.004 : u.crouch ? 0.002 : 0);
-      if (fire(u, aimPt, Math.max(0.0008, spread))) { IN.pull = false; const rk = st.recoilK * (u.prone ? 0.55 : 1); VIEW.pitch += (0.0045 + Math.random() * 0.002) * rk; VIEW.yaw += (Math.random() - 0.5) * 0.003 * rk; VIEW.shake = Math.min(1.5, rk); } }
+      if (fire(u, aimPt, Math.max(0.0008, spread))) { IN.pull = false; const rk = st.recoilK * (u.prone ? 0.55 : 1) * (u.op.braced ? st.bipod : 1); VIEW.pitch += (0.0045 + Math.random() * 0.002) * rk; VIEW.yaw += (Math.random() - 0.5) * 0.003 * rk; VIEW.shake = Math.min(1.5, rk); } }
   }
   if (!IN.fire) IN.pull = false;
   // wounds: bleeding drains him until it's bandaged; out of the fight, not bleeding, he steadies (up to 60)
   if (u.bleed > 0 && !Q.has("god")) { u.hp -= u.bleed * dt; if (u.hp <= 0) { kill(u, null); return; } }
   u.hurtT += dt; if (u.hurtT > 6 && u.bleed <= 0 && u.hp < 60) u.hp = Math.min(60, u.hp + dt * 4);
+}
+// the weapon light: a cone from its lamp, the one light moved to whichever gun is out. A man of theirs looking into it
+// from close by can't see to shoot straight (S.blind, read where they aim)
+const LAMP = { on: false, l: null, o: new THREE.Vector3(), d: new THREE.Vector3() };
+function updateLamp(dt) {
+  const u = player, st = u.gun, info = u.op.info, on = LAMP.on && u.alive && !!st.light && !!info.lamp && !driving() && !u.aboard && u.op.lower < 0.5;
+  if (info.lamp) info.lamp.material.emissiveIntensity = on ? 6 : 0.06;
+  if (!LAMP.l) { if (!on) return; LAMP.l = new THREE.SpotLight(0xf2f6ff, 0, 60, 0.3, 0.55, 1.4); LAMP.l.castShadow = false; scene.add(LAMP.l, LAMP.l.target); }
+  LAMP.l.intensity = on ? 130 * st.light : 0; LAMP.l.distance = 34 * st.light; LAMP.l.angle = st.light > 1 ? 0.24 : 0.32; if (!on) return;
+  info.lamp.getWorldPosition(LAMP.o); u.op.aimDir(LAMP.d); LAMP.l.position.copy(LAMP.o).addScaledVector(LAMP.d, 0.06); LAMP.l.target.position.copy(LAMP.o).addScaledVector(LAMP.d, 10); LAMP.l.target.updateMatrixWorld();
+  LAMP.t = (LAMP.t || 0) - dt; if (LAMP.t > 0) return; LAMP.t = 0.2;
+  for (const v of units) if (v.team !== u.team && v.alive) { const to = v.chest.sub(LAMP.o), d = to.length(); if (d < 16 * st.light && to.normalize().dot(LAMP.d) > 0.93 && v.ai.target === u) { const h = cast(LAMP.o, to, d, u); if (h.unit === v) v.ai.blind = S.time + 0.6; } }
 }
 function crosshairPoint() {
   const d = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), o = camera.position.clone();
@@ -1015,6 +1032,8 @@ function placeCamera(dt) {
   } else _fp.copy(_tp);
   camera.position.lerpVectors(_tp, _fp, f);
   op.hideHead = f > 0.4 && u.alive;
+  op.alt = (op.alt || 0) + ((u.arm.alt ? 1 : 0) - (op.alt || 0)) * Math.min(1, dt * 11);
+  op.braced = st.bipod < 1 && (u.prone || u.crouch) && u.speed < 0.4;
   VIEW.shake = Math.max(0, VIEW.shake - dt * 10);
   camera.lookAt(camera.position.clone().add(dir));
   op.fpView = f > 0.5;
@@ -1028,6 +1047,7 @@ function placeCamera(dt) {
   const scoped = f > 0.9 && a > 0.85 && st.scope && u.alive;
   op.gun.visible = !scoped && !u.aboard; for (const sd in op.gloves) op.gloves[sd].visible = !scoped && !u.aboard;
   $("scope").className = scoped ? "on " + st.reticle : "";
+  if (VIEW.glow !== st.glow) { VIEW.glow = st.glow; document.documentElement.style.setProperty("--glow", st.glow); }
   $("dot").className = f > 0.9 && a > 0.85 && !st.scope && st.reticle ? "on " + st.reticle : "";
   $("cross").style.display = f > 0.5 && a > 0.3 ? "none" : "";
   // the sun's shadow box follows him
@@ -1047,12 +1067,12 @@ function scopeView(dt) {
   SCV.t -= dt; if (SCV.t <= 0) { SCV.t = 0.5; SCV.list = []; scene.traverse(o => { if (o.name === "scopeLens") SCV.list.push(o); }); }
   if (!SCV.rt) {
     SCV.rt = new THREE.WebGLRenderTarget(384, 384, { type: THREE.HalfFloatType }); SCV.cam = new THREE.PerspectiveCamera(10, 1, 0.9, 900);
-    SCV.mat = new THREE.MeshBasicMaterial({ map: SCV.rt.texture });
-    SCV.mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+    SCV.mat = new THREE.MeshBasicMaterial({ map: SCV.rt.texture }); SCV.cross = { value: 1 };
+    SCV.mat.onBeforeCompile = sh => { sh.uniforms.uCross = SCV.cross; sh.fragmentShader = "uniform float uCross;\n" + sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
       { vec2 q = vMapUv * 2.0 - 1.0; float r = length(q);
         diffuseColor.rgb *= smoothstep(1.0, 0.78, r) * 0.9;
         float ln = step(abs(q.x), 0.006) * step(0.06, abs(q.y)) + step(abs(q.y), 0.006) * step(0.06, abs(q.x));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.01), clamp(ln, 0.0, 1.0) * step(r, 0.9)); }`); };
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.01), clamp(ln, 0.0, 1.0) * step(r, 0.9) * uCross); }`); };
   }
   let best = null, bd = 1.5;
   camera.getWorldDirection(_cd);
@@ -1069,7 +1089,10 @@ function scopeView(dt) {
   if (SCV.on !== best) { SCV.old = best.material; best.material = SCV.mat; SCV.on = best; }
   best.getWorldPosition(_lp); _ln.set(0, 0, -1).transformDirection(best.matrixWorld);
   SCV.cam.position.copy(_lp).addScaledVector(_ln, 0.05); SCV.cam.up.set(0, 1, 0).transformDirection(best.parent.matrixWorld);
-  SCV.cam.lookAt(_lp.clone().addScaledVector(_ln, 10)); SCV.cam.fov = 34 / (best.userData.zoom || 4); SCV.cam.updateProjectionMatrix();
+  SCV.cam.lookAt(_lp.clone().addScaledVector(_ln, 10)); SCV.cam.fov = 34 / (best.userData.zoom || 4);
+  // (a magnifier behind a dot: the same view the eye has, three times the size, with no crosshair of its own)
+  SCV.cross.value = best.userData.plain ? 0 : 1; if (best.userData.plain) SCV.cam.fov = 2 * Math.atan(0.0152 / Math.max(bd, 0.02)) * 57.3 * 72 / (best.userData.zoom * camera.fov);
+  SCV.cam.updateProjectionMatrix();
   best.visible = false; renderer.setRenderTarget(SCV.rt); renderer.render(scene, SCV.cam); renderer.setRenderTarget(null); best.visible = true;
 }
 // the laser: from its emitter along the bore to what it touches, a red point there
@@ -1087,7 +1110,7 @@ function updateLaser() {
   b.scale.z = t / (b.parent.getWorldScale(new THREE.Vector3()).z || 1);
   b.lookAt(o.clone().add(d)); b.updateWorldMatrix(false, false);
   if (!laserDot.parent) scene.add(laserDot);
-  laserDot.visible = !!h.point; if (h.point) { laserDot.position.copy(h.point).addScaledVector(d, -0.02); laserDot.scale.setScalar(0.05 + t * 0.002); }
+  laserDot.material.color.setHex(b.userData.color || 0xff3020); laserDot.visible = !!h.point; if (h.point) { laserDot.position.copy(h.point).addScaledVector(d, -0.02); laserDot.scale.setScalar(0.05 + t * 0.002); }
 }
 
 // ---------------------------------------------------------------------------------------------------- the armoury
@@ -1164,7 +1187,7 @@ function frame() {
     threatUpdate(dt);
   } else if (COOP) coopUpdate(dt);   // (before the host deploys: still in touch, each other's men where they stand)
   for (const u of units) { if (u.alive || u.isPlayer) { u.op.yaw = u.yaw; u.op.pitch = u.pitch; } if (u.alive) u.op.update(run ? dt : 0); }
-  if (player) { placeCamera(dt); updateLaser(); scopeView(dt); if (pilotActive()) { pilotCamera(camera); player.op.hideHead = false; } if (driving()) driveCamera(camera, dt, IN); }
+  if (player) { placeCamera(dt); updateLaser(); updateLamp(dt); scopeView(dt); if (pilotActive()) { pilotCamera(camera); player.op.hideHead = false; } if (driving()) driveCamera(camera, dt, IN); }
   // (the battle over: the camera pulls away from you and drifts round, slowly, over the field)
   if (S.outro && player) { const O = S.outro; O.t += STEP_DT || Math.min(0.05, dt);
     const k = 1 - Math.exp(-O.t * 0.6), a = O.yaw + Math.PI * 0.85 + O.t * 0.05, r = 2.5 + k * 7, h = 1.3 + k * (player.alive ? 2.6 : 5.5);
@@ -1209,7 +1232,7 @@ function updateHud() {
     : ORDER.kind === "defend" && S.wave3 ? `HOLD · HOSTILES: ${red}` : `HOSTILES REMAINING: ${red}${S.wave2 ? "" : "+"}`;
   const a = player.arm;
   $("ammo").textContent = player.mag; $("spare").textContent = player.spare;
-  $("gunName").textContent = a.st.name + (a.att.muzzle === "supp" || a.att.muzzle === "supp2" ? " · SUPPRESSED" : "");
+  $("gunName").textContent = a.st.name + (a.st.suppressed ? " · SUPPRESSED" : "");
   $("fireMode").textContent = a.mode === "auto" ? "AUTO" : "SEMI";
   $("ammo").classList.toggle("low", player.mag <= Math.max(2, a.st.magSize / 6));
   $("reloadHint").classList.toggle("on", player.alive && player.mag === 0 && player.reload <= 0);
@@ -1228,7 +1251,7 @@ function updateHud() {
   // compass
   const deg = ((-VIEW.yaw * 180 / Math.PI) % 360 + 360) % 360;
   $("compass").style.backgroundPositionX = `${-deg * 4 + 200}px`; $("heading").textContent = String(Math.round(deg)).padStart(3, "0");
-  const sp = (IN.aim ? 6 : 16) + player.bloom * 600 + (player.speed > 0.5 ? 10 : 0) - (player.arm.att.laser === "peq" && !IN.aim ? 4 : 0);
+  const sp = (IN.aim ? 6 : 16) + player.bloom * 600 + (player.speed > 0.5 ? 10 : 0) - (player.op.info.beam && !IN.aim ? 4 : 0);
   $("cross").style.setProperty("--s", sp.toFixed(1) + "px"); $("cross").classList.toggle("aim", IN.aim);
 }
 // the squad's names over their heads

@@ -103,8 +103,8 @@ body.battle { background: #0c0d0e; cursor: default; }
 /* down a reflex sight in first person: its dot or ring where the rounds go */
 #dot { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; display: none; }
 #dot.on { display: block; }
-#dot i { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: #ff3a2a; box-shadow: 0 0 4px 1px rgba(255,50,30,.8); }
-#dot.holo::before { content: ""; position: absolute; left: -26px; top: -26px; width: 50px; height: 50px; border-radius: 50%; border: 2px solid rgba(255,60,40,.85); box-shadow: 0 0 5px rgba(255,50,30,.6); }
+#dot i { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: rgb(var(--glow, 255,58,42)); box-shadow: 0 0 4px 1px rgba(var(--glow, 255,50,30),.8); }
+#dot.holo::before { content: ""; position: absolute; left: -26px; top: -26px; width: 50px; height: 50px; border-radius: 50%; border: 2px solid rgba(var(--glow, 255,60,40),.85); box-shadow: 0 0 5px rgba(var(--glow, 255,50,30),.6); }
 /* through a magnifying scope: the picture in a round tube, black around it, the reticle etched on the glass */
 #scope { position: fixed; inset: 0; pointer-events: none; display: none; }
 #scope.on { display: block; }
@@ -112,7 +112,7 @@ body.battle { background: #0c0d0e; cursor: default; }
 #scope .vig { position: absolute; left: 50%; top: 50%; width: min(86vh, 86vw); height: min(86vh, 86vw); transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(120,170,200,.04) 0, rgba(0,0,0,0) 60%); }
 #scope .ret { position: absolute; left: 50%; top: 50%; width: min(86vh, 86vw); height: min(86vh, 86vw); transform: translate(-50%, -50%); display: none; fill: none; stroke: #0a0a0a; stroke-width: .5; }
 #scope .ret .thick { stroke-width: 2.2; } #scope .ret .md circle { fill: #0a0a0a; stroke: none; }
-#scope .ret .lit { stroke: #ff3a22; stroke-width: 1.4; filter: drop-shadow(0 0 1.5px rgba(255,60,30,.9)); }
+#scope .ret .lit { stroke: rgb(var(--glow, 255,58,34)); stroke-width: 1.4; filter: drop-shadow(0 0 1.5px rgba(var(--glow, 255,60,30),.9)); }
 #scope.mil .mil, #scope.acog .acog, #scope.pso .pso { display: block; }
 
 

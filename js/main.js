@@ -48,8 +48,8 @@ const soldierReady = startSoldier().then(() => { watchSpeed(soldierRenderer(), {
 
 // ---- tabs
 const PANELS = { map: "pMap", loadout: "pLoadout", squad: "pSquad", friends: "pFriends", options: "pOptions", updates: "pUpdates" };
-for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", () => {
-  for (const o of document.querySelectorAll(".tab")) o.classList.toggle("on", o === b);
+for (const b of document.querySelectorAll(".tab[data-tab]")) b.addEventListener("click", () => {
+  for (const o of document.querySelectorAll(".tab[data-tab]")) o.classList.toggle("on", o === b);
   for (const k in PANELS) $(PANELS[k]).classList.toggle("on", k === b.dataset.tab);
   if (b.dataset.tab === "map" && b.dataset.was === "map") openMap();
   frameFull(b.dataset.tab === "loadout"); frameSquad(b.dataset.tab === "squad");

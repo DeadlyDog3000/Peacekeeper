@@ -1,5 +1,23 @@
 [
  {
+  "v": "0.3.31",
+  "date": "2026-12-12",
+  "title": "The new gunsmith: fourteen places on every gun",
+  "notes": [
+   "Fourteen places to fit parts, where there were four: barrel, stock, pistol grip, foregrip, light, second sight, ammunition, internals, finish and the colour of the dot join muzzle, optic, laser and magazine. More than 50 new parts, each modelled on the gun itself",
+   "Parts trade one thing for another: a short barrel aims faster and spreads wider, a bipod steadies you lying down, armour-piercing bites into vehicles, a drum holds more and loads slower. Each part's card says what it changes, and the figures underneath follow",
+   "Z, the second sight: a canted red dot beside a scope (the gun rolls over to it), or a 3× magnifier that folds away from behind a dot. L, the weapon light: it dazzles a man close in front of you",
+   "A PARTS list in the gunsmith with every place on the gun and what's in it, close pictures of each choice, and damage against metal and hip spread among the figures",
+   "QUIT GAME, in the menu and on the pause screen of the downloaded game",
+   "The war map zooms in about five times closer. The blue lines running off across it were rivers: they now keep to Ukraine, and look like water rather than borders",
+   "A helicopter you climb out of stays on the ground and winds down. She used to lift off empty, drop, and sometimes blow up",
+   "The base's and the compounds' machine guns stand on their posts and tripods again instead of floating",
+   "The helipads and the motor pool's lot are solid underfoot, and you can't walk through your own parked vehicles, the signposts or the windsock's pole",
+   "Sharper scopes with etched reticles and a shadow that moves with your eye, better-textured weapons and vehicles, and less work for your computer with a crowd of men far off",
+   "An FPV drone is $100 (was $250), for you and for your squad"
+  ]
+ },
+ {
   "v": "0.3.26",
   "date": "2026-12-12",
   "title": "Tougher vehicles, with an HP bar",
@@ -27,7 +45,7 @@
    "Levels: every battle earns experience (more for kills, headshots and a win), shown at the top of the menu. The better guns and vehicles each have a level: below it you can still buy one, but at a quarter more for every level short",
    "The base's machine gunners hold their fire for tanks, helicopters, men out past the tree line and anyone shooting at them, and leave the rest of the fight to you",
    "Flying the Little Bird or the Black Hawk with men aboard, TAB opens the wheel to put them out: PARACHUTE OUT (over 70 m) or down the ropes (a hover under 35 m). J still does whichever the height allows",
-  "Play in your browser: the alpha page has a Play in your browser button. If the computer can't keep it smooth, the game says so and points you to the download"
+   "Play in your browser: the alpha page has a Play in your browser button. If the computer can't keep it smooth, the game says so and points you to the download"
   ]
  },
  {

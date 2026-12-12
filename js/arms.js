@@ -6,6 +6,7 @@
 // and where the eye goes to look down its sights.
 import * as THREE from "three";
 import { initMats, M, mesh, cyl } from "./kit.js";
+import { addParts, EXTRA_SLOTS, bodyFor, fitParts, muzzlePart, opticPart, greenLaser, barrelShift, frontRides, pairs } from "./parts.js";
 
 // ---------------------------------------------------------------------------------------------------- the guns
 // irons: the iron sights as the model has them, measured off its own geometry: [the rear aperture's (or notch's) middle,
@@ -96,19 +97,27 @@ export const ATT = {
     ext: { mass: 0.15, name: "EXTENDED", more: 0.5, reloadK: 1.15, desc: "Half as many rounds again; slower to change." },
   },
 };
-export function defaultAtt(key) { const w = WEAPONS[key]; return { muzzle: w.att.muzzle[0], optic: w.builtin || w.att.optic[0], laser: "none", mag: "std" }; }
+// (and the rest of what can go on a gun: barrels, stocks, grips, lights, ammunition, paint — parts.js)
+addParts(WEAPONS, ATT);
+export const SLOTS = ["muzzle", "barrel", "foregrip", "laser", "light", "optic", "sight2", "glow", "mag", "ammo", "internals", "grip", "stock", "finish"];
+export function defaultAtt(key) { const w = WEAPONS[key]; return { muzzle: w.att.muzzle[0], optic: w.builtin || w.att.optic[0], laser: "none", mag: "std", ...Object.fromEntries(EXTRA_SLOTS.map(s => [s, w.att[s][0]])) }; }
+export { pairs };
 // a loadout's stats for one gun: the weapon's own, with its attachments' changes
-export function statsFor(key, att) {
+// alt: the second sight in use (the canted dot) or the magnifier swung aside
+export function statsFor(key, att, alt = false) {
   const w = WEAPONS[key], mu = ATT.muzzle[att.muzzle] || {}, op = ATT.optic[att.optic] || {}, la = ATT.laser[att.laser] || {}, mg = ATT.mag[att.mag] || {};
-  return { ...w, key, att, magSize: Math.round(w.mag * (1 + (mg.more || 0))), reload: w.reload * (mg.reloadK || 1), recoilK: w.recoil * (mu.recoil || 1), hipK: w.hip * (la.hip || 1),
-    dmgK: w.dmg * (mu.dmg || 1), velK: w.vel * (mu.vel || 1), massK: w.mass + [mu, op, la, mg].reduce((n, a) => n + (a.mass || 0), 0), quiet: mu.quiet || 1, hear: mu.hear || 90, flashK: mu.flashK ?? 1, suppressed: !!mu.quiet, zoom: op.zoom || 1.3, reticle: op.reticle || null, scope: !!op.scope };
+  const on = SLOTS.map(s => (ATT[s] || {})[att[s]]).filter(Boolean), K = f => on.reduce((n, a) => n * (a[f] || 1), 1);
+  const s2 = pairs(att) ? ATT.sight2[att.sight2] || {} : {}, dot = s2.cant && alt, mag3 = s2.mag && !alt;
+  return { ...w, key, att, alt, spread: w.spread * K("spread"), rpm: Math.round(w.rpm * K("rpm")), adsK: K("ads"), drawK: K("draw"), rangeK: K("range"), hard: K("hard"), bipod: (ATT.foregrip[att.foregrip] || {}).bipod || 1, light: (ATT.light[att.light] || {}).light || 0,
+    glow: (ATT.glow[att.glow] || ATT.glow.std).rgb, second: s2.cant ? "cant" : s2.mag ? "mag" : null, magSize: Math.round(w.mag * (1 + (mg.more || 0))), reload: w.reload * (mg.reloadK || 1), recoilK: w.recoil * K("recoil"), hipK: w.hip * K("hip"),
+    dmgK: w.dmg * K("dmg"), velK: w.vel * K("vel"), massK: w.mass + on.reduce((n, a) => n + (a.mass || 0), 0), quiet: (mu.quiet || 1) * (mu.quiet ? (ATT.ammo[att.ammo] || {}).quiet || 1 : 1), hear: Math.round((mu.hear || 90) * K("hearK")), flashK: mu.flashK ?? 1, suppressed: !!mu.quiet, zoom: dot ? 1.35 : mag3 ? s2.mag : op.zoom || 1.3, reticle: dot ? "dot" : op.reticle || null, scope: dot ? false : !!op.scope };
 }
 
 // a round's damage at d metres: full out to where it has lost a little speed, then falling to 60% far out (a faster
 // round carries further)
-export function dmgAt(st, d) { const r0 = st.velK * 0.12, r1 = st.velK * 0.55, t = Math.min(1, Math.max(0, (d - r0) / (r1 - r0))); return st.dmgK * (1 - 0.4 * t * t * (3 - 2 * t)); }
+export function dmgAt(st, d) { const v = st.velK * (st.rangeK || 1), r0 = v * 0.12, r1 = v * 0.55, t = Math.min(1, Math.max(0, (d - r0) / (r1 - r0))); return st.dmgK * (1 - 0.4 * t * t * (3 - 2 * t)); }
 // how long to bring it up to the eye, to draw it, and its other numbers, for the gunsmith
-export function handling(st) { return { ads: 0.16 + st.massK * 0.055 + (st.scope ? 0.06 : 0), draw: st.kind === "pistol" ? 0.35 : 0.45 + st.massK * 0.06, moa: st.spread * 3438, range: Math.round(st.velK * 1.9) }; }
+export function handling(st) { return { ads: (0.16 + st.massK * 0.055 + (st.scope ? 0.06 : 0)) * (st.adsK || 1), draw: (st.kind === "pistol" ? 0.35 : 0.45 + st.massK * 0.06) * (st.drawK || 1), moa: st.spread * 3438, range: Math.round(st.velK * (st.rangeK || 1) * 1.9) }; }
 
 // ---------------------------------------------------------------------------------------------------- the parts
 let MAT = null;
@@ -220,13 +229,13 @@ function laser(g) {
 // `guns`: the loaded models (kit.js loadGuns); returns { obj: the pivot group to hold, info }. info has, in the gun's
 // frame, the muzzle (after any device), the eye (where the camera goes looking down the sights), and the laser's beam
 export function buildGun(guns, key, att = defaultAtt(key)) {
-  const w = WEAPONS[key], G = guns[key]; const obj = G.pivot.clone(true);
+  const w = WEAPONS[key], G = guns[key]; const obj = bodyFor(G, key, att), bs = barrelShift(key, att);
   obj.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  const info = { key, muzzle: new THREE.Vector3(...w.muzzle), eye: new THREE.Vector3(0, w.sight[0], w.sight[1]), beam: null, scope: false };
+  const info = { key, muzzle: new THREE.Vector3(...w.muzzle).add(new THREE.Vector3(0, 0, bs)), eye: new THREE.Vector3(0, w.sight[0], w.sight[1]), beam: null, scope: false };
   // muzzle device
   if (att.muzzle && att.muzzle !== "flash" && att.muzzle !== "none") {
     const g = new THREE.Group(); g.position.copy(info.muzzle); obj.add(g);
-    info.muzzle.z += muzzleDevice(att.muzzle, g);
+    const mz = muzzlePart(att.muzzle, g); info.muzzle.z += mz ?? muzzleDevice(att.muzzle, g);
   }
   // optic
   const op = ATT.optic[att.optic];
@@ -234,7 +243,7 @@ export function buildGun(guns, key, att = defaultAtt(key)) {
     // (slid along the rail as far as it goes: att.opticZ, metres from the rail's middle)
     const oz = Math.max(w.railLen[0], Math.min(w.railLen[1], att.opticZ || 0));
     const g = new THREE.Group(); g.position.set(0, w.rail[0], w.rail[1] + oz); obj.add(g); g.name = "optic";
-    const r = optic(att.optic, g);
+    const r = opticPart(att.optic, g, lens) || optic(att.optic, g);
     if (r) info.eye.set(0, w.rail[0] + r.y, w.rail[1] + oz + r.eye);
     info.opticObj = g;
   }
@@ -242,23 +251,23 @@ export function buildGun(guns, key, att = defaultAtt(key)) {
   //  the rear sight and the front post's tip; info.tilt, how far that line climbs from the bore's, for the hold to
   //  take out, so it's the sights that point where he looks)
   else if (w.irons && (!op || att.optic === "iron")) {
-    const [[yr, zr], [yf, zf]] = w.irons, t = Math.atan2(yf - yr, zf - zr), back = w.kind === "pistol" ? -w.sight[1] : w.eyeBack || 0.1;
+    const [[yr, zr], [yf, zf0]] = w.irons, zf = zf0 + (frontRides(key) ? bs : 0), t = Math.atan2(yf - yr, zf - zr), back = w.kind === "pistol" ? -w.sight[1] : w.eyeBack || 0.1;
     info.eye.set(0, yr - Math.sin(t) * back, zr - Math.cos(t) * back); info.tilt = t;
   }
   if (op && op.builtin) info.opticObj = null;
   info.scope = !!(op && op.scope);
   // laser on the right-hand rail
-  if (att.laser === "peq") {
+  if (att.laser === "peq" || att.laser === "green") {
     const g = new THREE.Group(); g.position.set(-0.03 - (w.kind === "pistol" ? -0.03 : 0), w.side[0] - (w.kind === "pistol" ? 0.035 : 0), w.side[1]); obj.add(g);
     if (w.kind === "pistol") g.position.x = 0;
-    info.beam = laser(g);
+    info.beam = att.laser === "green" ? greenLaser(g) : laser(g);
   }
   // the bore: a dark hole at the muzzle (a suppressor has its own), to look down
-  if (!(att.muzzle === "supp" || att.muzzle === "supp2")) { const b = mesh(new THREE.CircleGeometry(w.kind === "pistol" ? 0.0058 : key === "g3" || key === "svd" || key === "akm" ? 0.0052 : 0.0042, 16), mats().bore, ...w.muzzle, obj); b.position.z += 0.0015; b.name = "bore"; }
+  if (!(ATT.muzzle[att.muzzle] || {}).len || att.muzzle === "comp") { const b = mesh(new THREE.CircleGeometry(w.kind === "pistol" ? 0.0058 : key === "g3" || key === "svd" || key === "akm" ? 0.0052 : 0.0042, 16), mats().bore, ...w.muzzle, obj); b.position.z += 0.0015 + bs; b.name = "bore"; }
   // the SVD's own PSO-1: its eyepiece, a little behind where the eye goes
   if (op && op.builtin) { const l = lens(mesh(new THREE.CircleGeometry(0.016, 24), mats().coat, 0, w.sight[0], w.sight[1] + 0.065, obj), 4); void l; }
-  // an extended magazine: the magazine drawn longer
-  if (att.mag === "ext") obj.traverse(o => { if (o.isMesh && /_mag$/.test(o.name)) o.scale.y = 1.35; });
+  // everything else: barrel, stock, grips, light, magazine, second sight, paint
+  fitParts(obj, key, att, w, info);
   obj.userData.info = info;
   return { obj, info };
 }
