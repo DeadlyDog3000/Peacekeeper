@@ -44,6 +44,8 @@ const SPEC = {
     pods: false, doors: false, agile: 1.45, seats: 6, vmax: 48, rope: null },
 };
 if (typeof window !== "undefined") window.__dv = DV;
+// (test runs: call one in and climb aboard from the console)
+if (typeof window !== "undefined" && /[?&]god/.test(location.search)) DV.test = { spawn: k => spawn(k), getIn: v => getIn(v) };
 if (typeof window !== "undefined" && /[?&]god/.test(location.search)) window.__spawnV = k => spawn(k);
 DV.test = { spawn: k => spawn(k), getIn: v => getIn(v), step: (dt, IN) => driveUpdate(dt, IN) };
 
@@ -463,14 +465,26 @@ function riders(H, dt) {
   });
 }
 
-// ---- J: the squad out of the aircraft you're flying. Low and slow, down the ropes; high, out on parachutes
-export function driveDrop() {
+// ---- J (or TAB's wheel): the squad out of the aircraft you're flying. Low and slow, down the ropes; high, out on
+// parachutes. how: "chute" or "rope" for that one only (the wheel's), or either, as the height allows (J)
+const CHUTE_MIN = 70;
+// (for the wheel: who's aboard, and whether each way out is open from where she is now, and if not, why)
+export function airDrop() {
+  const H = DV.in; if (!H || !H.air) return null;
+  const g = H.m.g, agl = g.position.y - height(g.position.x, g.position.z), hs = Math.hypot(H.vel.x, H.vel.z), n = (H.aboard || []).length;
+  const none = n ? null : "NO ONE ABOARD";
+  return { n, kind: H.kind, agl,
+    chute: none || (H.ground ? "IN THE AIR FIRST" : agl < CHUTE_MIN ? `CLIMB OVER ${CHUTE_MIN} m TO JUMP · ${Math.round(agl)} m NOW` : null),
+    rope: none || (H.ground ? "IN THE AIR FIRST" : agl >= 35 ? `UNDER 35 m TO FAST-ROPE · ${Math.round(agl)} m NOW` : hs >= 6 || H.vel.length() >= 7 ? "SLOW TO A HOVER TO FAST-ROPE" : null) };
+}
+export function driveDrop(how) {
   const H = DV.in; if (!H || !H.air) return false;
   if (!H.aboard || !H.aboard.length) { B.toast("NO ONE ABOARD"); return true; }
-  if (H.ground) { getOut(); return true; }
+  if (H.ground) { if (how) { B.toast("IN THE AIR FIRST"); return true; } getOut(); return true; }
   const g = H.m.g, agl = g.position.y - height(g.position.x, g.position.z), hs = Math.hypot(H.vel.x, H.vel.z);
-  const rope = agl < 35 && hs < 6 && H.vel.length() < 7, chute = agl > 110;
-  if (!rope && !chute) { B.toast(agl < 110 && hs >= 6 ? "SLOW TO A HOVER TO FAST-ROPE" : "UNDER 35 m TO FAST-ROPE · OVER 110 m TO JUMP"); return true; }
+  const canRope = agl < 35 && hs < 6 && H.vel.length() < 7, canChute = agl > CHUTE_MIN;
+  const rope = how === "chute" ? false : canRope, chute = how === "rope" ? false : !rope && canChute;
+  if (!rope && !chute) { const A = airDrop(); B.toast(how ? A[how] : agl <= CHUTE_MIN && hs >= 6 ? "SLOW TO A HOVER TO FAST-ROPE" : `UNDER 35 m TO FAST-ROPE · OVER ${CHUTE_MIN} m TO JUMP`); return true; }
   g.updateMatrixWorld(true);
   H.aboard.forEach((u, i) => {
     // (from the Mi-8, out of the doors in turn; from the Little Bird, each off his own seat)
@@ -870,7 +884,7 @@ function hud() {
     const g = v.m.g, agl = g.position.y - height(g.position.x, g.position.z), up = new THREE.Vector3(0, 1, 0).applyQuaternion(v.q);
     G2.innerHTML = `<span>SPEED <b>${Math.round(Math.hypot(v.vel.x, v.vel.z) * 3.6)}</b> km/h</span><span>ALT <b>${Math.round(agl)}</b> m</span><span>V/S <b>${v.vel.y >= 0 ? "+" : ""}${v.vel.y.toFixed(1)}</b></span>`
       + `<span>ROTOR <b>${Math.round(v.rpm * 100)}</b>%</span><span class="${hpc}">HULL <b>${Math.max(0, Math.round(v.hp))}</b>%</span>${v.aboard && v.aboard.length ? `<span>ABOARD <b>${v.aboard.length}</b></span>` : ""}`;
-    K.textContent = "MOUSE TURN · W/S FORWARD/BACK · A/D SIDEWAYS · SPACE UP · CTRL DOWN · " + (v.kind === "bird" ? "" : "LEFT BUTTON GUNS · ") + (v.aboard && v.aboard.length ? "J PUT THE SQUAD OUT · " : "") + "WHEEL CAMERA · F GET OUT (LANDED)";
+    K.textContent = "MOUSE TURN · W/S FORWARD/BACK · A/D SIDEWAYS · SPACE UP · CTRL DOWN · " + (v.kind === "bird" ? "" : "LEFT BUTTON GUNS · ") + (v.aboard && v.aboard.length ? "J OR TAB PUT THE SQUAD OUT · " : "") + "WHEEL CAMERA · F GET OUT (LANDED)";
     W.textContent = v.falling ? "AUTOROTATE · LEVEL HER" : (agl < 25 && v.vel.y < -5) ? "SINK RATE · PULL UP" : up.y < 0.6 ? "BANK ANGLE" : v.rpm < 0.95 && !v.ground ? "ROTOR LOW" : outside(g.position) ? "RETURN TO THE AREA OF OPERATIONS" : "";
   } else if (v.jeep) {
     G2.innerHTML = `<span>SPEED <b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h</span><span>.50 CAL <b>${v.playerGun ? "YOU" : v.gunner ? v.gunner.name : "NO ONE"}</b></span><span class="${hpc}">ARMOUR <b>${Math.max(0, Math.round(v.hp))}</b>%</span>${v.riders.length ? `<span>IN THE BACK <b>${v.riders.length}</b></span>` : ""}`;

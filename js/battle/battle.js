@@ -30,7 +30,7 @@ import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
 import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera, orderSquadDrone } from "./threats.js";
 import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, raiseAlarm } from "./intel.js";
-import { initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap } from "./drive.js";
+import { initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
 import { initCoop, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests } from "./coop.js";
 import { postResult } from "../net.js";
@@ -698,6 +698,12 @@ const VIEW = { yaw: 0, pitch: 0.02, aimK: 0, shake: 0, side: 1, fp: false, fpK: 
 // the action wheel (Tab, radial.js): the squad's orders, and first aid
 let WH = null;
 function wheelNodes() {
+  // (flying a helicopter with men aboard: the wheel is how they get out — on parachutes, or down the ropes)
+  const A = airDrop();
+  if (A) { const who = `${A.n} m${A.n === 1 ? "an" : "en"} aboard · ${Math.round(A.agl)} m up`;
+    return [
+      { label: "PARACHUTE OUT", short: "JUMP", desc: `Every man out on his parachute. Over 70 m. ${who}`, icon: ICON.squad, off: A.chute, act: () => driveDrop("chute") },
+      { label: A.kind === "bird" ? "OFF THE BENCHES" : "FAST-ROPE", short: "ROPE", desc: `Down the ropes, in a hover under 35 m. ${who}`, icon: ICON.assault, off: A.rope, act: () => driveDrop("rope") } ]; }
   const mates = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && u.alive).length;
   const orders = Object.keys(C.ORDERS).map(k => { const o = C.ORDERS[k];
     return { label: o.name, short: o.name.replace(" THERE", "").replace(" ME", ""), desc: o.desc, icon: ICON[k],
@@ -720,13 +726,13 @@ function controls() {
   WH = wheel($("wheel"));
   WH.onDeny = n => toast(n.off);
   // (shut when the game stops, he's down, or he's in a vehicle)
-  setInterval(() => { if (WH.on && (S.paused || S.over || S.armoury || !player.alive || driving())) WH.close(); }, 150);
+  setInterval(() => { if (WH.on && (S.paused || S.over || S.armoury || !player.alive || (driving() && !airDrop()))) WH.close(); }, 150);
   addEventListener("keydown", e => {
     // (typing a line of chat: the game's keys are the box's until Enter sends it or Escape drops it)
     if (CH.on) { if (e.code === "Enter") { e.preventDefault(); chatClose(true); } else if (e.code === "Escape") { e.preventDefault(); chatClose(false); } return; }
     if (COOP && e.code === "Enter" && !S.paused && !S.over && !S.armoury) { e.preventDefault(); chatOpen(); return; }
     if (COOP && e.code === "KeyT" && !e.repeat && !S.paused) { talk(true); $("talk").classList.add("on"); return; }
-    if (e.code === "Tab") { e.preventDefault(); if (!e.repeat && !S.paused && !S.over && !S.armoury && player.alive && !driving()) { if (WH.on) WH.close(); else { WH.open(wheelNodes()); WH.t0 = performance.now(); IN.fire = false; IN.aim = false; } } return; }
+    if (e.code === "Tab") { e.preventDefault(); if (!e.repeat && !S.paused && !S.over && !S.armoury && player.alive && (!driving() || airDrop())) { if (WH.on) WH.close(); else { WH.open(wheelNodes()); WH.t0 = performance.now(); IN.fire = false; IN.aim = false; } } return; }
     // (in the armoury or at the vehicle tablet: F, tapped, closes it — as Escape does)
     if (S.armoury) { if (e.code === "KeyF" && !e.repeat) { const b = $("armoury").querySelector("[data-close]"); if (b && $("armoury").classList.contains("on")) b.click(); else { const pt = document.querySelector("#portal.on .pt-x"); if (pt) pt.click(); } return; } if (e.code === "Escape") { const b = $("armoury").querySelector("[data-close]"); if (b) b.click(); } return; }
     if (!S.paused) IN.keys[e.code] = true; if (S.paused || S.over || !player.alive) return;
@@ -1185,7 +1191,7 @@ function hud() {
   updateMoney();
   // the radio: the orders this loadout carries, and their keys
   const ords = LOADOUT.orders.map(k => C.ORDERS[k]);
-  $("radioKeys").outerHTML = `<span><b>TAB</b> SQUAD ORDERS · FIRST AID</span>` + (MOTOR.heli ? `<span><b>J</b> SQUAD OUT (FLYING)</span>` : "");
+  $("radioKeys").outerHTML = `<span><b>TAB</b> SQUAD ORDERS · FIRST AID</span>` + (MOTOR.heli ? `<span><b>J · TAB</b> SQUAD OUT (FLYING): PARACHUTE OR ROPE</span>` : "") + `<span><b>K</b> SQUAD DRONE WHERE YOU LOOK</span>`;
   $("radio").innerHTML = `<span class="tag">RADIO · ${C.GEAR.radio[LOADOUT.gear.radio].name}</span>` + `<div><b>TAB</b>ORDERS</div>` + ords.map(o => `<div>${o.name}</div>`).join("") + `<div>CLEAR THE HOUSES</div>`;
   // (the compass strip: 4 px a degree, a tick every 15, the quarters named)
   const cv = document.createElement("canvas"); cv.width = 1440; cv.height = 22; const c = cv.getContext("2d");
