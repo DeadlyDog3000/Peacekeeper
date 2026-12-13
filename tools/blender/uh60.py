@@ -210,14 +210,15 @@ for x, le, ch in ((-2.19, 9.22, 0.78), (-0.2, 9.05, 0.98), (0.2, 9.05, 0.98), (2
 loft("Stabilator", rings)
 
 # ---- the tail rotor: four blades on the right (-X) of the fin, its shaft canted 20 degrees up (the disc's top leans
-# in over the fin), 3.35 m across. Tail_Rotor's own X is the shaft: spin it about that.
+# in over the fin), 2.4 m across: the real one is 3.35, but at that size on her it read as a great black paddle (the
+# player's word: massive), so it's drawn smaller and slimmer. Tail_Rotor's own X is the shaft: spin it about that.
 TR_POS = (-0.4, 9.95, 3.55); CANT = math.radians(20)
 mount = empty("Tail_Mount", TR_POS, root, rot=(0, CANT, 0))
 tr = empty("Tail_Rotor", (0, 0, 0), mount)
-tube("TailHub", 0.12, (-0.12, 0, 0), (0.28, 0, 0), tr, METAL, seg=12)
-tf = airfoil(0.25, 0.02, 10)
+tube("TailHub", 0.085, (-0.08, 0, 0), (0.2, 0, 0), tr, METAL, seg=12)
+tf = airfoil(0.17, 0.015, 10)
 for i in range(4):
-    rings = [[(t, c - 0.1, r) for c, t in tf] for r in (0.12, 0.5, 1.2, 1.675)]
+    rings = [[(t, c - 0.07, r) for c, t in tf] for r in (0.09, 0.36, 0.85, 1.2)]
     b = loft("TBlade", rings, tr, ROTOR); b.rotation_euler = (i * math.pi / 2, 0, 0)
 
 # ---- the landing gear: main wheels on their struts under the forward sponsons, the tail wheel under the boom
