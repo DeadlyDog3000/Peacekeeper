@@ -243,10 +243,11 @@ export async function loadSounds() {
   await Promise.all(jobs);
 }
 // footsteps, recorded on each kind of ground (sounds/steps, made with ElevenLabs for the studio's Forester: Reckoning)
-const STEPS = { grass: 7, dirt: 8, wood: 8, stone: 8, mud: 8, water: 6 }, STEP = {};
+// (no wet steps: the user had the mud and water ones taken out; mud sounds as earth does, a stream's shallows as its bed)
+const STEPS = { grass: 7, dirt: 8, wood: 8, stone: 8 }, STEP = {}, DRY = { mud: "dirt", water: "stone" };
 // the vehicles' recordings (sounds/drive, made with ElevenLabs sound generation): each engine's idle and its run under
 // load as loops, crossfaded by speed and pitched by the throttle; and the doors, the roof hatch, the starter, a skid
-const DRIVE = {}, DRIVE_SET = ["hmv_idle", "hmv_drive", "tank_idle", "tank_drive", "door_open", "door_close", "hatch", "start", "skid"];
+const DRIVE = {}, DRIVE_SET = ["hmv_idle", "hmv_drive", "tank_idle", "tank_drive", "door_open", "door_close", "hatch", "skid"];
 // first aid heard: the wrapper torn, the gauze wound on, the tape or the strap (sounds/heal, made with ElevenLabs)
 const HEAL_SET = ["tear", "wrap", "tape", "velcro"];
 export function healSound(name, at, vol = 1) { driveSound("heal_" + name, at, vol); }
@@ -358,7 +359,7 @@ export function hitSound() {
 }
 export function stepSound(at, run, ground = "grass", k = 1) {
   if (!ctx) return; const d = cam.position.distanceTo(at), R = run ? 32 : 22; if (d > R) return;
-  const L = STEP[ground] || STEP.grass; if (!L || !L.length) return;
+  const L = STEP[DRY[ground] || ground] || STEP.grass; if (!L || !L.length) return;
   // (never the same one twice running; run on, harder and a little quicker)
   let i = Math.floor(Math.random() * L.length); if (i === L.last && L.length > 1) i = (i + 1) % L.length; L.last = i;
   const s = ctx.createBufferSource(); s.buffer = L[i]; s.playbackRate.value = (run ? 1.06 : 0.97) * (0.95 + Math.random() * 0.1);

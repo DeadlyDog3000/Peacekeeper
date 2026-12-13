@@ -126,7 +126,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 .wm-head b { font-size: 30px; font-weight: 700; letter-spacing: .06em; }
 .back { padding: 9px 16px; font-size: 13px; letter-spacing: .16em; }
 .back:hover { border-color: var(--edge-hi); }
-.wm-side { position: absolute; right: 2.6vw; top: 22px; width: 320px; padding-bottom: 14px; }
+.wm-side { position: absolute; right: 2.6vw; top: 22px; width: 320px; padding-bottom: 14px; max-height: calc(100% - 44px); overflow-y: auto; overscroll-behavior: contain; }
 .wm-side p { margin: 12px 14px; font-family: -apple-system, "Segoe UI", sans-serif; letter-spacing: 0; font-size: 13px; line-height: 1.5; color: #b9bec6; min-height: 60px; }
 .wm-side .scbar, .wm-side .sclegend, .wm-side .go { margin-left: 14px; margin-right: 14px; width: auto; }
 .scbar { height: 6px; background: var(--hostile); position: relative; }
@@ -186,7 +186,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
   #top { padding: 10px 14px 0; }
   .logo { font-size: 24px; }
   .panel { width: auto; right: 2.6vw; top: auto; height: 46vh; }
-  .wm-side { left: 2.6vw; right: 2.6vw; top: auto; bottom: 70px; width: auto; }
+  .wm-side { left: 2.6vw; right: 2.6vw; top: auto; bottom: 70px; width: auto; max-height: min(calc(100% - 170px), 46%); }
 }
 
 /* ---- the loading screen ---- */
@@ -273,9 +273,14 @@ body.screen .lo-list, body.screen .lo-call, body.screen #loLines { visibility: h
    the big map, and the clock of the battle there */
 .pt { cursor: pointer; }
 .pt .hit { fill: transparent; }
-.pt .dot { stroke: #05070a; stroke-width: 1.5; transition: fill .4s; }
+.pt .dot { stroke: #05070a; stroke-width: 1.5; stroke-linejoin: round; transition: fill .4s; }
+.pt .halo { pointer-events: none; opacity: .32; filter: blur(2.5px); } .pt.ua .halo { fill: #4f8fd8; } .pt.ru .halo { fill: #e04a30; } .pt.grey .halo { fill: #e6e9ee; opacity: .22; }
+.pt.op .halo { animation: halo 1.6s ease-in-out infinite alternate; } @keyframes halo { from { opacity: .18; } to { opacity: .5; } }
+.pt .pip { fill: #05070a; pointer-events: none; } .pt.grey .pip { fill: #f4f5f7; }
+.pt .ticks { pointer-events: none; transform-box: view-box; animation: ticks 6s linear infinite; } .pt .ticks line { stroke: #f4f5f7; stroke-width: 1.2; stroke-linecap: round; }
+@keyframes ticks { to { transform: rotate(90deg); } }
 .pt.ua .dot { fill: #4f8fd8; } .pt.ru .dot { fill: #d0452f; } .pt.grey .dot { fill: #a3a9b0; stroke: #f4f5f7; }
-.pt.act .dot { stroke: #f4f5f7; stroke-width: 1.5; }
+.pt.act .dot { stroke: rgba(244,245,247,.85); stroke-width: 1.1; }
 .pt:hover .dot, .pt.on .dot { stroke: var(--accent); stroke-width: 2.5; }
 .pt.on .hit { fill: rgba(240,242,246,.12); }
 .pt text { fill: #e6e9ee; font-size: 7.5px; letter-spacing: .12em; paint-order: stroke; stroke: #05070a; stroke-width: 2.5px; pointer-events: none; }
@@ -395,3 +400,7 @@ svg.zin .pt text.minor, .pt:hover text.minor, .pt.on text.minor { display: inlin
 #chLog p { margin: 0 0 4px; word-wrap: break-word; } #chLog p b { font-weight: 600; letter-spacing: .08em; margin-right: 6px; color: var(--accent); }
 #chLog p.mine b { color: #8fd16a; } #chLog p.sys { color: var(--dim); font-size: 11px; letter-spacing: .12em; }
 @media (max-width: 900px) { .panel.fr { flex-direction: column; width: auto; } }
+/* (a name with no room beside its mark waits to be pointed at) */
+.pt text.hid { opacity: 0; } .pt:hover text.hid, .pt.on text.hid { opacity: 1; }
+/* (the calls for help only over the front page: never over the loadout, the squad, the settings or the war map) */
+body:not(:has(#pMap.on)) #alerts, body:has(#warMap.on) #alerts { display: none; }

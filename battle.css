@@ -185,6 +185,8 @@ body.driving #drive.air ~ #cross, body.driving:has(#drive.air) #cross { visibili
 #pause .pin p { font-size: 11px; letter-spacing: .2em; line-height: 1.6; }
 #pause .keys { justify-content: flex-start; gap: 5px 14px; margin: 18px 0 4px; font-size: 10px; letter-spacing: .14em; }
 #pause .btns { justify-content: flex-start; margin-top: 20px; }
+/* (the objective and the news off the top left while the briefing or the pause card is up) */
+body:has(#pause.on) :is(#objective, #feed) { opacity: 0; pointer-events: none; transition: opacity .2s; }
 
 /* the vehicle request tablet: a rugged field tablet, the request portal on its screen */
 #portal { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 60; background: rgba(6,7,8,.55); }
@@ -307,3 +309,7 @@ body.ended > *:not(#end):not(#view):not(script) { opacity: 0 !important; transit
 #drive .hp i { display: block; width: min(280px, 34vw); height: 10px; padding: 1px; background: rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.4); }
 #drive .hp u { display: block; height: 100%; background: #8fd16a; transition: width .25s, background .25s; }
 #drive .hp.mid u { background: #ffb74a; } #drive .hp.low u { background: #ff5b4a; } #drive .hp.low b { color: #ff6b5b; }
+/* (a short window: the card kept off the top of the screen, the key list tighter, and on the shortest left out) */
+@media (max-height: 620px) { #pause .pin { margin-bottom: 4vh; } #pause .pin h1 { font-size: 26px; margin: 6px 0 4px; } #pause .keys { gap: 3px 12px; margin: 10px 0 2px; font-size: 9px; } #pause .btns { margin-top: 12px; } }
+@media (max-height: 470px) { #pause .keys { display: none; } }
+#pause .pin { max-height: calc(100vh - 24px); overflow-y: auto; }

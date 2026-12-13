@@ -63,6 +63,7 @@ export function openGunsmith(root, opt) {
   // (the slots this gun has more than one thing for)
   const open = () => SLOTS.filter(s => C.WEAPONS[B.key].att[s].length > 1);
   let A = carried(), B = { key: A.key, att: { ...A.att } }, panel = "guns", hover = null;
+  const seen = {};   // (what each gun was set up with while this menu's open: clicking between guns keeps it)
   root.innerHTML = `<div class="gs">
     <canvas class="gs-view"></canvas>
     <div class="gs-dots"></div>
@@ -165,7 +166,7 @@ export function openGunsmith(root, opt) {
       box.className = "gs-list two";
       box.innerHTML = list.map(k => { const w = C.WEAPONS[k], own = C.ownsGun(k);
         return `<button class="gs-card ${k === B.key ? "on" : ""}" data-gun="${k}"><img src="${gunIcon(opt.guns, k, C.defaultAtt(k))}" alt=""><b>${w.name}</b><span>${w.cls}</span>${own ? (k === A.key ? "<em class='eq'>EQUIPPED</em>" : "") : `<em>${money(C.gunPrice(k))}${C.shortBy(C.GUN_LEVEL[k]) ? ` · LVL ${C.GUN_LEVEL[k]}` : ""}</em>`}</button>`; }).join("");
-      box.querySelectorAll("[data-gun]").forEach(b => b.onclick = () => { const k = b.dataset.gun; if (k === B.key) return; B = { key: k, att: C.defaultAtt(k) }; if (C.ownsGun(k) && k === A.key) B.att = { ...A.att }; changed(true); });
+      box.querySelectorAll("[data-gun]").forEach(b => b.onclick = () => { const k = b.dataset.gun; if (k === B.key) return; seen[B.key] = { ...B.att }; B = { key: k, att: seen[k] ? { ...seen[k] } : C.gunAtt(k) }; if (C.ownsGun(k) && k === A.key && !seen[k]) B.att = { ...A.att }; changed(true); });
     } else {
       const s = panel, w = W(), spot = (spots().find(d => d.s === s) || { p: new THREE.Vector3() }).p; head.textContent = SLOT_NAME[s];
       box.className = "gs-list";
@@ -198,7 +199,7 @@ export function openGunsmith(root, opt) {
   function commit() {
     if (B.key !== A.key) C.swapGun(slot, B.key);
     if (slot === "p") lo.pAtt = { ...B.att }; else lo.sAtt = { ...B.att };
-    C.save(); A = carried(); opt.onChange && opt.onChange(); drawLeft(); drawCart(); drawStats();
+    C.keepAtt(B.key, B.att); C.save(); A = carried(); opt.onChange && opt.onChange(); drawLeft(); drawCart(); drawStats();
   }
   function changed(rebuild) {
     if (rebuild) build();

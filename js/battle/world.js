@@ -73,6 +73,11 @@ const CRATERS = (() => { const r = mulberry(TH.seed * 13 + 1), out = [];
   for (let i = 0; out.length < (TH.craters || 0) && i < 400; i++) { const x = (r() - 0.5) * 300, z = -150 + r() * 270, rad = 1.6 + r() * 2.8;
     if (Math.abs(x - roadX(z)) < 8 || Math.hypot(x - BASE.x, z - BASE.z) < 30 || inCamp(x, z, 12) || (Math.abs(x - roadX(z)) < 30 && z > -60 && z < 62)) continue; out.push([x, z, rad]); }
   return out; })();
+// the village's side street: a dirt lane off the main road between the house rows, west out past the gardens (to the
+// back houses in a town) and east to the barn's yard; laneD is how far a point is from its middle
+export const LANES = !{ farm: 1, fields: 1, hamlet: 1 }[TH.layout] ? [{ z: 3, x0: TH.dense ? -60 : -40, x1: 39, hw: 2.3 }] : [];
+const laneZ = (l, x) => l.z + smooth(32, 42, Math.abs(x)) * 1.1 * Math.sin(x * 0.06);
+export function laneD(x, z) { let d = 1e9; for (const l of LANES) { const dx = Math.max(l.x0 - x, 0, x - l.x1); d = Math.min(d, Math.hypot(dx, Math.abs(z - laneZ(l, x))) - l.hw); } return d; }
 export const WATER = TH.river ? { z: TH.river.z, y: -0.7, w: TH.river.flood ? 26 : 9 } : null;
 function features(x, z, h) {
   for (const [cx, cz, r] of CRATERS) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1.6) h += d < 1 ? -0.85 * r * 0.45 * (1 - d * d) : 0.22 * r * 0.3 * Math.sin((d - 1) / 0.6 * Math.PI); }
@@ -90,7 +95,7 @@ function rawHeight(x, z) {
 }
 for (const F of FLATS) F.h = rawHeight(...(F.at || [F.x, F.z])) + 0.05;
 const splatAt = (x, z) => {
-  const road = 1 - smooth(1.5, 3.0, Math.abs(x - roadX(z)));
+  const road = Math.max(1 - smooth(1.5, 3.0, Math.abs(x - roadX(z))), LANES.length ? 1 - smooth(-0.7, 0.5, laneD(x, z)) : 0);
   let mud = Math.min(1, smooth(0.58, 0.72, fbm(x * 0.03 + 9, z * 0.03)) * 0.8 * TH.mud);
   for (const [cx, cz, r] of CRATERS) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1.9) mud = Math.max(mud, 1 - smooth(1.0, 1.9, d)); }
   if (WATER) mud = Math.max(mud, 1 - smooth(WATER.w, WATER.w + 8, Math.abs(z - WATER.z)));
@@ -241,7 +246,8 @@ function terrain(scene) {
 const WALLS = ["white_rough_plaster", "painted_plaster_wall", "blue_plaster_weathered", "yellow_plaster", "white_rough_plaster"];
 const ROOFS = ["rusty_corrugated_iron", "grey_roof_01"];
 const glassMat = new THREE.MeshStandardMaterial({ color: 0x15191c, roughness: 0.08, metalness: 0.4, envMapIntensity: 1.2, transparent: true, opacity: 0.38, depthWrite: false });
-const frameMats = [0x3d6e9a, 0xe7e4da, 0x4f7a54].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
+const TRIM = { metal: new THREE.MeshStandardMaterial({ color: 0x5c6064, roughness: 0.55, metalness: 0.6 }) };
+const frameMats = [0x3d6e9a, 0xe7e4da, 0x4f7a54, 0x8a3a2e].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
 const darkMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 1 });
 const add = (parent, geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
 function aabb(list, cx, cz, hw, hd, y0, y1, ry, kind) {
@@ -293,15 +299,26 @@ function house(parent, x, z, ry, o = {}) {
   } else {
     // (shelled: half the roof gone, rafters standing)
     const r = add(g, boxGeo(w * 0.55 + 0.4, 0.05, slope, 2), roofM, -w * 0.22, h + rise / 2 - 0.05, -half / 2); r.rotation.x = -ang;
-    for (let i = 0; i < 6; i++) { const b = add(g, boxGeo(0.1, 0.12, slope), pbr("weathered_planks"), -w / 2 + 0.3 + i * (w / 6), h + rise / 2, half / 2); b.rotation.x = ang; }
+    for (let i = 0; i < 6; i++) { const b = add(g, boxGeo(0.1, 0.12, slope * 0.9), pbr("weathered_planks"), -w / 2 + 0.3 + i * (w / 6), h + rise / 2 - 0.1, half / 2 + 0.05); b.rotation.x = ang; }
+    add(g, boxGeo(w + 0.3, 0.16, 0.16), pbr("weathered_planks"), 0, h + rise - 0.12, 0);   // (the ridge beam the rafters hang from)
     for (let i = 0; i < 14; i++) add(g, boxGeo(R(0.2, 0.7), R(0.1, 0.4), R(0.2, 0.6)), wall, R(-w / 2, w / 2), R(0.05, 0.2), d / 2 + R(0.3, 1.6), R(0, 3));
   }
   const gable = new THREE.BufferGeometry(); gable.setAttribute("position", new THREE.Float32BufferAttribute([-0.0, 0, -d / 2, 0, 0, d / 2, 0, rise, 0], 3));
   gable.setAttribute("uv", new THREE.Float32BufferAttribute([-d / 5, 0, d / 5, 0, 0, rise / 2.5], 2)); gable.computeVertexNormals();
-  const wall2 = wall.userData.two || (wall.userData.two = Object.assign(wall.clone(), { side: THREE.DoubleSide }));
+  const gw = rng() < 0.45 ? pbr("weathered_planks") : wall, wall2 = gw.userData.two || (gw.userData.two = Object.assign(gw.clone(), { side: THREE.DoubleSide }));
   for (const s of [-1, 1]) add(g, gable, wall2, s * w / 2, h, 0);
-  // the chimney
-  add(g, boxGeo(0.5, 1.4, 0.5), pbr("red_brick_03"), w * R(-0.3, 0.3), h + rise * 0.6, R(-0.5, 0.5));
+  // the chimney, capped
+  { const cx = w * R(-0.3, 0.3), cz = R(-0.5, 0.5); add(g, boxGeo(0.5, 1.4, 0.5), pbr("red_brick_03"), cx, h + rise * 0.6, cz); add(g, boxGeo(0.64, 0.08, 0.64), TRIM.metal, cx, h + rise * 0.6 + 0.74, cz); }
+  // (the finish a village house has: painted boards under the eaves and up the gables in the window frames' colour, the
+  //  ridge capped, a gutter along each eave and a pipe down at the corner, a little roof over the door on two posts)
+  if (!o.ruined) add(g, boxGeo(w + 0.9, 0.16, 0.36), TRIM.metal, 0, h + rise + 0.05, 0);
+  for (const s of [-1, 1]) {
+    add(g, boxGeo(w + 0.8, 0.2, 0.04), fr, 0, h - 0.04, s * (half + 0.02));
+    if (!o.ruined || s < 0) { add(g, boxGeo(w + 0.7, 0.1, 0.12), TRIM.metal, 0, h - 0.12, s * (half + 0.08)); add(g, boxGeo(0.09, h - 0.1, 0.09), TRIM.metal, (w / 2 - 0.12) * (s > 0 ? 1 : -1), (h - 0.1) / 2, s * (d / 2 + 0.07)); add(g, boxGeo(0.09, 0.09, half - d / 2 + 0.05), TRIM.metal, (w / 2 - 0.12) * (s > 0 ? 1 : -1), h - 0.14, s * ((half + d / 2) / 2 + 0.06)); }
+    for (const e of o.ruined ? [-1] : [-1, 1]) { const b = add(g, boxGeo(0.05, 0.22, slope + 0.1), fr, s * (w / 2 + 0.38), h + rise / 2 - 0.02, e * half / 2); b.rotation.x = e * ang; }
+  }
+  { const pz = d / 2 + 0.75, ph = 2.45; for (const px of [0.05, 1.75]) add(g, boxGeo(0.1, ph, 0.1), fr, px, ph / 2, pz + 0.45);
+    const pr = add(g, boxGeo(2.1, 0.05, 1.5, 2), roofM, 0.9, ph + 0.12, pz); pr.rotation.x = 0.22; }
   // windows on the long sides, the door at the front (standing open, against the wall inside)
   for (const s of [-1, 1]) for (const wx of wins(s)) window_(g, wx, h * 0.55, s * (d / 2), s, fr);
   const door = add(g, boxGeo(1.0, 2.1, 0.06), pbr("weathered_planks"), 0.42, 1.08, d / 2 - T - 0.5); door.rotation.y = Math.PI / 2 - 0.15;
@@ -313,6 +330,74 @@ function house(parent, x, z, ry, o = {}) {
   for (const [lx, lz] of [[w / 2 + 0.6, d / 2 + 0.6], [-w / 2 - 0.6, d / 2 + 0.6], [w / 2 + 0.6, -d / 2 - 0.6], [-w / 2 - 0.6, -d / 2 - 0.6]])
     COVER.push({ p: new THREE.Vector3(x + lx * c + lz * s_, 0, z - lx * s_ + lz * c) });
   return g;
+}
+// a five-storey block of flats of the 1960s, as every town in the east has at its edge: concrete panels with their seams,
+// rows of windows (some boarded, some blown out and blackened, a few with a light on at night), balconies on the front, a
+// canopy over each stairwell door at the back, a flat roof behind its parapet. Its faces are painted canvases (one each,
+// shared by every block in the battle), its balconies merged with the rest of the town: a block costs a few draws.
+// Solid to the game: you fight round it, not in it
+const BLOCKF = { cols: 12, floors: 5, cw: 3, fh: 2.8 };
+function flatsTex(ruin, seed) {
+  const C = BLOCKF, W = 2048, H = 1024, cv = document.createElement("canvas"), em = document.createElement("canvas"); cv.width = em.width = W; cv.height = em.height = H;
+  const c = cv.getContext("2d"), e = em.getContext("2d"), r = mulberry(seed), cwp = W / C.cols, fhp = H / (C.floors + 0.25);
+  e.fillStyle = "#000"; e.fillRect(0, 0, W, H);
+  // (the panels: a pale concrete, each a shade of its own, stained down from the roof, the seams dark)
+  for (let i = 0; i < C.cols; i++) for (let f = 0; f <= C.floors; f++) { const v = 176 + r() * 22 | 0; c.fillStyle = `rgb(${v},${v - 4},${v - 12})`; c.fillRect(i * cwp, H - (f + 1) * fhp, cwp, fhp); }
+  const g = c.createLinearGradient(0, 0, 0, H * 0.4); g.addColorStop(0, "rgba(60,55,48,.35)"); g.addColorStop(1, "rgba(60,55,48,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H * 0.4);
+  for (let i = 0; i < 60; i++) { const x = r() * W, w = 2 + r() * 6, l = 40 + r() * 260; c.fillStyle = `rgba(70,64,56,${0.06 + r() * 0.12})`; c.fillRect(x, r() * H * 0.5, w, l); }
+  c.fillStyle = "rgba(40,38,34,.8)"; for (let i = 0; i <= C.cols; i++) c.fillRect(i * cwp - 1.5, 0, 3, H); for (let f = 0; f <= C.floors + 1; f++) c.fillRect(0, H - f * fhp - 1.5, W, 3);
+  c.fillStyle = "#5d5850"; c.fillRect(0, H - fhp * 0.25, W, fhp * 0.25);   // (the plinth band)
+  const doors = new Set([2, 6, 10]);
+  for (let i = 0; i < C.cols; i++) for (let f = 0; f < C.floors; f++) {
+    const x0 = i * cwp, y0 = H - fhp * 0.25 - (f + 1) * fhp;
+    if (f === 0 && doors.has(i)) { c.fillStyle = "#3b3a36"; c.fillRect(x0 + cwp * 0.3, y0 + fhp * 0.18, cwp * 0.4, fhp * 0.82); c.fillStyle = "#6e4a2c"; c.fillRect(x0 + cwp * 0.33, y0 + fhp * 0.22, cwp * 0.34, fhp * 0.78); continue; }
+    const wx = x0 + cwp * 0.2, wy = y0 + fhp * 0.2, ww = cwp * 0.6, wh = fhp * 0.55, q = r();
+    const burnt = q < ruin * 0.25, boarded = !burnt && q < ruin * 0.45, lit = !burnt && !boarded && r() < 0.06;
+    c.fillStyle = "#e9e6dc"; c.fillRect(wx - 6, wy - 6, ww + 12, wh + 12);   // (the frame)
+    if (burnt) { c.fillStyle = "#0b0a09"; c.fillRect(wx, wy, ww, wh);
+      const sg = c.createLinearGradient(0, wy + wh, 0, wy - fhp * 1.3); sg.addColorStop(0, "rgba(15,13,11,.85)"); sg.addColorStop(1, "rgba(15,13,11,0)"); c.fillStyle = sg;
+      c.beginPath(); c.moveTo(wx - 8, wy + 4); c.quadraticCurveTo(wx + ww / 2, wy - fhp * 1.6, wx + ww + 8, wy + 4); c.fill(); continue; }
+    if (boarded) { c.fillStyle = "#1a1917"; c.fillRect(wx, wy, ww, wh); for (let k = 0; k < 5; k++) { c.save(); c.translate(wx + ww / 2, wy + (k + 0.5) * wh / 5); c.rotate((r() - 0.5) * 0.15); c.fillStyle = `rgb(${120 + r() * 30 | 0},${96 + r() * 20 | 0},${66 + r() * 16 | 0})`; c.fillRect(-ww / 2 - 4, -wh / 12, ww + 8, wh / 6); c.restore(); } continue; }
+    const gl = c.createLinearGradient(0, wy, 0, wy + wh); gl.addColorStop(0, "#5c6f80"); gl.addColorStop(0.5, "#1d2530"); gl.addColorStop(1, "#141a20"); c.fillStyle = gl; c.fillRect(wx, wy, ww, wh);
+    if (r() < 0.5) { c.fillStyle = ["#7a5a48", "#8d8b70", "#6b7486", "#a89a80"][r() * 4 | 0]; c.globalAlpha = 0.75; c.fillRect(wx + (r() < 0.5 ? 0 : ww * 0.62), wy, ww * 0.38, wh); c.globalAlpha = 1; }
+    c.fillStyle = "#e9e6dc"; c.fillRect(wx + ww * 0.62 - 3, wy, 6, wh); c.fillRect(wx, wy + wh * 0.3 - 3, ww * 0.62, 6);
+    if (r() < ruin * 0.3) { c.strokeStyle = "rgba(230,235,240,.7)"; c.lineWidth = 1.5; for (let k = 0; k < 6; k++) { c.beginPath(); const sx = wx + r() * ww, sy = wy + r() * wh; c.moveTo(sx, sy); c.lineTo(sx + (r() - 0.5) * 50, sy + (r() - 0.5) * 50); c.stroke(); } }
+    if (lit) { e.fillStyle = "#ffcf8a"; e.fillRect(wx, wy, ww, wh); c.fillStyle = "#2a2620"; c.fillRect(wx, wy, ww, wh); }
+  }
+  // (shell strikes: a ragged black hole, the concrete chipped pale round it, rods of the reinforcing showing)
+  for (let k = 0; k < Math.round(ruin * 5); k++) { const hx = 120 + r() * (W - 240), hy = 120 + r() * (H - 340), hr = 40 + r() * 70;
+    c.fillStyle = "rgba(225,220,208,.8)"; c.beginPath(); for (let a = 0; a < 6.3; a += 0.3) { const rr = hr * (1.35 + r() * 0.4); c.lineTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr * 0.8); } c.fill();
+    c.fillStyle = "#090807"; c.beginPath(); for (let a = 0; a < 6.3; a += 0.25) { const rr = hr * (0.7 + r() * 0.4); c.lineTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr * 0.8); } c.fill();
+    c.strokeStyle = "#5a3a28"; c.lineWidth = 3; for (let j = 0; j < 5; j++) { c.beginPath(); c.moveTo(hx - hr * 0.8, hy - hr * 0.5 + j * hr * 0.25); c.lineTo(hx + hr * 0.8, hy - hr * 0.45 + j * hr * 0.25 + (r() - 0.5) * 20); c.stroke(); } }
+  const t = new THREE.CanvasTexture(cv), te = new THREE.CanvasTexture(em); t.colorSpace = te.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map: t, emissiveMap: te, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.9 });
+}
+// (the lights in the windows: only once it's getting dark — night(), from daylight.js, each frame)
+const FLAT_MATS = {};
+export function flatLights(n) { for (const k of ["w", "r", "lamp"]) if (FLAT_MATS[k]) FLAT_MATS[k].emissiveIntensity = Math.max(0, n - 0.3) * 1.4; }
+function flats(parent, x, z, ry, ruin = 0) {
+  const C = BLOCKF, L = C.cols * C.cw, D = 11, Hh = C.floors * C.fh + C.fh * 0.25, y = Math.min(...[[-L / 2, 0], [L / 2, 0], [0, 0]].map(([a]) => height(x + a * Math.cos(ry), z - a * Math.sin(ry)))) - 0.3;
+  const key = ruin > 0.4 ? "r" : "w", face = FLAT_MATS[key] || (FLAT_MATS[key] = flatsTex(ruin > 0.4 ? 0.8 : 0.15, key === "r" ? 71 : 37));
+  const endM = FLAT_MATS.end || (FLAT_MATS.end = new THREE.MeshStandardMaterial({ color: 0xb9b3a8, roughness: 0.95 })), roofM = FLAT_MATS.roof || (FLAT_MATS.roof = pbr("grey_roof_01", { color: 0x55524c }));
+  const conc = pbr("white_rough_plaster", { color: 0xc9c3b6 }), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
+  const plane = (w, h, mat, px, py, pz, rot) => { const p = new THREE.PlaneGeometry(w, h); p.setAttribute("uv1", p.attributes.uv.clone()); const m = add(g, p, mat, px, py, pz, rot); return m; };
+  plane(L, Hh, face, 0, Hh / 2, D / 2, 0); plane(L, Hh, face, 0, Hh / 2, -D / 2, Math.PI);
+  add(g, boxGeo(0.3, Hh, D - 0.02, 3), endM, -L / 2 + 0.15, Hh / 2, 0); add(g, boxGeo(0.3, Hh, D - 0.02, 3), endM, L / 2 - 0.15, Hh / 2, 0);
+  add(g, boxGeo(L, 0.3, D, 4), roofM, 0, Hh + 0.15, 0);
+  for (const s of [-1, 1]) { add(g, boxGeo(L + 0.3, 0.7, 0.25, 3), endM, 0, Hh + 0.35, s * (D / 2 - 0.1)); add(g, boxGeo(0.25, 0.7, D, 3), endM, s * (L / 2 - 0.1), Hh + 0.35, 0); }
+  add(g, boxGeo(L - 1, 1.2, D - 1, 3), endM, 0, -0.6 + 0.01, 0);
+  // (the roof's clutter: the stair heads, aerials)
+  for (const i of [2, 6, 10]) { const bx = -L / 2 + (i + 0.5) * C.cw; add(g, boxGeo(2.6, 2.2, 2.6, 3), endM, bx, Hh + 1.1, -1.5); add(g, boxGeo(0.06, 2.4, 0.06), TRIM.metal, bx + 1.6, Hh + 1.2, 1.2); }
+  // balconies on the front, and the stairwell canopies at the back
+  for (let i = 0; i < C.cols; i++) { if (i % 3 !== 1) continue; for (let f = 1; f < C.floors; f++) { const bx = -L / 2 + (i + 0.5) * C.cw, by = f * C.fh + C.fh * 0.25;
+    if (ruin > 0.4 && rng() < 0.2) continue;   // (blown off)
+    add(g, boxGeo(2.6, 0.14, 1.1, 2), conc, bx, by, D / 2 + 0.55); add(g, boxGeo(2.6, 1.0, 0.07, 2), rng() < 0.4 ? pbr("rusty_corrugated_iron") : conc, bx, by + 0.57, D / 2 + 1.07);
+    for (const sx of [-1, 1]) add(g, boxGeo(0.07, 1.0, 1.1, 2), conc, bx + sx * 1.27, by + 0.57, D / 2 + 0.55); } }
+  for (const i of [2, 6, 10]) { const bx = -L / 2 + (i + 0.5) * C.cw; for (const s of [-1, 1]) add(g, boxGeo(2.6, 0.14, 1.5, 2), conc, bx, C.fh * 0.25 + 2.35, s * (D / 2 + 0.75)); }
+  // (to the game: a solid block, its corners to take cover at)
+  aabb(COLLIDE, x, z, L / 2, D / 2 + 1.1, y - 1, y + Hh + 1, ry, "wall"); aabb(BLOCK, x, z, L / 2, D / 2, y - 1, y + Hh + 1, ry, "wall");
+  const c = Math.cos(ry), s_ = Math.sin(ry);
+  for (const [lx, lz] of [[L / 2 + 0.8, D / 2 + 1.8], [-L / 2 - 0.8, D / 2 + 1.8], [L / 2 + 0.8, -D / 2 - 0.8], [-L / 2 - 0.8, -D / 2 - 0.8]]) COVER.push({ p: new THREE.Vector3(x + lx * c + lz * s_, 0, z - lx * s_ + lz * c) });
 }
 function window_(g, x, y, z, s, fr) {
   const W = 1.1, H = 1.25, t = 0.08;
@@ -440,9 +525,50 @@ function village(stat) {
   // second row, set back (a town's edge: a third row behind it)
   const back = [[-48, -20], [-44, 22], [46, -36], [52, 44]].concat(TH.dense ? [[-64, -44], [-66, 2], [-62, 40], [68, -14], [70, 24], [-30, 64], [30, 66]] : []);
   for (const [x, z] of back) { house(stat, x, z, R(0, 2) < 1 ? 0 : Math.PI / 2, { ruined: rng() < TH.ruin }); HOUSES.push(new THREE.Vector3(x, 0, z)); }
+  // (a town's edge: the blocks of flats behind the houses; one in a village, three in a town; gutted where it.s been fought over long)
+  const FL = TH.dense ? [[-92, -18, Math.PI / 2], [94, 14, -Math.PI / 2], [-90, 46, Math.PI / 2]] : [[-92, 8, Math.PI / 2]];
+  for (const [fx, fz, fr] of FL) flats(stat, fx, fz, fr, TH.ruin);
   barn(stat, 46, 6);
+  streets(stat);
   sandbags(stat, roadX(0) + 5.6, 0, 0.2, 3.2); sandbags(stat, roadX(26) - 5.8, 26, -0.1, 3.6);   // (off the road: the tank comes down it) sandbags(stat, 30, -20, 0.4, 3.2); sandbags(stat, -30, 4, -0.3, 3.2);
   checkpoint(stat);
+}
+// what stands along the streets: concrete lamp posts with a curved arm and a lamp that comes on at dusk (flatLights),
+// a bus shelter of the old kind, its bench and a bin; the street's name at the corner of the lane; a few benches
+function streets(stat) {
+  const conc = new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: 0.9 }), steel = new THREE.MeshStandardMaterial({ color: 0x4b4f4e, roughness: 0.55, metalness: 0.6 }),
+    lamp = FLAT_MATS.lamp || (FLAT_MATS.lamp = new THREE.MeshStandardMaterial({ color: 0xd8d2bc, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.4 })),
+    wood = pbr("weathered_planks", { color: 0x9a8a70 }), blue = new THREE.MeshStandardMaterial({ color: 0x3f6f9a, roughness: 0.7 });
+  const poleG = new THREE.CylinderGeometry(0.09, 0.16, 7.4, 8), armG = new THREE.TorusGeometry(1.0, 0.05, 6, 12, Math.PI / 2), headG = new THREE.BoxGeometry(0.7, 0.16, 0.3), glowG = new THREE.PlaneGeometry(0.6, 0.22);
+  const post = (x, z, face) => { const y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = face; stat.add(g);
+    add(g, poleG, conc, 0, 3.7, 0); const a = add(g, armG, steel, 1.0, 7.4, 0); a.rotation.z = Math.PI / 2;
+    add(g, headG, steel, 1.1 + 0.25, 8.35, 0); const gl = add(g, glowG, lamp, 1.35, 8.26, 0); gl.rotation.x = Math.PI / 2;
+    COLLIDE.push({ min: new THREE.Vector3(x - 0.17, y, z - 0.17), max: new THREE.Vector3(x + 0.17, y + 7.4, z + 0.17), kind: "wall" }); };
+  // (the posts on the west side of the road, the arm over the road; one at the lane's corner)
+  for (const z of [-38, -18, -0.6, 44, 62]) post(roadX(z) - 6.3, z, 0);
+  if (LANES.length) post(-30, 5.7, Math.PI / 2);
+  // the bus shelter, east of the road, its open side to the road
+  { const z = 46, x = roadX(z) + 6.1, y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); stat.add(g);
+    add(g, boxGeo(0.12, 2.3, 3.2), conc, 0.65, 1.15, 0); add(g, boxGeo(1.6, 0.12, 3.6), conc, 0.1, 2.36, 0);
+    for (const s of [-1, 1]) add(g, boxGeo(1.25, 2.3, 0.1), blue, 0.05, 1.15, s * 1.55);
+    add(g, boxGeo(0.4, 0.06, 2.6), wood, 0.35, 0.48, 0); for (const s of [-1, 0, 1]) add(g, boxGeo(0.06, 0.45, 0.06), steel, 0.35, 0.23, s * 1.1);
+    add(g, new THREE.CylinderGeometry(0.22, 0.2, 0.7, 10), steel, -0.2, 0.35, 2.25);
+    aabb(COLLIDE, x + 0.65, z, 0.1, 1.6, y, y + 2.3, 0, "wall"); aabb(BLOCK, x + 0.65, z, 0.1, 1.6, y, y + 2.3, 0, "wall");
+    COVER.push({ p: new THREE.Vector3(x - 0.2, 0, z), low: false }); }
+  // the street's name on a post at the lane's mouth (east corner), and benches by the gardens
+  if (LANES.length) { const x = roadX(5.8) + 5.4, z = 5.8, y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); stat.add(g);
+    add(g, new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), steel, 0, 1.3, 0);
+    const cv = document.createElement("canvas"); cv.width = 256; cv.height = 64; const c = cv.getContext("2d");
+    c.fillStyle = "#1f4e86"; c.fillRect(0, 0, 256, 64); c.strokeStyle = "#e8e8e8"; c.lineWidth = 4; c.strokeRect(5, 5, 246, 54);
+    c.fillStyle = "#f2f2f2"; c.font = "bold 30px Arial, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("вул. Садова", 128, 34);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const sm = new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, side: THREE.DoubleSide });
+    add(g, new THREE.PlaneGeometry(0.9, 0.225), sm, 0, 2.45, 0); }
+  for (const [x, z, ry] of [[roadX(-22) - 6.6, -22, Math.PI / 2], [roadX(30) + 6.7, 30, -Math.PI / 2]]) {
+    const y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; stat.add(g);
+    for (const k of [0, 1]) add(g, boxGeo(1.7, 0.05, 0.14), wood, 0, 0.46, -0.1 + k * 0.17);
+    add(g, boxGeo(1.7, 0.05, 0.12), wood, 0, 0.75, 0.16).rotation.x = -0.25;
+    for (const s of [-1, 1]) add(g, boxGeo(0.07, 0.46, 0.4), conc, s * 0.75, 0.23, 0); }
 }
 // the checkpoint at the southern edge, sandbags either side of the road; and on the attackers' side a low wall of
 // them by the trees where the squad comes in (every layout has both)
@@ -1013,7 +1139,7 @@ async function instanced(scene, id, mats, { shadow = true } = {}) {
     mats.forEach((m, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(m, o.matrixWorld)));
     im.castShadow = shadow; im.receiveShadow = true; addTiled(scene, im); });
 }
-const blocked = (x, z, r) => !!houseAt({ x, z }) || COLLIDE.some(b => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) || Math.abs(x - roadX(z)) < 5;
+const blocked = (x, z, r) => !!houseAt({ x, z }) || COLLIDE.some(b => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r) || Math.abs(x - roadX(z)) < 5 || laneD(x, z) < 0.6;
 // a painted canvas as a texture whose clear pixels carry the paint's colour (mipmaps of straight canvas alpha go black
 // at the edges: the grass and leaves had dark fringes, black at a distance)
 function bled(cv, fill) {
@@ -1143,7 +1269,7 @@ function grass(scene) {
   const M = [];
   for (let i = 0; i < 40000 && M.length < 24000; i++) {
     const x = R(-120, 120), z = R(-175, 115);
-    if (blocked(x, z, 0.4) || Math.abs(x - roadX(z)) < 3.6) continue;
+    if (blocked(x, z, 0.4) || Math.abs(x - roadX(z)) < 3.6 || laneD(x, z) < 0.2) continue;
     const near = Math.hypot(x * 0.8, z * 0.5) < 80 || Math.abs(z + 150) < 25; if (!near && rng() < 0.6) continue;
     if (fbm(x * 0.05, z * 0.05) < 0.36) continue;
     M.push(new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z) - 0.03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(0, 3.14)), new THREE.Vector3().setScalar(R(0.7, 1.5))));

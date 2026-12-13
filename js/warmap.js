@@ -192,11 +192,29 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   // the towns of the front: ours blue, theirs red, gray where they're being fought for; a ring where the enemy attacks
   // (the names: the cities' always, a town's when it's fought for, the rest when zoomed in or pointed at)
   const MAJOR = new Set(["kharkiv", "sumy", "kupiansk", "kramatorsk", "bakhmut", "pokrovsk", "zaporizhzhia", "dnipro", "kherson", "mykolaiv", "donetsk", "luhansk", "mariupol", "melitopol", "sevastopol", "simferopol"]);
-  const marks = el("g", {}, world), nodes = {}; let picked = null, last = null, K = 1;
+  const marks = el("g", {}, world), nodes = {}; let picked = null, last = null, K = 1, hov = null;
+  svg.addEventListener("pointerleave", () => { if (hov) { hov = null; onHover && onHover(null); } });
   // (zoomed in, the towns stay the same size on screen)
   const rescale = () => { for (const g of marks.children) g.setAttribute("transform", g.dataset.at + ` scale(${K.toFixed(3)})`);
     const k = Math.min(1, view.w / 560); for (const g of towns) g.setAttribute("transform", g.dataset.at + ` scale(${k.toFixed(3)})`);
-    for (const h of [hatch, hatchB]) h.setAttribute("patternTransform", `rotate(45) scale(${k.toFixed(3)})`); };
+    for (const h of [hatch, hatchB]) h.setAttribute("patternTransform", `rotate(45) scale(${k.toFixed(3)})`); declutter(); };
+  // (names never over each other or over another town's mark: the picked town's first, then the fights, the cities,
+  //  the rest; each tries the right of its mark, then the left, and if both are taken waits to be pointed at)
+  let dcl = 0;
+  const declutter = () => { if (!big) return; cancelAnimationFrame(dcl); dcl = requestAnimationFrame(() => {
+    const G = [...marks.children], pad = 2, kept = [];
+    const hit = (a, b) => a.left < b.right + pad && a.right + pad > b.left && a.top < b.bottom + pad && a.bottom + pad > b.top;
+    const box = ts => { let R = null; for (const t of ts) { const q = t.getBoundingClientRect(); if (!q.width) continue; R = R ? { left: Math.min(R.left, q.left), right: Math.max(R.right, q.right), top: Math.min(R.top, q.top), bottom: Math.max(R.bottom, q.bottom) } : { left: q.left, right: q.right, top: q.top, bottom: q.bottom }; } return R; };
+    const dots = G.map(g => { const d = g.querySelector(".dot"); return d ? d.getBoundingClientRect() : null; });
+    const pr = g => g.classList.contains("on") ? 4 : g.classList.contains("op") ? 3 : +(g.dataset.pr || 0);
+    const order = G.map((g, i) => i).sort((a, b) => pr(G[b]) - pr(G[a]));
+    for (const i of order) { const g = G[i], ts = [...g.querySelectorAll("text")];
+      for (const t of ts) { t.classList.remove("hid"); t.setAttribute("x", 7); t.removeAttribute("text-anchor"); }
+      const free = R => R && !kept.some(k => hit(R, k)) && !dots.some((d, j) => j !== i && d && hit(R, d));
+      let R = box(ts); if (!R) continue;
+      if (!free(R)) { for (const t of ts) { t.setAttribute("x", -7); t.setAttribute("text-anchor", "end"); } R = box(ts);
+        if (!free(R)) { for (const t of ts) { t.classList.add("hid"); t.setAttribute("x", 7); t.removeAttribute("text-anchor"); } continue; } }
+      kept.push(R); } }); };
   function update(S, now = Date.now()) {
     last = S; const gd = ground(S);
     L.theirs.setAttribute("d", gd.theirs); L.ours.setAttribute("d", gd.ours);
@@ -205,20 +223,31 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
     for (const p of POINTS) {
       const [x, y] = px(...p.at), op = S.ops[p.id], a = action(S, p.id), line = NB[p.id].some(n => S.own[n] !== S.own[p.id]);
       if (!line && !op && !MAJOR.has(p.id)) continue;   // (only the towns on the line, and the cities behind it)
-      const g = el("g", { class: "pt " + (op && op.phase === "open" ? "grey" : S.own[p.id]) + (op ? " op " + op.kind + " " + op.phase : "") + (a ? " act" : "") + (picked === p.id ? " on" : ""), "data-at": `translate(${x.toFixed(1)},${y.toFixed(1)})`, transform: `translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${K.toFixed(3)})` }, marks);
+      const g = el("g", { class: "pt " + (op && op.phase === "open" ? "grey" : S.own[p.id]) + (op ? " op " + op.kind + " " + op.phase : "") + (a ? " act" : "") + (picked === p.id ? " on" : ""), "data-at": `translate(${x.toFixed(1)},${y.toFixed(1)})`, transform: `translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${K.toFixed(3)})`, "data-pr": MAJOR.has(p.id) ? 2 : line ? 1 : 0 }, marks);
       if (op && op.kind === "assault") el("circle", { class: "ping attack", r: big ? 14 : 20 }, g);
       el("circle", { class: "hit", r: big ? 11 : 16 }, g);
-      el("circle", { class: "dot", r: big ? (line ? 4.2 : 3) : 6 }, g);
+      // (marked as a staff map marks them: ours a frame, theirs a diamond, one being fought for a ring in turning sights;
+      //  a city bigger, with a pip at its heart; each with a glow of its side's colour under it)
+      const side = op && op.phase === "open" ? "grey" : S.own[p.id], big1 = MAJOR.has(p.id), r = big ? (big1 ? 4.8 : line ? 4.2 : 3) : 6;
+      el("circle", { class: "halo", r: r * 2.2 }, g);
+      if (side === "ua") el("path", { class: "dot", d: `M${-r * 1.05},${-r * 0.78}h${r * 2.1}v${r * 1.56}h${-r * 2.1}z` }, g);
+      else if (side === "ru") el("path", { class: "dot", d: `M0,${-r * 1.25}L${r * 1.25},0L0,${r * 1.25}L${-r * 1.25},0z` }, g);
+      else { el("circle", { class: "dot", r }, g); const t = el("g", { class: "ticks" }, g); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, c = Math.cos(a), sn = Math.sin(a); el("line", { x1: c * r * 1.45, y1: sn * r * 1.45, x2: c * r * 2.2, y2: sn * r * 2.2 }, t); } }
+      if (big1) el("circle", { class: "pip", r: r * 0.36 }, g);
       if (big) { const t = el("text", { x: 7, y: 3.5, class: MAJOR.has(p.id) || op ? "" : "minor" }, g); t.textContent = p.name;
         if (op) { const left = Math.max(0, Math.round((op.end - now) / 1000)), c = el("text", { class: "clock", x: 7, y: 13 }, g);
           c.textContent = (op.kind === "assault" ? (op.phase === "hold" ? "HOLDING " : "HELP NEEDED ") : "UNDER ATTACK ") + `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
           // (the global war: how many are fighting there, of the places in its rooms)
           if (op.slots) { const n = el("text", { class: "crowd" + (op.players ? " in" : ""), x: 7, y: 23 }, g); n.textContent = `${op.players}/${op.slots} FIGHTING`; } } }
-      g.addEventListener("pointerenter", () => onHover && onHover(p));
-      g.addEventListener("pointerleave", () => onHover && onHover(null));
-      g.addEventListener("click", e => { e.stopPropagation(); picked = p.id; for (const n of marks.children) n.classList.toggle("on", n === g); onPick && onPick(p); });
+      g.addEventListener("pointerenter", () => { hov = p.id; onHover && onHover(p); });
+      g.addEventListener("pointerleave", () => { hov = null; onHover && onHover(null); });
+      g.addEventListener("click", e => { e.stopPropagation(); picked = p.id; for (const n of marks.children) n.classList.toggle("on", n === g); declutter(); onPick && onPick(p); });
       nodes[p.id] = g;
     }
+    // (the marks are drawn again every second: the one pointed at is gone before the pointer leaves it, and its line
+    //  stayed up. Let go of it unless the pointer's still on its new mark)
+    if (hov && !(nodes[hov] && nodes[hov].isConnected && nodes[hov].matches(":hover"))) { hov = null; onHover && onHover(null); }
+    declutter();
     return gd;
   }
 

@@ -197,9 +197,14 @@ export function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } c
 
 // ---------------------------------------------------------------------------------------------------- gear, orders, loadouts
 // a different gun in a slot: its place in the pack taken (if it fits), its magazines in place of the old one's
+// (each gun keeps the attachments it was last set up with: put down for another and taken up again, it comes back
+//  as it was, not stripped to its issue parts; loadout.attOf, by gun)
+export function gunAtt(k) { const a = (load().loadout.attOf || {})[k]; return a ? { ...defaultAtt(k), ...a } : defaultAtt(k); }
+export function keepAtt(k, att) { if (!k || !att) return; const lo = load().loadout; (lo.attOf ||= {})[k] = { ...att }; }
 export function swapGun(sl, k) {
   const P = load(), lo = P.loadout, old = sl === "p" ? lo.primary : lo.secondary;
-  if (sl === "p") { lo.primary = k; lo.pAtt = defaultAtt(k); } else { lo.secondary = k; lo.sAtt = defaultAtt(k); }
+  keepAtt(old, sl === "p" ? lo.pAtt : lo.sAtt);
+  if (sl === "p") { lo.primary = k; lo.pAtt = gunAtt(k); } else { lo.secondary = k; lo.sAtt = gunAtt(k); }
   const items = lo.pack, gi = items.find(i => i.kind === "gun" && i.slot === sl);
   if (gi) items.splice(items.indexOf(gi), 1);
   const n = { kind: "gun", gun: k, slot: sl };

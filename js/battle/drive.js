@@ -263,12 +263,13 @@ export function driveKey() {
   const p = nearPost(); if (p) { openPortal(p.kind); return true; }
   return false;
 }
-const canLeave = v => v.air ? v.ground && v.vel.length() < 2.5 : Math.abs(v.speed) < 1.5;
+// (a helicopter: sat on her wheels, near enough still. Not only the frame she touched down: with the collective at idle
+//  she can rest a hair above the ground, lifting and settling, and "put her down first" came up while she sat there)
+const canLeave = v => v.air ? (v.ground || v.m.g.position.y - height(v.m.g.position.x, v.m.g.position.z) < 0.4) && Math.hypot(v.vel.x, v.vel.z) < 2.5 && Math.abs(v.vel.y) < 2 : Math.abs(v.speed) < 1.5;
 function getIn(v) {
   const P = B.player();
   if (v.nest) return manGun(v);
-  if (!v.air) { const at = v.m.g.position; if (v.jeep) { FX.driveSound("door_open", at); setTimeout(() => FX.driveSound("door_close", at), 700); } else FX.driveSound("hatch", at);
-    if (!v.started) { v.started = true; setTimeout(() => FX.driveSound("start", at, 0.9), v.jeep ? 900 : 500); } }
+  if (!v.air) { const at = v.m.g.position; if (v.jeep) { FX.driveSound("door_open", at); setTimeout(() => FX.driveSound("door_close", at), 700); } else FX.driveSound("hatch", at); }
   DV.in = v; P.aboard = v; show(P, false); P.crouch = false;
   B.VIEW.yaw = v.air ? yawOf(v.q) : v.yaw + v.tur; B.VIEW.pitch = v.air ? -0.15 : -0.05;
   if (v.air) {
@@ -964,10 +965,12 @@ function openPortal(from) {
   if (!portalEl) { portalEl = document.createElement("div"); portalEl.id = "portal"; document.body.appendChild(portalEl);
     addEventListener("keydown", e => { if (portalEl.classList.contains("on") && e.code === "Escape") { e.stopImmediatePropagation(); closePortal(); } }, true); }
   B.S.armoury = true; B.IN.keys = {}; B.IN.fire = B.IN.aim = false; if (document.pointerLockElement) document.exitPointerLock();
-  pictures(); drawPortal(); portalEl.classList.add("on"); FX.clickSound && FX.clickSound("press");
+  portalEl.keepY = 0; pictures(); drawPortal(); portalEl.classList.add("on"); FX.clickSound && FX.clickSound("press");
   clearInterval(portalEl.tick); portalEl.tick = setInterval(() => { if (portalEl.classList.contains("on")) drawPortal(); }, 1000);
 }
 function closePortal() { if (!portalEl) return; portalEl.classList.remove("on"); clearInterval(portalEl.tick); B.S.armoury = false; }
+// (it's drawn again every second, for the timers on it: where the list was scrolled to is kept, or the tank at the
+//  bottom could never be reached)
 function drawPortal() {
   const P = C.load(), money = P.money, fmt = n => "$" + n.toLocaleString("en-US");
   const cats = [["all", "ALL"], ["air", "AIR"], ["armour", "ARMOUR"], ["light", "LIGHT VEHICLES"]];
@@ -991,8 +994,9 @@ function drawPortal() {
     <header><div class="pt-band"><i></i><div><b>VEHICLE REQUEST</b><span>MOTOR POOL · ${B.VILLAGE ? B.VILLAGE + " · " : ""}FUNDS ${fmt(money)}</span></div></div><button class="pt-x">RETURN</button></header>
     <nav>${cats.map(([k, n]) => `<label class="${portalCat === k ? "on" : ""}" data-c="${k}"><i></i>${n}</label>`).join("")}</nav>
     <div class="pt-grid">${cards}</div></div><div class="pt-btn"></div></div>`;
+  { const gr = portalEl.querySelector(".pt-grid"); if (gr && portalEl.keepY) gr.scrollTop = portalEl.keepY; if (gr) gr.onscroll = () => { portalEl.keepY = gr.scrollTop; }; }
   portalEl.querySelector(".pt-x").onclick = closePortal;
-  for (const l of portalEl.querySelectorAll("nav label")) l.onclick = () => { portalCat = l.dataset.c; drawPortal(); };
+  for (const l of portalEl.querySelectorAll("nav label")) l.onclick = () => { portalCat = l.dataset.c; portalEl.keepY = 0; drawPortal(); };
   for (const b of portalEl.querySelectorAll(".pc-go")) b.onclick = () => {
     const k = b.dataset.k, V0 = C.VEHICLES[k], out = DV[k];
     if (out && out.alive && b.classList.contains("rep")) { const rc = repairCost(out); if (!C.spend(rc)) return;

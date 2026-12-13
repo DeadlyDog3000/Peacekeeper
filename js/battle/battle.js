@@ -17,7 +17,7 @@ import { post, renderFrame } from "../rk/post.js";
 import { TH } from "./theatre.js";
 import { route, navFrame } from "./nav.js";
 import { wheel, ICON } from "./radial.js";
-import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound, DEFENDING, groundAt, lodWorld, onlyNear } from "./world.js";
+import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound, DEFENDING, groundAt, lodWorld, onlyNear, flatLights } from "./world.js";
 import { loadOperatorAssets, operatorTemplate, Operator } from "../operator.js";
 import { GFX } from "../gfx.js";
 import * as C from "../campaign.js";
@@ -1001,7 +1001,9 @@ function playerUpdate(dt) {
 // from close by can't see to shoot straight (S.blind, read where they aim)
 const LAMP = { on: false, l: null, o: new THREE.Vector3(), d: new THREE.Vector3() };
 function updateLamp(dt) {
-  const u = player, st = u.gun, info = u.op.info, on = LAMP.on && u.alive && !!st.light && !!info.lamp && !driving() && !u.aboard && u.op.lower < 0.5;
+  // (it comes on by itself as the light goes, and off at dawn; L still turns it off or on in between)
+  { const n = night(), dk = n > 0.55 ? 1 : n < 0.4 ? 0 : LAMP.dk; if (dk !== LAMP.dk) { if (LAMP.dk !== undefined || dk) LAMP.on = !!dk; LAMP.dk = dk; } }
+  const u = player, st = u.gun, info = u.op.info, on = LAMP.on && u.alive && !!st.light && !!info.lamp && !driving() && !u.aboard && u.op.lower < 0.8;   // (at the low ready too: off only with the gun right down)
   if (info.lamp) info.lamp.material.emissiveIntensity = on ? 6 : 0.06;
   if (!LAMP.l) { if (!on) return; LAMP.l = new THREE.SpotLight(0xf2f6ff, 0, 60, 0.3, 0.55, 1.4); LAMP.l.castShadow = false; scene.add(LAMP.l, LAMP.l.target); }
   LAMP.l.intensity = on ? 130 * st.light : 0; LAMP.l.distance = 34 * st.light; LAMP.l.angle = st.light > 1 ? 0.24 : 0.32; if (!on) return;
@@ -1219,7 +1221,7 @@ function frame() {
   if (window.__cam) { camera.position.copy(window.__cam.p); camera.lookAt(window.__cam.t); camera.fov = window.__cam.fov || 40; camera.near = 0.02; camera.updateProjectionMatrix(); player.op.hideHead = false; }
   if (Q.get("cam") === "over" && player) { camera.position.set(player.pos.x + 30, player.pos.y + 40, player.pos.z - 30); camera.lookAt(player.pos); }
   if (window.__camHook) window.__camHook(camera);
-  FX.updateFx(dt); updateDaylight(dt);
+  FX.updateFx(dt); updateDaylight(dt); flatLights(night());
   for (const m of [scene.userData.grassMat, scene.userData.leafMat]) if (m && m.userData.sh) m.userData.sh.uniforms.uT.value += dt;
   if (scene.userData.sway) scene.userData.sway.t.value += dt;
   // (each man drawn in as much detail as his distance from the camera needs: operator.js lod — checked every 6th frame)

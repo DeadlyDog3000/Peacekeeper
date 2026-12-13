@@ -1,5 +1,23 @@
 [
  {
+  "v": "0.3.34",
+  "date": "2026-12-12",
+  "title": "Towns with streets, a clearer map, and your gun set up as you left it",
+  "notes": [
+   "Towns look more like towns: five-storey blocks of flats on their edges (windows lit at night, shell holes and boarded windows where they've been fought over), a side street between the houses, street lamps that come on at dusk, a bus shelter, benches and a street sign",
+   "Village houses have gutters and downpipes, painted eaves, ridge caps and little porches; the roofs of shelled houses are no longer broken-looking",
+   "The war map's towns are marked as a staff map marks them: ours a frame, theirs a diamond, a fight in turning sights, cities with a pip. Names no longer sit on top of each other",
+   "A battle starts with no mission unless you pick one: choose a contract, the town's own job, or neither to just secure the town",
+   "Your weapon light comes on by itself when it gets dark and goes off at dawn (L still switches it), and it now shines at the low ready, not only while aiming",
+   "Every gun remembers its attachments: switch to another gun in the menu and back, and it's as you left it",
+   "The motor pool screen no longer jumps back to the top every second, so the tank can be bought",
+   "Getting out of a helicopter sitting on the ground no longer says to put her down first",
+   "Call-for-help cards only show on the front page and go away by themselves after twenty seconds; the war map's hover line no longer gets stuck",
+   "Nothing spills over on small or short windows: the pause card and the war map's side card fit and scroll",
+   "No more wet footstep sounds, and no engine-start sound when you get in a vehicle"
+  ]
+ },
+ {
   "v": "0.3.33",
   "date": "2026-12-12",
   "title": "Much faster",
