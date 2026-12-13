@@ -4,7 +4,7 @@
 # their exhausts turned out, both sliding cabin doors run back OPEN (a dark cabin with its floor and a back-to-back
 # bench the troops ride on), the aft fuselage sweeping up into the boom, the tail pylon with its canted four-bladed
 # tail rotor on the right, the big stabilator low on the tail, fixed main gear under the forward sponsons and the
-# tail wheel under the boom. Olive drab, as the Army flies them.
+# tail wheel under the boom. Painted black, the way the night-flying special operations Black Hawks are.
 #   blender -b -P tools/blender/uh60.py -- models/vehicles/uh60.glb
 # Metres; nose to -Y (the glTF export turns that to +Z); the origin on the ground under the mast. Nodes the game looks
 # for: Rotor_Hub (spins about up), Tail_Rotor (spins about its own X: the shaft, canted 20 degrees from the boom's
@@ -24,7 +24,7 @@ def mat(name, rgb, rough=0.6, metal=0.0, alpha=1.0):
     b.inputs["Base Color"].default_value = (*rgb, 1); b.inputs["Roughness"].default_value = rough; b.inputs["Metallic"].default_value = metal
     if alpha < 1: b.inputs["Alpha"].default_value = alpha; m.blend_method = "BLEND" if hasattr(m, "blend_method") else None
     return m
-PAINT = mat("Paint", (0.07, 0.08, 0.05), 0.7, 0.05)
+PAINT = mat("Paint", (0.014, 0.015, 0.016), 0.6, 0.08)
 GLASS = mat("Glass", (0.02, 0.03, 0.035), 0.06, 0.3, 0.65)
 METAL = mat("Metal", (0.06, 0.062, 0.06), 0.45, 0.7)
 RUBBER = mat("Dark", (0.014, 0.014, 0.015), 0.85)
@@ -197,10 +197,10 @@ for i in range(4):
     bl = loft("Blade", rings, hub, ROTOR); bl.rotation_euler = (0, 0, a)
     box("Grip", (0.2, 0.55, 0.14), (math.sin(-a) * 0.45, math.cos(a) * 0.45, 0.0), hub, METAL, rot=(0, 0, a))
 
-# ---- the tail pylon (swept, thick), the gearbox at its top, and the stabilator low across the tail
+# ---- the tail pylon (swept back, slim: no wider than the boom's end at its foot), the gearbox at its top, and the stabilator low across the tail
 def foil_z(z, le, chord, ht):     # a horizontal airfoil section of the fin at height z, thickness across x
     return [(t, le + c, z) for c, t in airfoil(chord, ht, 14)]
-loft("Pylon", [foil_z(1.62, 8.55, 1.8, 0.2), foil_z(2.45, 8.75, 1.62, 0.21), foil_z(3.2, 9.25, 1.12, 0.15), foil_z(3.85, 9.55, 0.8, 0.12)])
+loft("Pylon", [foil_z(1.62, 9.15, 1.15, 0.16), foil_z(2.45, 9.45, 0.95, 0.15), foil_z(3.2, 9.75, 0.72, 0.13), foil_z(3.75, 9.93, 0.58, 0.11)])
 bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=1.0)
 gb = bpy.context.object; gb.name = "TailGearbox"; gb.data.materials.append(PAINT); gb.parent = root
 gb.scale = (0.2, 0.42, 0.22); gb.location = (-0.08, 9.95, 3.6)
