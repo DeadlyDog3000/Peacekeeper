@@ -69,6 +69,8 @@ export const MAG_TYPE = { m4: "stanag", l85: "stanag", akm: "ak", g3: "g3", svd:
 export const MAG_NAME = { stanag: "5.56 MAG", ak: "7.62×39 MAG", g3: "7.62×51 MAG", svd: "7.62×54R MAG", m1911: ".45 MAG", pm: "9×18 MAG", g17: "GLOCK 9MM MAG", grach: "GRACH 9MM MAG", ae50: ".50 AE MAG", ak545: "5.45×39 MAG", "9mm": "9MM MAG", shells: "12 GA SHELLS ×6", saiga: "12 GA BOX MAG", clip: "7.62×54R STRIPPER CLIP", pg7: "PG-7V ROCKET" };
 // (what costs money to take: rockets)
 export const MAG_PRICE = { pg7: 150 };
+// (the special weapons: carried as well as the rifle and the sidearm, slung on the back, on 3 in battle)
+export const SPECIAL = ["rpg7"], ROCKET_BAG = 2;
 export function itemSize(it) {
   if (it.kind === "gun") return SECONDARIES.includes(it.gun) ? [GUN_CELLS[it.gun] || 3, 2] : [GUN_CELLS[it.gun] || 8, 3];
   if (it.kind === "mag") return ["m1911", "pm", "g17", "grach", "ae50", "clip"].includes(it.type) ? [1, 1] : it.type === "pg7" ? [4, 1] : it.type === "shells" ? [2, 1] : [1, 2];
@@ -80,7 +82,7 @@ export function itemSize(it) {
 }
 // the rounds a magazine of this type holds, as the gun that takes it is fitted (an extended one holds half again)
 export function magCap(type, P = load()) {
-  for (const [slot, key, att] of [["p", P.loadout.primary, P.loadout.pAtt], ["s", P.loadout.secondary, P.loadout.sAtt]]) if (MAG_TYPE[key] === type) return statsFor(key, att).magSize; void 0;
+  for (const [slot, key, att] of [["p", P.loadout.primary, P.loadout.pAtt], ["s", P.loadout.secondary, P.loadout.sAtt], ["x", P.loadout.special, P.loadout.xAtt]]) if (key && MAG_TYPE[key] === type) return statsFor(key, att).magSize; void 0;
   const g = Object.keys(MAG_TYPE).find(k => MAG_TYPE[k] === type); return WEAPONS[g].mag;
 }
 const occ = (items, skip) => { const g = Array.from({ length: PACK_H }, () => new Array(PACK_W).fill(null));
@@ -113,6 +115,9 @@ export function restock(start) {
   }
   // (whatever else is still in it, picked up or landed back: kept where it fits)
   for (const it of p.pack) { const k = restockKey(it); if (left[k] > 0) { left[k]--; const c = { ...it }; delete c.x; delete c.y; place(out, c); } }
+  // (the special weapon's rocket bag, filled again at the rockets' price)
+  { const lo = p.loadout, t = lo.special && MAG_TYPE[lo.special]; if (t) { const pr = MAG_PRICE[t] || 0; lo.rockets = lo.rockets || 0;
+    while (lo.rockets < ROCKET_BAG) { if (p.money - cost < pr) { short++; break; } cost += pr; bought++; lo.rockets++; } } }
   p.loadout.pack = out; p.money -= cost; save();
   return { cost, bought, short };
 }
@@ -202,6 +207,12 @@ export function load() {
     P.loadouts.forEach((lo, i) => { P.cur = i; const old = (lo.pack || []).slice().sort((a, b) => (b.kind === "gun") - (a.kind === "gun")); lo.pack = [];
       for (const it of old) { delete it.x; delete it.y; place(lo.pack, it); } });
     P.cur = was; P.packV = 2; save(); }
+  // (the RPG was a primary once: now it's the special weapon, carried as well, and the rifle it pushed out comes back)
+  if ((P.specV || 0) < 1) {
+    for (const lo of P.loadouts) if (SPECIAL.includes(lo.primary)) {
+      const k = ISSUE[0]; lo.special = lo.primary; lo.xAtt = lo.pAtt; lo.rockets = ROCKET_BAG; lo.primary = k; lo.pAtt = { ...defaultAtt(k), ...((lo.attOf || {})[k] || {}) };
+      const gi = (lo.pack || []).find(i => i.kind === "gun" && i.slot === "p"); if (gi) gi.gun = k; }
+    P.specV = 1; save(); }
   return P;
 }
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch {} }
@@ -213,6 +224,10 @@ export function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } c
 export function gunAtt(k) { const a = (load().loadout.attOf || {})[k]; return a ? { ...defaultAtt(k), ...a } : defaultAtt(k); }
 export function keepAtt(k, att) { if (!k || !att) return; const lo = load().loadout; (lo.attOf ||= {})[k] = { ...att }; }
 export function swapGun(sl, k) {
+  // (the special weapon: on his back, not in the pack, with its own bag of rockets, full the first time it's carried)
+  if (sl === "x") { const P = load(), lo = P.loadout; if (lo.special) keepAtt(lo.special, lo.xAtt);
+    lo.special = k || null; lo.xAtt = k ? gunAtt(k) : null; if (k && lo.rockets == null) lo.rockets = ROCKET_BAG;
+    save(); return; }
   const P = load(), lo = P.loadout, old = sl === "p" ? lo.primary : lo.secondary;
   keepAtt(old, sl === "p" ? lo.pAtt : lo.sAtt);
   if (sl === "p") { lo.primary = k; lo.pAtt = gunAtt(k); } else { lo.secondary = k; lo.sAtt = gunAtt(k); }
@@ -423,5 +438,5 @@ export function settle({ won, banked = false, kills, heads, squadKills = 0, bonu
 }
 // (the guns this nation's armoury sells: nation.js)
 const shelf = (L, s) => ARMOURY[NATION] ? L.filter(k => ARMOURY[NATION][s].includes(k) || ISSUE.includes(k) || load().owned.guns.includes(k)) : L;
-const PRIMARIES_N = shelf(PRIMARIES, "p"), SECONDARIES_N = shelf(SECONDARIES, "s");
-export { WEAPONS, ATT, PRIMARIES_N as PRIMARIES, SECONDARIES_N as SECONDARIES, statsFor, defaultAtt };
+const PRIMARIES_N = shelf(PRIMARIES.filter(k => !SPECIAL.includes(k)), "p"), SECONDARIES_N = shelf(SECONDARIES, "s"), SPECIALS_N = shelf(SPECIAL, "p");
+export { WEAPONS, ATT, PRIMARIES_N as PRIMARIES, SECONDARIES_N as SECONDARIES, SPECIALS_N as SPECIALS, statsFor, defaultAtt };

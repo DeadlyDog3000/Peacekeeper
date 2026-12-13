@@ -65,7 +65,7 @@ export function openArmoury(root, opt = {}) {
     if (opt.only === "squad") { $(".arhead").innerHTML = `<span class="tag">BARRACKS</span><h1>SQUAD</h1><span class="tag">${P.squad.length} / ${C.squadCap(P)} MEN</span><b class="money">${money(P.money)}</b>`; $(".armtabs").innerHTML = ""; return; }
     $(".arhead").innerHTML = `<span class="tag">${opt.inBattle ? "FORWARD OPERATING BASE" : "BARRACKS"}</span><h1>ARMOURY</h1><span class="tag">${P.loadout.name}</span><b class="money">${money(P.money)}</b><button class="go ghost" data-close>${opt.inBattle ? "DONE · F" : "DONE"}</button>`;
     $("[data-close]").onclick = () => { if (sub) sub.close(); root.classList.remove("on"); opt.onClose && opt.onClose(); };
-    $(".armtabs").innerHTML = (opt.inBattle ? [["pack", "PACK"]] : [["gear", "PRIMARY"], ["side", "SIDEARM"], ["equip", "EQUIPMENT"], ["radio", "RADIO"], ["pack", "PACK"]]).map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${n}</button>`).join("");
+    $(".armtabs").innerHTML = (opt.inBattle ? [["pack", "PACK"]] : [["gear", "PRIMARY"], ["side", "SIDEARM"], ["spec", "SPECIAL"], ["equip", "EQUIPMENT"], ["radio", "RADIO"], ["pack", "PACK"]]).map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${n}</button>`).join("");
     root.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { if (opt.inBattle) return; tab = b.dataset.tab; head(); body(); });
   }
   function body() {
@@ -74,7 +74,7 @@ export function openArmoury(root, opt = {}) {
     if (opt.inBattle) tab = "pack";
     const back = () => { tab = "pack"; head(); body(); };
     const live = () => { opt.onChange && opt.onChange(); head(); };
-    if (tab === "gear" || tab === "side") sub = openGunsmith(el, { guns: opt.guns, slot: tab === "gear" ? "p" : "s", onChange: live, onBack: back });
+    if (tab === "gear" || tab === "side" || tab === "spec") sub = openGunsmith(el, { guns: opt.guns, slot: tab === "gear" ? "p" : tab === "spec" ? "x" : "s", onChange: live, onBack: back });
     else if (tab === "equip" || tab === "radio") sub = openGear(el, { page: tab === "equip" ? "equipment" : "radio", onChange: live, onBack: back });
     else { el.innerHTML = tab === "pack" ? pack() : squad(); tab === "pack" ? wirePack() : wireSquad(); }
   }

@@ -283,7 +283,7 @@ setMode(mode);
 
 // ---- loadout: the soldier under the light, a card for each part of his kit with a line to where it's carried
 const COVERS = { camo: ["COVERED", null], tan: ["TAN", "#9c8a68"], green: ["RANGER", "#4a5240"], black: ["BLACK", "#1d1f22"], none: ["NONE", "#000"] };
-const CALL = { primary: ["handR", [0, 0.05, 0.08]], secondary: ["hips", [-0.17, -0.05, 0.02]], equipment: ["chest", [0, 0.05, 0.14]], radio: ["chest", [0.13, 0.22, -0.2]], pack: ["chest", [-0.1, 0.0, -0.28]] };
+const CALL = { primary: ["handR", [0, 0.05, 0.08]], secondary: ["hips", [-0.17, -0.05, 0.02]], special: ["chest", [0.12, 0.2, -0.24]], equipment: ["chest", [0, 0.05, 0.14]], radio: ["chest", [0.13, 0.22, -0.2]], pack: ["chest", [-0.1, 0.0, -0.28]] };
 function money() { $("cash").innerHTML = `<b>$${C.load().money.toLocaleString("en-US")}</b> FUNDS`;
   // (the level beside it: experience into this level, out of what the next needs)
   const xp = C.xpNow(), n = C.level(), a = C.xpFor(n), b = C.xpFor(n + 1), top = n >= C.LEVEL_MAX;
@@ -295,7 +295,7 @@ function loadoutUI() {
   const P = C.load(), lo = P.loadout, guns = soldierGuns() || {};
   money();
   // the loadouts down the left
-  $("loCards").innerHTML = P.loadouts.map((l, i) => `<button class="lo-card ${i === P.cur ? "on" : ""}" data-lo="${i}"><img src="${gunIcon(guns, l.primary, l.pAtt, 240, 80)}" alt=""><b>${l.name}</b><span>${C.WEAPONS[l.primary].name} · ${C.WEAPONS[l.secondary].name}</span></button>`).join("");
+  $("loCards").innerHTML = P.loadouts.map((l, i) => `<button class="lo-card ${i === P.cur ? "on" : ""}" data-lo="${i}"><img src="${gunIcon(guns, l.primary, l.pAtt, 240, 80)}" alt=""><b>${l.name}</b><span>${C.WEAPONS[l.primary].name} · ${C.WEAPONS[l.secondary].name}${l.special ? " · " + C.WEAPONS[l.special].name : ""}</span></button>`).join("");
   document.querySelectorAll("[data-lo]").forEach(b => { b.onclick = () => { C.useLoadout(+b.dataset.lo); dressUp(); loadoutUI(); };
     b.ondblclick = () => { const n = prompt("Name this loadout", P.loadouts[+b.dataset.lo].name); if (n) { P.loadouts[+b.dataset.lo].name = n.toUpperCase().slice(0, 18); C.save(); loadoutUI(); } }; });
   const n = P.loadouts.length; $("loBuy").style.display = n >= C.LOADOUT_MAX ? "none" : ""; $("loBuyPrice").textContent = n >= C.LOADOUT_MAX ? "" : `NEW LOADOUT · $${C.LOADOUT_PRICE[n].toLocaleString("en-US")}`;
@@ -303,6 +303,7 @@ function loadoutUI() {
   const card = k => document.querySelector(`.lo-call[data-go="${k}"]`), set = (k, img, b) => { const c = card(k); c.querySelector("img").src = img; c.querySelector("b").textContent = b; };
   set("primary", gunIcon(guns, lo.primary, lo.pAtt, 360, 130), C.WEAPONS[lo.primary].name);
   set("secondary", gunIcon(guns, lo.secondary, lo.sAtt, 220, 130), C.WEAPONS[lo.secondary].name);
+  { const k = lo.special || "rpg7"; set("special", gunIcon(guns, k, lo.special ? lo.xAtt || C.defaultAtt(k) : C.defaultAtt(k), 360, 130), lo.special ? C.WEAPONS[k].name : "NONE · THE RPG-7 GOES HERE"); card("special").querySelector("img").style.opacity = lo.special ? "" : "0.35"; }
   set("equipment", gearIcon("vest", lo.gear.vest, S.kit.camo), `${C.GEAR.helmet[lo.gear.helmet].name} · ${C.GEAR.vest[lo.gear.vest].name}`);
   set("radio", gearIcon("radio", lo.gear.radio, S.kit.camo), `${lo.orders.length} / ${C.radioSlots(lo)} ORDERS`);
   set("pack", gearIcon("pack", lo.gear.pack, S.kit.camo), `${C.GEAR.pack[lo.gear.pack].name}`);
@@ -324,7 +325,7 @@ const SCREEN = $("loScreen");
 function screen(kind) {
   const guns = soldierGuns(), done = () => { SCREEN.classList.remove("on", "clear"); document.body.classList.remove("screen"); SCREEN.innerHTML = ""; dressUp(); loadoutUI(); };
   SCREEN.classList.add("on"); document.body.classList.add("screen"); SCREEN.classList.toggle("clear", kind === "equipment" || kind === "radio");
-  if (kind === "primary" || kind === "secondary") openGunsmith(SCREEN, { guns, slot: kind === "primary" ? "p" : "s", onChange: money, onBack: done });
+  if (kind === "primary" || kind === "secondary" || kind === "special") openGunsmith(SCREEN, { guns, slot: kind === "primary" ? "p" : kind === "special" ? "x" : "s", onChange: money, onBack: done });
   else if (kind === "garage") openGarage(SCREEN, { onChange: money, onBack: done });
   else if (kind === "equipment" || kind === "radio") openGear(SCREEN, { page: kind, onChange: () => { money(); dressUp(); }, onBack: done,
     look: { camo: S.kit.camo, helmet: S.kit.helmet, camos: CAMOS, covers: COVERS, setCamo: k => { setCamo(k); save(); }, setHelmet: k => { setHelmet(k); save(); } } });

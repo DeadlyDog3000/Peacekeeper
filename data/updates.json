@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.49",
+  "date": "2026-12-13",
+  "title": "The RPG-7 is a special weapon",
+  "notes": [
+   "The RPG-7 is now carried as well as your rifle and sidearm, not instead of them: a new Special weapon slot in the loadout and the armoury",
+   "In battle, 3 puts it in your hands and slings your rifle on your back; 1 and 2 go back to the rifle and the pistol",
+   "It brings its own bag of two rockets, outside your pack, filled again after each battle at the rockets' price",
+   "A loadout that carried the RPG-7 as its primary keeps it as its special weapon and gets its rifle back"
+  ]
+ },
+ {
   "v": "0.3.48",
   "date": "2026-12-13",
   "title": "Mortars on the roof",

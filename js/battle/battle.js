@@ -5,7 +5,7 @@
 //
 //   WASD move · Shift run · C crouch · mouse aim · left button fire · right button aim down the sights · R reload
 //   C crouch (held: lie flat and crawl; Space up) · Space over low cover · K the squad clears the village by itself · F the helipad, the motor pool
-//   Q / E lean left, right · 1 / 2 rifle, pistol · B fire mode · 3 bandage · 4 field dressing · F armoury · V shoulder
+//   Q / E lean left, right · 1 / 2 / 3 rifle, pistol, special (the RPG) · B fire mode · 3 bandage · 4 field dressing · F armoury · V shoulder
 //   U an FPV strike on enemy armour (threats.js: what the contract didn't tell you)
 //   wheel: first person / third person · Esc pause
 //   ?threat=drones,armour,heli,mortars,mines,ambush,snipers,reinforced force threats · ?threatnow bring them in at once
@@ -203,7 +203,7 @@ class Unit {
   get arm() { return this.arms[this.wi]; }
   get gun() { return this.arm.st; }
   get mag() { return this.arm.mag; } set mag(v) { this.arm.mag = v; }
-  get spare() { return this.isPlayer ? packRounds(this.arm.key) : this.arm.spare; } set spare(v) { if (!this.isPlayer) this.arm.spare = v; }
+  get spare() { return this.isPlayer ? packRounds(this.arm.key) + (this.arm.bag ? LOADOUT.rockets || 0 : 0) : this.arm.spare; } set spare(v) { if (!this.isPlayer) this.arm.spare = v; }
   get eye() { return new THREE.Vector3(this.pos.x, this.pos.y + (this.prone ? 0.38 : this.crouch ? 1.05 : 1.58), this.pos.z); }
   get chest() { return new THREE.Vector3(this.pos.x, this.pos.y + (this.prone ? 0.22 : this.crouch ? 0.85 : 1.3), this.pos.z); }
 }
@@ -276,11 +276,11 @@ function cache() {
 }
 // the player's two guns, from the loadout, full; the primary in his hands
 function issue() {
-  const u = player; u.arms = [arm(LOADOUT.primary, LOADOUT.pAtt), arm(LOADOUT.secondary, LOADOUT.sAtt)]; u.wi = 0; u.reload = 0;
+  const u = player; u.arms = [arm(LOADOUT.primary, LOADOUT.pAtt), arm(LOADOUT.secondary, LOADOUT.sAtt)].concat(LOADOUT.special ? [Object.assign(arm(LOADOUT.special, LOADOUT.xAtt || defaultAtt(LOADOUT.special)), { bag: true })] : []); u.wi = 0; u.reload = 0;
   u.op.slung && u.op.slung.parent && u.op.slung.parent.remove(u.op.slung); u.op.slung = null;
   u.op.setWeapon(LOADOUT.primary, LOADOUT.pAtt);
   // (the sidearm's gloves made now, not at the first draw)
-  u.op.setWeapon(LOADOUT.secondary, LOADOUT.sAtt); u.op.setWeapon(LOADOUT.primary, LOADOUT.pAtt);
+  u.op.setWeapon(LOADOUT.secondary, LOADOUT.sAtt); if (LOADOUT.special) u.op.setWeapon(LOADOUT.special, LOADOUT.xAtt || defaultAtt(LOADOUT.special)); u.op.setWeapon(LOADOUT.primary, LOADOUT.pAtt);
 }
 // (the counter-attack: half by lorry down the north road (missions.js), half on foot from the east, setting out from
 // 150 m beyond the easternmost of ours, where none of us can see them start)
@@ -824,6 +824,7 @@ function controls() {
     // (Q and E: the camera over the left or the right shoulder; aiming, they lean instead)
     if (e.code === "KeyQ" && !IN.aim) VIEW.side = -1; if (e.code === "KeyE" && !IN.aim) VIEW.side = 1;
     if (e.code === "Digit1") switchTo(0); if (e.code === "Digit2") switchTo(1);
+    if (e.code === "Digit3") { if (player.arms[2]) switchTo(2); else toast("NO SPECIAL WEAPON · CARRY THE RPG-7 FROM THE ARMOURY"); }
     if (e.code === "KeyB") { const a = player.arm, m = a.st.modes; if (m.length > 1) { a.mode = m[(m.indexOf(a.mode) + 1) % m.length]; FX.clickSound("empty"); updateHud(); } }
     if (e.code === "KeyF" && !e.repeat && !nearCache() && !MI.missionHere()) { if (doorFirst()) DO.use(player); else startHold(); }
     if (e.code === "KeyG" && !e.repeat && !driving() && player.alive) DO.kick(player);
@@ -888,7 +889,7 @@ function switchTo(i) {
 function updateSwitch(u, dt) {
   const s = u.switching; if (!s) return;
   s.t += dt;
-  if (!s.swapped && s.t > 0.28) { s.swapped = true; u.wi = s.to; const a = u.arm; u.op.setWeapon(a.key, a.att, a.st.kind === "pistol"); FX.clickSound("empty"); updateHud(); }
+  if (!s.swapped && s.t > 0.28) { s.swapped = true; u.wi = s.to; const a = u.arm; u.op.setWeapon(a.key, a.att, (a.st.kind === "pistol" || s.to === 2) && u.op.kind !== "pistol"); FX.clickSound("empty"); updateHud(); }
   if (s.t > 0.6) u.switching = null;
 }
 // first aid on himself: a bandage stops the bleeding; a field dressing stops it and closes the wound
@@ -1199,6 +1200,8 @@ function updateLaser() {
 // a reload: the fullest magazine in the pack into the gun, the one coming out back into its place (with what's left in it)
 function swapMag(u) {
   const t = C.MAG_TYPE[u.arm.key], mags = PRO.pack.filter(i => i.kind === "mag" && i.type === t && magRounds(i) > 0);
+  // (the special weapon: its next rocket out of its own bag on his back)
+  if (u.arm.bag && LOADOUT.rockets > 0) { LOADOUT.rockets--; u.mag = 1; C.save(); return; }
   if (!mags.length) return; mags.sort((a, b) => magRounds(b) - magRounds(a));
   const m = mags[0], r = magRounds(m); m.rounds = u.mag; u.mag = r;
   if (C.MAG_PRICE[t]) PRO.pack.splice(PRO.pack.indexOf(m), 1);   // (a rocket: it's in the tube now, nothing goes back in the pack)
@@ -1229,12 +1232,12 @@ const nearArmoury = () => player && player.alive && player.pos.distanceTo(ARMOUR
 let ARM = null;
 async function openArmoury(fromDeploy = false) {
   S.armoury = true; S.armFromDeploy = fromDeploy; IN.fire = IN.aim = false; IN.keys = {}; if (document.pointerLockElement) document.exitPointerLock();
-  const before = JSON.stringify([LOADOUT.primary, LOADOUT.pAtt, LOADOUT.secondary, LOADOUT.sAtt]);
+  const before = JSON.stringify([LOADOUT.primary, LOADOUT.pAtt, LOADOUT.secondary, LOADOUT.sAtt, LOADOUT.special, LOADOUT.xAtt]);
   const A = await loadOperatorAssets();
   ARM = armouryUI($("armoury"), { guns: A.guns, inBattle: true,
     onChange: () => { updateHud(); updateMoney(); },
     onRefill: () => { for (const a of player.arms) a.mag = a.st.magSize; updateHud(); },
-    onClose: () => { const now = JSON.stringify([LOADOUT.primary, LOADOUT.pAtt, LOADOUT.secondary, LOADOUT.sAtt]); if (now !== before) reissue(); closeArmoury(); } });
+    onClose: () => { const now = JSON.stringify([LOADOUT.primary, LOADOUT.pAtt, LOADOUT.secondary, LOADOUT.sAtt, LOADOUT.special, LOADOUT.xAtt]); if (now !== before) reissue(); closeArmoury(); } });
 }
 function closeArmoury() {
   S.armoury = false; $("armoury").classList.remove("on"); C.save(); PACK0 = JSON.parse(JSON.stringify(PRO.pack));
@@ -1243,7 +1246,7 @@ function closeArmoury() {
 // the loadout changed at the armoury: the guns issued again, the one in his hands rebuilt
 function reissue() {
   const u = player, held = u.wi; issue();
-  if (held === 1) { u.wi = 1; u.op.setWeapon(u.arm.key, u.arm.att, true); }
+  if (held === 1 || (held === 2 && u.arms[2])) { u.wi = held; u.op.setWeapon(u.arm.key, u.arm.att, true); }
   updateHud();
 }
 

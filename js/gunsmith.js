@@ -58,9 +58,9 @@ const effects = d => { const out = CHANGES.filter(([f]) => d[f] && d[f] !== 1).m
 // ---------------------------------------------------------------------------------------------------- the gunsmith
 export function openGunsmith(root, opt) {
   const P = C.load(), lo = P.loadout, slot = opt.slot || "p";
-  const list = slot === "p" ? C.PRIMARIES : C.SECONDARIES;
+  const list = slot === "p" ? C.PRIMARIES : slot === "x" ? C.SPECIALS : C.SECONDARIES;
   // the gun as it's carried (A), and as it's being built (B)
-  const carried = () => { const k = slot === "p" ? lo.primary : lo.secondary; return { key: k, att: { ...C.defaultAtt(k), ...(slot === "p" ? lo.pAtt : lo.sAtt) } }; };
+  const carried = () => { const k = slot === "p" ? lo.primary : slot === "x" ? (lo.special || C.SPECIALS[0] || "rpg7") : lo.secondary; return { key: k, att: { ...C.defaultAtt(k), ...(slot === "p" ? lo.pAtt : slot === "x" ? (lo.xAtt || C.gunAtt(k)) : lo.sAtt) } }; };
   // (the slots this gun has more than one thing for)
   const open = () => SLOTS.filter(s => C.WEAPONS[B.key].att[s].length > 1);
   let A = carried(), B = { key: A.key, att: { ...A.att } }, panel = "guns", hover = null;
@@ -165,10 +165,16 @@ export function openGunsmith(root, opt) {
       box.querySelectorAll("[data-part]").forEach(b => { b.onclick = () => { panel = b.dataset.part; drawLeft(); drawDots(); }; b.onmouseenter = () => dots.querySelector(`[data-s="${b.dataset.part}"]`)?.classList.add("hot"); b.onmouseleave = () => dots.querySelectorAll(".hot").forEach(d => d.classList.remove("hot")); });
       box.querySelector("[data-strip]").onclick = () => { B.att = C.defaultAtt(B.key); changed(true); };
     } else if (panel === "guns") {
-      head.textContent = slot === "p" ? "PRIMARY WEAPON SYSTEM" : "SECONDARY WEAPON SYSTEM";
+      head.textContent = slot === "p" ? "PRIMARY WEAPON SYSTEM" : slot === "x" ? "SPECIAL WEAPON · CARRIED AS WELL" : "SECONDARY WEAPON SYSTEM";
       box.className = "gs-list two";
       box.innerHTML = list.map(k => { const w = C.WEAPONS[k], own = C.ownsGun(k);
-        return `<button class="gs-card ${k === B.key ? "on" : ""}" data-gun="${k}"><img src="${gunIcon(opt.guns, k, C.defaultAtt(k))}" alt=""><b>${w.name}</b><span>${w.cls}</span>${own ? (k === A.key ? "<em class='eq'>EQUIPPED</em>" : "") : `<em>${money(C.gunPrice(k))}${C.shortBy(C.GUN_LEVEL[k]) ? ` · LVL ${C.GUN_LEVEL[k]}` : ""}</em>`}</button>`; }).join("");
+        return `<button class="gs-card ${k === B.key ? "on" : ""}" data-gun="${k}"><img src="${gunIcon(opt.guns, k, C.defaultAtt(k))}" alt=""><b>${w.name}</b><span>${w.cls}</span>${own ? (k === A.key && (slot !== "x" || lo.special) ? "<em class='eq'>EQUIPPED</em>" : "") : `<em>${money(C.gunPrice(k))}${C.shortBy(C.GUN_LEVEL[k]) ? ` · LVL ${C.GUN_LEVEL[k]}` : ""}</em>`}</button>`; }).join("");
+      // (the special weapon: carried on your back as a third weapon, or left at the base)
+      if (slot === "x") {
+        box.insertAdjacentHTML("afterbegin", `<button class="gs-card wide" data-carry style="grid-column:1/-1;text-align:left;padding:14px 16px"><b>${lo.special ? "CARRIED · KEY 3" : "NOT CARRIED"}</b><span>${lo.special ? `ON YOUR BACK, WITH ${C.ROCKET_BAG} ROCKETS IN ITS BAG · CLICK TO LEAVE IT AT THE BASE` : C.ownsGun(B.key) ? "CLICK TO CARRY IT AS YOUR THIRD WEAPON" : "BUY IT TO CARRY IT AS YOUR THIRD WEAPON"}</span></button>`);
+        box.querySelector("[data-carry]").onclick = () => { if (lo.special) C.swapGun("x", null); else if (C.ownsGun(B.key)) C.swapGun("x", B.key); else return;
+          A = carried(); B = { key: A.key, att: { ...A.att } }; opt.onChange && opt.onChange(); drawLeft(); drawCart(); drawStats(); };
+      }
       box.querySelectorAll("[data-gun]").forEach(b => b.onclick = () => { const k = b.dataset.gun; if (k === B.key) return; seen[B.key] = { ...B.att }; B = { key: k, att: seen[k] ? { ...seen[k] } : C.gunAtt(k) }; if (C.ownsGun(k) && k === A.key && !seen[k]) B.att = { ...A.att }; changed(true); });
     } else if (panel === "finish" && paintZones(B.key).length) drawPaint(head, box);
     else {
@@ -217,8 +223,8 @@ export function openGunsmith(root, opt) {
   }
   // ---- B on the gun: if nothing in it needs buying, it's what's carried
   function commit() {
-    if (B.key !== A.key) C.swapGun(slot, B.key);
-    if (slot === "p") lo.pAtt = { ...B.att }; else lo.sAtt = { ...B.att };
+    if (B.key !== A.key || (slot === "x" && !lo.special && C.ownsGun(B.key))) C.swapGun(slot, B.key);
+    if (slot === "p") lo.pAtt = { ...B.att }; else if (slot === "x") { if (lo.special) lo.xAtt = { ...B.att }; } else lo.sAtt = { ...B.att };
     C.keepAtt(B.key, B.att); C.save(); A = carried(); opt.onChange && opt.onChange(); drawLeft(); drawCart(); drawStats();
   }
   function changed(rebuild) {
