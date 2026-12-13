@@ -672,7 +672,7 @@ function tankStep(T, dt, IN) {
     T.gun += THREE.MathUtils.clamp(THREE.MathUtils.clamp(B.VIEW.pitch, -0.09, 0.32) - T.gun, -0.4 * dt, 0.4 * dt);
   }
   T.m.tur.rotation.y = T.tur; T.m.mant.rotation.x = -T.gun;
-  place(T); T.snd.at(T.pos, Math.abs(T.speed), thr ? 0.6 : 0.15, T.started && T.alive ? 0.55 : 0);
+  runOver(T, T.speed); place(T); T.snd.at(T.pos, Math.abs(T.speed), thr ? 0.6 : 0.15, T.started && T.alive ? 0.55 : 0);
   if (T.smoking) { T.smokeT = (T.smokeT || 0) - dt; if (T.smokeT <= 0) { T.smokeT = 0.2; FX.column(T.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0.4, 6, 0x2a2826); } }
   // the main gun; the coax
   T.reload = Math.max(0, T.reload - dt);
@@ -694,6 +694,17 @@ function grenade(from, dir, spread, V0, own) {
   B.S.loud = true;
 }
 // ---- the cars: four wheels, the front two steering (an M113 on her tracks); the gun on the roof
+// (run down: a man in her path at any speed above a walk — the enemy killed under her, ours knocked aside (offVehicles))
+function runOver(v, speed) {
+  if (Math.abs(speed) < 2.5 || !v.alive) return;
+  const [w, b, f] = BODY[v.kind] || BODY.jeep, g = v.m.g.position, a = v.yaw, c = Math.cos(a), s = Math.sin(a), by = DV.in === v ? B.player() : null;
+  for (const u of B.units) {
+    if (!u.alive || u.team !== "red" || u.aboard || u.captive || Math.abs(u.pos.y - g.y) > 2) continue;
+    const dx = u.pos.x - g.x, dz = u.pos.z - g.z; if (dx * dx + dz * dz > 36) continue;
+    const lx = dx * c - dz * s, lz = dx * s + dz * c;
+    if (Math.abs(lx) < w + 0.35 && lz > b - 0.35 && lz < f + 0.35) { FX.driveSound("skid", u.pos, 0.6); B.kill(u, by); }
+  }
+}
 function jeepStep(J, dt, IN) {
   const CC = CAR[J.kind], [jx, jz] = CC.corn, JCORN = [[jx, jz], [-jx, jz], [jx, -jz], [-jx, -jz]];
   const g = J.m.g;
@@ -727,7 +738,7 @@ function jeepStep(J, dt, IN) {
   J.skidT = Math.max(0, (J.skidT || 0) - dt);
   if (thr && Math.sign(thr) !== Math.sign(J.speed) && Math.abs(J.speed) > 9 && !J.skidT) { J.skidT = 2.5; FX.driveSound("skid", J.pos); }
   // (her engine runs once someone's started her; quiet on the lot before that)
-  place(J); J.snd.at(J.pos, Math.abs(J.speed) * 0.6, thr ? 0.45 : 0.1, J.started && J.alive ? 1 : 0);
+  runOver(J, J.speed); place(J); J.snd.at(J.pos, Math.abs(J.speed) * 0.6, thr ? 0.45 : 0.1, J.started && J.alive ? 1 : 0);
   if (DV.in === J) board(J);
   seatAll(J);
   if (J.smoking) { J.smokeT = (J.smokeT || 0) - dt; if (J.smokeT <= 0) { J.smokeT = 0.2; FX.column(J.pos.clone().add(new THREE.Vector3(0, 1.2, 1.6)), 0.35, 5, 0x2a2826); } }
