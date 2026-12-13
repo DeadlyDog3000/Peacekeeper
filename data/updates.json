@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.45",
+  "date": "2026-12-13",
+  "title": "Callouts, for real this time",
+  "notes": [
+   "0.3.44 went out with the callouts recorded but not switched on: now your squad and the enemy speak"
+  ]
+ },
+ {
   "v": "0.3.44",
   "date": "2026-12-13",
   "title": "Your squad calls out, and so does the enemy",
