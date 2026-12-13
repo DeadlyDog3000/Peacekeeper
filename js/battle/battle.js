@@ -34,6 +34,7 @@ import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, 
 import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
 import * as MI from "./missions.js";
+import { coopRespawn } from "./coop.js";
 import { initCoop, sendUse, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests, radioOn, toggleRadio } from "./coop.js";
 import { postResult } from "../net.js";
 import * as W from "../war.js";
@@ -208,7 +209,7 @@ function packRounds(key) { const t = C.MAG_TYPE[key]; return PRO.pack.reduce((n,
 // the squad's places round you: a wedge behind, wider as it grows
 const SLOTS = [[-2.5, -2.5], [2.5, -3], [-1, -5.5], [4.5, -6], [-4.5, -6.5], [1.5, -8]];
 function spawn(blue, mates, reds) {
-  const s0 = BASE.spawn;
+  const s0 = BASE.spawn; S.blueT = blue;
   player = new Unit(blue, "blue", "YOU", s0.clone(), 0); player.isPlayer = true;
   issue();
   if (GUEST) return;
@@ -220,7 +221,7 @@ function spawn(blue, mates, reds) {
     u.crew = true; u.ai.gunner = g; u.ai.post = g.man.clone(); g.crew = u; });
   const red = reds[0]; S.reds = reds;
   // the hostiles, at the corners of the houses and behind the sandbags, facing south
-  const nRed = ORDER.hostiles || 9 + ORDER.diff * 2;
+  const nRed = ORDER.hostiles || 14 + ORDER.diff * 3;
   // (seven in ten at the windows inside the houses, front and back, the rest outside at the corners and the bags)
   // (defending a town of the war: the town is yours, the base in it; they come at it from the north and round the sides)
   if (DEFENDING) { attackers(reds, nRed); return; }
@@ -235,7 +236,7 @@ function spawn(blue, mates, reds) {
   if (COMPOUND.on) {
     for (const g of COMPOUND.mgs) { const u = new Unit(reds[0], "red", "MG GUNNER", g.man.clone(), g.yaw); u.ai.gunner = g; u.ai.compound = true; u.ai.post = g.man.clone(); g.gunner = u; }
     const inside = sh(COVER.filter(c => c.in && inCompound(c.p.x, c.p.z))).map(c => [c.p, (c.face ?? c.in.ry)]).concat(sh(COMPOUND.posts.slice()).map(p => [p, Math.PI]));
-    const n = Math.min(inside.length, 6 + ORDER.diff * 2);
+    const n = Math.min(inside.length, 9 + ORDER.diff * 3);
     for (let i = 0; i < n; i++) { const [p, yaw] = inside[i], u = new Unit(reds[(i + 1) % reds.length], "red", "HOSTILE", p.clone(), yaw + (Math.random() - 0.5) * 0.4);
       u.ai.post = p.clone(); u.ai.house = true; u.ai.compound = true; }
   }
@@ -281,7 +282,7 @@ function issue() {
 // 150 m beyond the easternmost of ours, where none of us can see them start)
 function wave3() {
   S.wave3 = true; toast("COUNTER-ATTACK · HOLD THE VILLAGE");
-  const n = 5 + ORDER.diff * 2, east = Math.ceil(n / 2); MI.reinforce(n - east);
+  const n = 8 + ORDER.diff * 3, east = Math.ceil(n / 2); MI.reinforce(n - east);
   const far = Math.min(EDGE - 40, Math.max(170, ...units.filter(u => u.alive && u.team === "blue").map(u => u.pos.x + 150)));
   for (let i = 0; i < east; i++) { const z = 10 + i * 6, u = new Unit(S.reds[i % S.reds.length], "red", "HOSTILE", new THREE.Vector3(far + i * 2, 0, z), -Math.PI / 2);
     u.ai.alert = 30; u.ai.heard = player.pos.clone(); u.ai.push = true; u.ai.flank = i % 3 === 0; }
@@ -291,7 +292,7 @@ function wave2() {
   S.wave2 = true; toast("ENEMY REINFORCEMENTS · LORRIES ON THE NORTH ROAD");
   const big = (ORDER.threats || []).includes("reinforced");
   if (big) { setTimeout(() => meet("reinforced"), 2500); setTimeout(() => { if (!S.over) wave3(); }, 40000); }
-  MI.reinforce((3 + ORDER.diff * 2) * (big ? 2 : 1));
+  MI.reinforce((5 + ORDER.diff * 3) * (big ? 2 : 1));
 }
 // (no one left to fight, and nothing more on the road)
 function cleared() {
@@ -474,7 +475,7 @@ function kill(v, by, head = false) {
   if (by && by.isPlayer && v.team === "red") { S.kills++; by.kills = (by.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); }
   else if (by && by.remote && v.team === "red") by.kills = (by.kills || 0) + 1;
   else if (by && by.team === "blue" && v.team === "red" && by.man) { by.kills++; S.squadKills++; earn(C.PAY.squad, by.name); }
-  if (v.isPlayer) setTimeout(() => end(false), 2600);
+  if (v.isPlayer) setTimeout(downed, 2400);
   creditRemote(by, head);
   if (GUEST) { updateHud(); return; }
   if (v === S.hvt) { toast("THE COMMANDER IS DOWN"); setTimeout(() => end(true), 2200); }
@@ -482,6 +483,39 @@ function kill(v, by, head = false) {
   if (!S.wave2 && left <= 3 && !S.noWave) wave2();
   else if (left === 0 && MI.missionClear()) {}
   else if (S.wave2 && left === 0 && !MI.reinforcing()) cleared();
+  updateHud();
+}
+// killed, and the battle goes on: what's been done stays done (the dead stay dead, the objectives met, the pay earned),
+// and after a count you're back at the base with your pack made up again from the armoury, even with none of your side
+// left in the field. Or leave the battle: it's lost
+const REDEPLOY = 10;
+function downed() {
+  if (S.over || player.alive) return;
+  if (document.pointerLockElement) document.exitPointerLock(); IN.fire = IN.aim = false; IN.keys = {};
+  let el = $("downed"); if (!el) { el = document.createElement("div"); el.id = "downed";
+    el.style.cssText = "position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:radial-gradient(ellipse at center,rgba(60,8,4,.35),rgba(0,0,0,.72));text-align:center;letter-spacing:.2em";
+    document.body.appendChild(el); }
+  const left = units.filter(u => u.team === "red" && u.alive && !u.captive).length;
+  el.innerHTML = `<div><div style="font-size:44px;font-weight:600;color:#e9e3d6">KILLED IN ACTION</div>
+    <div style="margin:10px 0 4px;font-size:13px;opacity:.8">THE BATTLE GOES ON · ${left} HOSTILE${left === 1 ? "" : "S"} LEFT · WHAT YOU'VE DONE STAYS DONE</div>
+    <div style="margin:16px 0 22px;font-size:15px">REDEPLOYING AT THE BASE IN <b id="downedT">${REDEPLOY}</b></div>
+    <button id="downedGo" style="font:inherit;font-size:13px;letter-spacing:.2em;padding:10px 18px;margin:0 6px;background:#e9e6df;color:#0b0c0d;border:0;cursor:pointer">REDEPLOY NOW</button>
+    <button id="downedQuit" style="font:inherit;font-size:13px;letter-spacing:.2em;padding:10px 18px;margin:0 6px;background:transparent;color:#e9e6df;border:1px solid rgba(255,255,255,.35);cursor:pointer">LEAVE THE BATTLE</button></div>`;
+  el.style.display = "grid";
+  let t = REDEPLOY; clearInterval(S.downT);
+  const go = () => { clearInterval(S.downT); el.style.display = "none"; redeploy(); };
+  $("downedGo").onclick = go; $("downedQuit").onclick = () => { clearInterval(S.downT); el.style.display = "none"; end(false); };
+  S.downT = setInterval(() => { if (S.over) { clearInterval(S.downT); el.style.display = "none"; return; } if (S.paused) return; t -= 1; const c = $("downedT"); if (c) c.textContent = t; if (t <= 0) go(); }, 1000);
+}
+function redeploy() {
+  if (S.over || player.alive) return;
+  const old = player; old.isPlayer = false; old.wasPlayer = true; S.deaths = (S.deaths || 0) + 1;
+  const s0 = BASE.spawn; player = new Unit(S.blueT, "blue", "YOU", s0.clone(), 0); player.isPlayer = true; issue();
+  VIEW.pitch = 0.02; VIEW.shake = 0;
+  // (the pack made up again as it went in, paid for as at the battle's end)
+  const rs = C.restock(PACK0); updateMoney();
+  toast(`REDEPLOYED AT THE BASE${rs.cost ? ` · PACK RESTOCKED $${rs.cost.toLocaleString("en-US")}` : ""} · THE BATTLE GOES ON`);
+  if (COOP) coopRespawn();
   updateHud();
 }
 // pay in the field: added to what the battle's worth, settled at its end
@@ -803,7 +837,7 @@ function controls() {
   addEventListener("mousemove", e => { if (document.pointerLockElement !== cv || CH.on) return; if (WH.on) { WH.move(e.movementX, e.movementY); return; } IN.dx += e.movementX; IN.dy += e.movementY; });
   // the wheel: up into his eyes, down back over his shoulder
   addEventListener("wheel", e => { if (S.paused || S.armoury || WH.on || mapOpen() || Math.abs(e.deltaY) < 4) return; VIEW.fp = e.deltaY < 0; }, { passive: true });   // (not while the map is zoomed with it, or the orders wheel is open)
-  document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement !== cv && !S.over && !S.paused && !S.armoury) pause(true); });
+  document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement !== cv && !S.over && !S.paused && !S.armoury && player.alive) pause(true); });
   $("resume").addEventListener("click", () => { pause(false); });
   $("leave").addEventListener("click", () => leave());
   $("again").addEventListener("click", () => location.reload());
@@ -1291,7 +1325,7 @@ function updateHud() {
   if (player.spare + player.mag < player.gun.magSize && !S.lowWarned) { S.lowWarned = true; toast("LOW ON AMMUNITION · RESUPPLY AT THE ARMOURY"); }
   if (player.spare + player.mag >= player.gun.magSize) S.lowWarned = false;
   // the squad
-  $("squad").innerHTML = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && !u.captive).map(u => `<div class="sq${u.alive ? "" : " kia"}"><b>${u.name}</b><i style="width:${Math.max(0, u.hp)}%"></i><span>${u.alive ? (u.unarmed ? "WITH YOU" : u.ai.target ? "ENGAGING" : { follow: "ON YOU", move: "MOVING", assault: "ASSAULT", hold: "HOLDING" }[S.sq.mode]) : "KIA"}</span></div>`).join("");
+  $("squad").innerHTML = units.filter(u => u.team === "blue" && !u.isPlayer && !u.wasPlayer && !u.crew && !u.captive).map(u => `<div class="sq${u.alive ? "" : " kia"}"><b>${u.name}</b><i style="width:${Math.max(0, u.hp)}%"></i><span>${u.alive ? (u.unarmed ? "WITH YOU" : u.ai.target ? "ENGAGING" : { follow: "ON YOU", move: "MOVING", assault: "ASSAULT", hold: "HOLDING" }[S.sq.mode]) : "KIA"}</span></div>`).join("");
   // compass
   const deg = ((-VIEW.yaw * 180 / Math.PI) % 360 + 360) % 360;
   $("compass").style.backgroundPositionX = `${-deg * 4 + 200}px`; $("heading").textContent = String(Math.round(deg)).padStart(3, "0");
@@ -1351,13 +1385,14 @@ function end(won) {
   const men = units.filter(u => u.man), res = C.settle({ won, banked: true, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER, town: !!Q.get("point"), coop: !!COOP && hadGuests(), squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
   // (back at the base the pack is made up again as it went in; what it cost comes off the pay shown)
   const rs = C.restock(PACK0); if (rs.cost || rs.short) { res.lines.push({ t: `PACK RESTOCKED${rs.bought ? ` · ${rs.bought} BOUGHT AGAIN` : ""}${rs.short ? ` · ${rs.short} NOT AFFORDED` : ""}`, v: -rs.cost }); res.pay -= rs.cost; res.money -= rs.cost; }
-  const blue = units.filter(u => u.team === "blue" && !u.proxy);
+  const blue = units.filter(u => u.team === "blue" && !u.proxy && !u.wasPlayer);
   // the report: who, where, what it was; the stamp; the numbers; the pay, line by line; the squad, each man
   const TOWN = Q.get("point") ? (Q.get("name") || "").toUpperCase() : null, DEF = Q.get("kind") === "defend";
   let sub = TOWN ? (won ? (DEF ? `${TOWN} HOLDS. THE ATTACK IS THROWN BACK.` : `${TOWN} IS OURS. THE LINE MOVES.`) : (DEF ? `${TOWN} HAS FALLEN. THE LINE MOVES BACK.` : `${TOWN} STAYS IN THEIR HANDS.`))
     : won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES ${FRONT.global ? "EAST" : "ON"}.` : player.alive ? `${VILLAGE} REMAINS IN HOSTILE HANDS.` : `YOU FELL AT ${VILLAGE}. IT REMAINS IN HOSTILE HANDS.`;
   if (TOWN && Q.get("war") === "global") sub += GUEST ? " THE HOST REPORTS IT TO THE WAR." : " THE WHOLE FRONT SEES IT.";
   if (!won && S.why) sub = S.why + ". " + sub;
+  if (S.deaths) sub += ` YOU WERE KILLED ${S.deaths === 1 ? "ONCE" : S.deaths + " TIMES"} AND REDEPLOYED.`;
   if (S.met.length) sub += ` MET: ${S.met.map(t => C.THREATS[t].name).join(", ")}.`;
   const fmt = n => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US"), day = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
   const stats = [["KILLS", S.kills, ""], ["HEADSHOTS", S.heads, ""], ["ACCURACY", S.shots ? Math.round(S.hits / S.shots * 100) : 0, "%"], ["SQUAD HOME", blue.filter(u => u.alive).length, "/" + blue.length]];

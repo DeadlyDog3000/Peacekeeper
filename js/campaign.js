@@ -346,7 +346,7 @@ export const THREATS = {
 export const HAZARD = 0.15;   // (each threat met: this much of the contract's pay again)
 const pickN = (arr, n) => arr.slice().sort(() => Math.random() - 0.5).slice(0, n);
 function brief(diff) {
-  const R = Math.random, hostiles = 9 + diff * 2 + Math.floor(R() * 8) - 3;
+  const R = Math.random, hostiles = 14 + diff * 3 + Math.floor(R() * 10) - 3;
   const nT = Math.min(3, Math.floor(R() * (diff + 1.4))), threats = pickN(Object.keys(THREATS), nT);
   const intel = R() < 0.3 ? "POOR" : R() < 0.65 ? "FAIR" : "GOOD", w = { POOR: 0, FAIR: 3, GOOD: 1 }[intel];
   const est = intel === "POOR" ? null : [Math.max(4, hostiles - Math.floor(R() * (w + 1))), hostiles + Math.floor(R() * (w + 1))];

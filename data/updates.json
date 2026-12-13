@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.43",
+  "date": "2026-12-13",
+  "title": "More of them, and back in the fight",
+  "notes": [
+   "Battles have more enemies: about half as many again in the towns, the compounds and every wave that comes after",
+   "Killed in a battle, you're no longer out of it: after ten seconds (or REDEPLOY NOW) you're back at the base with your kit made up again, and everything you'd done stays done, even with none of your side left in the field",
+   "LEAVE THE BATTLE still ends it, as a loss",
+   "In co-op a friend who's killed comes back the same way, and his body stays where he fell"
+  ]
+ },
+ {
   "v": "0.3.42",
   "date": "2026-12-13",
   "title": "Voices near and on the radio",
