@@ -371,7 +371,9 @@ function tankUpdate(T, dt) {
     const eye = T.top(); for (const u0 of B.units) { if (!u0.alive || u0.team !== "blue") continue;
       // (a man inside a vehicle: the vehicle, where he is, if it's yours you're driving; the others hidden in one, not at all — their bodies aren't where they're drawn)
       const u = u0.aboard && u0.isPlayer ? u0.aboard : u0; if (u !== u0 && (!u.alive || u.air)) continue; if (u === u0 && u0.op && u0.op.root && u0.op.root.visible === false) continue; const d = u.pos.distanceTo(T.pos); if (d > bd) continue;
-      const dir = u.chest.sub(eye), L = dir.length(); dir.normalize(); const h = B.cast(eye, dir, L, null, false); if (h.point && h.t < L - 0.6 && h.target !== u) continue; bd = d; T.aim = u; }
+      const dir = u.chest.sub(eye), L = dir.length(); dir.normalize(); const h = B.cast(eye, dir, L, null, false); if (h.point && h.t < L - 0.6 && h.target !== u) continue;
+      // (and its guns, lower than the commander's hatch, must have him too: not a wall or a rise between, that he'd only fire into)
+      if (!fireLine(T, u)) continue; bd = d; T.aim = u; }
     if (T.aim && !T.seen) { T.seen = true; B.meet("armour"); B.toast(B.fpvs() ? `ARMOUR · PRESS U TO FLY AN FPV INTO IT (${B.fpvs()} IN YOUR PACK)` : "ARMOUR · NO FPV IN YOUR PACK · THE ARMOURY HAS THEM"); } }
   // (a man it was on, dead or gone into a vehicle since it last looked: it stops)
   if (T.aim && (!T.aim.alive || (T.aim.op && T.aim.op.root && T.aim.op.root.visible === false))) { T.aim = null; T.look = 0; }
@@ -381,10 +383,20 @@ function tankUpdate(T, dt) {
   T.tur.rotation.y += Math.sign(dd) * Math.min(Math.abs(dd), dt * 0.45);
   T.mant.rotation.x = -Math.atan2(to.y, Math.hypot(to.x, to.z));
   const on = Math.abs(dd) < 0.03;
+  // (the line from the barrel looked at again as he moves: nothing fired into cover, and a man out of reach two seconds given up)
+  T.lineT = (T.lineT || 0) - dt; if (T.lineT <= 0) { T.lineT = 0.25; T.clear = fireLine(T, T.aim); T.blockT = T.clear ? 0 : (T.blockT || 0) + 0.25; }
+  if (T.blockT > 2) { T.aim = null; T.look = 0; T.blockT = 0; return; }
+  if (!T.clear) return;
   if (on && T.reload <= 0) { T.reload = 9 + R() * 4; mainGun(T); }
   // (the coaxial machine gun: long, steady fire while it's laid on him, a short breath every thirty rounds or so)
   T.coax -= dt;
   if (Math.abs(dd) < 0.12 && T.coax <= 0) { if (!(T.coaxN > 0)) { T.coaxN = 25 + Math.floor(R() * 15); } T.coax = 0.09; if (--T.coaxN <= 0) T.coax = 0.4 + R() * 0.4; mg(T.muzzle.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.4, 0, 0)), T.aim.chest, 0.018, T, 28); }
+}
+// a clear line from the tank's gun to a man (or the vehicle he's driving): nothing solid, nor the ground, before him
+function fireLine(T, u) {
+  const m = T.muzzle.getWorldPosition(new THREE.Vector3()), to = u.chest.sub(m), L = to.length(); if (L < 2) return true; to.normalize();
+  const h = B.cast(m.clone().addScaledVector(to, 0.5), to, L - 0.5, null, false);
+  return !(h.point && h.t < L - 1.5 && h.target !== u);
 }
 function mainGun(T) {
   const m = T.muzzle.getWorldPosition(new THREE.Vector3()), dir = new THREE.Vector3(0, 0, 1).transformDirection(T.muzzle.matrixWorld);

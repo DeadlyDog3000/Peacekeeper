@@ -98,7 +98,9 @@ function snap(j) {
     take(u, { p: [x, y, z], y: yaw, pi: pitch, po, r: run });
     if (!alive && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); } }
   // (anyone the host no longer has: gone)
-  for (const [n, u] of byId) if (!seen.has(n) && u.alive) { u.alive = false; u.op.root.visible = false; }
+  // (anyone the host no longer has: gone, his gun, gloves and slung rifle with him, not left hanging in the air)
+  for (const [n, u] of byId) if (!seen.has(n) && u.alive) { u.alive = false; u.op.root.visible = false;
+    for (const o of [u.op.gun, u.op.slung, ...Object.values(u.op.gloves || {})]) if (o) o.visible = false; }
   for (const r of j.d || []) if (r[0] !== selfId) droneSeen(r[0], r.slice(1));
   for (const s of j.s || []) { const u = byId.get(s[0]); if (u && u.alive && s[0] !== selfId) fx(u, s.slice(1)); }
 }

@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.62",
+  "date": "2026-12-13",
+  "title": "The tank holds its fire; no floating hands",
+  "notes": [
+   "The enemy tank fires only when its gun can reach you: seeing you over a wall or a rise from the hatch is no longer enough, and it gives up on a man it can't hit after two seconds",
+   "No more floating gloves where a seated man's rifle would be, or slung rifles hanging in the air beside a helicopter's crew",
+   "Co-op: a man who leaves the host's game takes his gun and gloves with him, instead of leaving them floating"
+  ]
+ },
+ {
   "v": "0.3.61",
   "date": "2026-12-13",
   "title": "Co-op joins again",

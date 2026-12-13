@@ -358,7 +358,10 @@ export function driveSwap() {
   hud(); return true;
 }
 // a man shown or hidden in his seat: his body, and his rifle and gloves with him (they hang off the scene, not him)
-function show(u, on, armed = on) { u.op.root.visible = on; if (u.op.gun) u.op.gun.visible = on && armed; for (const k in u.op.gloves || {}) u.op.gloves[k].visible = on; }
+// (his body, and what stands apart from it: the gun in his hands, the gloves closed on it — shown only with the gun, or
+//  they'd hang in the air where it was — and the rifle slung on his back)
+function show(u, on, armed = on) { u.op.root.visible = on; if (u.op.gun) u.op.gun.visible = on && armed; for (const k in u.op.gloves || {}) u.op.gloves[k].visible = on && armed;
+  if (u.op.slung) u.op.slung.visible = on; }
 const yawOf = q => { const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); return Math.atan2(f.x, f.z); };
 
 // ---------------------------------------------------------------------------------------------------- each frame
