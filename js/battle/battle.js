@@ -138,7 +138,8 @@ async function start() {
   ld(0.86, "DEPLOYING SQUAD");
   const guestT = COOP || ["rescue", "pilot"].includes(ORDER.kind) ? await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: "soldier3", flag: FL }) : null;
   spawn(blue, GUEST ? [] : mates, red);
-  initThreats({ scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER, visible,
+  // (guest: a co-op guest's game sends up no men of its own — the host's are sent to it)
+  initThreats({ guest: !!GUEST, scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER, visible,
     fpvs: () => PRO.pack.filter(i => i.kind === "fpv").length, useFpv: () => MED.use("fpv"),
     recons: () => PRO.pack.filter(i => i.kind === "recon").length, useRecon: () => MED.use("recon"), spot,
     // (a recon drone landed: into the pack again, its place found anew; not paid back twice)

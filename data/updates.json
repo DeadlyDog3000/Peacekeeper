@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.61",
+  "date": "2026-12-13",
+  "title": "Co-op joins again",
+  "notes": [
+   "Joining a friend's battle no longer fails at 92% (\"Cannot read properties of undefined\"): a guest's game was trying to put enemies in the blocks of flats itself, which only the host does"
+  ]
+ },
+ {
   "v": "0.3.60",
   "date": "2026-12-13",
   "title": "Engines you can hear",
