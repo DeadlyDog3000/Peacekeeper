@@ -18,6 +18,8 @@ Peacekeeper is made by DeadlyDog Productions. Everything not listed here is its 
   with ElevenLabs sound generation.
 - **Radio** (sounds/radio: a handset's static, its key clicked and released) — made for the game with ElevenLabs sound
   generation.
+- **Callouts** (sounds/voice: the squad's in English, the enemy's in Russian and in Arabic) — spoken for the game with
+  ElevenLabs text to speech (eleven_v3, the premade voices Harry, Adam, Callum, Brian, Chris, Charlie, Eric, Roger and Will).
 - **Country outlines** — Natural Earth, public domain.
 - **three.js** — MIT licence (`lib/`).
 - **meshoptimizer** (its decoder and simplifier, `lib/libs/meshopt_*.module.js`) — Arseny Kapoulkine, MIT licence

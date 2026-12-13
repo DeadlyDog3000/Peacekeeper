@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.44",
+  "date": "2026-12-13",
+  "title": "Your squad calls out, and so does the enemy",
+  "notes": [
+   "Your squad calls out what's happening: contact and where it is (front, left, right, rear of where you're looking), reloading, a kill, hit, a man down, an RPG, under fire, and the village clear, each man in his own voice and heard from where he is",
+   "They answer your orders: on you, holding, moving, moving up",
+   "Your squad's words show under the crosshair with who said them",
+   "The Russians shout in Russian, and the Houthis in Arabic: contact, reloading, a man down, get down, pushing on, under fire"
+  ]
+ },
+ {
   "v": "0.3.43",
   "date": "2026-12-13",
   "title": "More of them, and back in the fight",

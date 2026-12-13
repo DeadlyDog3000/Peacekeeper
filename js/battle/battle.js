@@ -34,6 +34,7 @@ import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, 
 import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
 import * as MI from "./missions.js";
+import * as CO from "./callouts.js";
 import { coopRespawn } from "./coop.js";
 import { initCoop, sendUse, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests, radioOn, toggleRadio } from "./coop.js";
 import { postResult } from "../net.js";
@@ -140,6 +141,7 @@ async function start() {
     spawnRed: (at, yaw, o = {}) => new Unit(o.sniper && S.sniperT ? S.sniperT : S.reds[Math.floor(Math.random() * S.reds.length)], "red", o.sniper ? "SNIPER" : "HOSTILE", at, yaw) });
   initIntel({ S, units, player: () => player, camera, toast, visible, drone: dronePos });
   initDrive({ scene, units, player: () => player, hurt, kill, toast, cast, S, VIEW, IN, damageFlash, updateMoney, clearVillage, animate, VILLAGE: (Q.get("name") || "").toUpperCase() });
+  CO.init({ units, VIEW, player: () => player });
   MI.initMission({ cleared: () => { if (!S.over && S.wave2) cleared(); }, scene, units, Unit, player: () => player, toast, cast, hurt, S, VIEW, ORDER, earn, end, camera, blueT: guestT, guest: !!GUEST, drone: dronePos,
     newMark: (u, t) => { u.wantMk = t || u.name; }, sendUse });
   // (the lobby told where you are: a friend sees you're in a battle, and, hosting or in one, its room to join)
@@ -296,6 +298,7 @@ function wave2() {
 }
 // (no one left to fight, and nothing more on the road)
 function cleared() {
+  CO.clear();
   if (ORDER.kind === "defend" && !S.wave3) setTimeout(wave3, 6000);
   else if (ORDER.kind !== "raid") setTimeout(() => end(true), 1800);
   else if (S.cache && !S.cache.gone) toast("VILLAGE CLEAR · DESTROY THE CACHE");
@@ -404,7 +407,7 @@ function fire(u, aimPoint, spread) { if (!u.gun || !(u.gun.quiet < 0.6)) u.shotA
   FX.flash(m, bore, FLASH_SIZE[st.key] || 1, st.flashK); FX.shotSound(m, st, u.isPlayer);
   // the RPG: the rocket goes, the backblast behind; its flight and its warhead are threats.js's
   if (st.kind === "launcher") {
-    launchRocket(m.clone(), dir.clone(), u);
+    launchRocket(m.clone(), dir.clone(), u); CO.rpg(u);
     if (u.op.mag) u.op.mag.visible = false;
     FX.column(m.clone().addScaledVector(bore, -1.6), 0.9, 6, 0xb9b3a6); FX.column(m.clone().addScaledVector(bore, -2.8), 1.2, 7, 0xb9b3a6);
     if (u.isPlayer) { S.shots++; VIEW.shake = Math.max(VIEW.shake, 1.2); }
@@ -441,7 +444,7 @@ function fire(u, aimPoint, spread) { if (!u.gun || !(u.gun.quiet < 0.6)) u.shotA
   if (u.ai.sniper) meet("snipers");
   // (everyone in earshot knows where the shooting is: ninety metres, or thirty through a suppressor)
   for (const o of units) if (o.team !== u.team && o.alive && !o.isPlayer && o.pos.distanceTo(m) < st.hear) { o.ai.alert = Math.max(o.ai.alert, 12); o.ai.heard = m.clone(); }
-  for (const o of units) if (o.team !== u.team && o.alive && !o.isPlayer && o.pos.distanceTo(end) < 6) { o.ai.alert = Math.max(o.ai.alert, 12); o.ai.heard = (st.suppressed ? end.clone().lerp(m, 0.4) : m.clone()); o.ai.suppress = 1.2; }
+  for (const o of units) if (o.team !== u.team && o.alive && !o.isPlayer && o.pos.distanceTo(end) < 6) { o.ai.alert = Math.max(o.ai.alert, 12); o.ai.heard = (st.suppressed ? end.clone().lerp(m, 0.4) : m.clone()); o.ai.suppress = 1.2; CO.say(o, "fire", 0.12); }
   return true;
 }
 function hurt(v, dmg, by, head = false) {
@@ -457,7 +460,7 @@ function hurt(v, dmg, by, head = false) {
   // (your own helmet and plates)
   if (v.isPlayer) dmg *= head ? GEARK.head : GEARK.body;
   if (MI.missionHurt(v, dmg, head)) return;
-  v.hp -= dmg; v.hurtT = 0;
+  v.hp -= dmg; v.hurtT = 0; if (v.hp > 0 && !v.isPlayer) CO.say(v, "hit", 0.5);
   if (v.isPlayer) { damageFlash(by.pos); v.bleed = Math.min(3, v.bleed + 0.45 + dmg * 0.025); }
   if (by.isPlayer) { S.hits++; FX.hitSound(); hitMark(v.hp <= 0); }
   v.ai.alert = 20; v.ai.heard = by.pos.clone();
@@ -470,7 +473,7 @@ function kill(v, by, head = false) {
   const lh = v.lastHit && performance.now() - v.lastHit.t < 400 ? v.lastHit : null; v.lastHit = null;
   v.op.die(by ? by.pos : null, lh);
   if (v.man) C.fallen(v.man.id);
-  feed(by, v);
+  feed(by, v); CO.killed(v, by);
   // (paid by the kill: yours and a headshot's more, the squad's less)
   if (by && by.isPlayer && v.team === "red") { S.kills++; by.kills = (by.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); }
   else if (by && by.remote && v.team === "red") by.kills = (by.kills || 0) + 1;
@@ -551,6 +554,7 @@ function think(u, dt) {
     if (best) { A.lastSeen = best.pos.clone(); A.alert = Math.max(A.alert, 15);
       // (the compound doesn't know you're here yet: the man who sees you goes for his radio, intel.js)
       if (u.team === "red" && !S.alarm) radioStart(u); }
+    if (best && !A.target) CO.contact(u, best);
     A.target = best;
   }
   const T = A.target && A.target.alive ? A.target : null;
@@ -615,7 +619,7 @@ function think(u, dt) {
       if (!A.goal && S.wave2 && u.pos.z > 60) A.goal = (A.heard || player.pos).clone().lerp(u.pos, 0.6);
       // (men landed to attack — off a helicopter — push on at the squad by bounds when there's no cover near to go to,
       //  told by radio where it is; in the open they don't wait to be shot)
-      if (A.push) { A.alert = Math.max(A.alert, 20); if (!T) A.heard = player.pos.clone(); A.goalT = Math.min(A.goalT, 4 + Math.random() * 4);
+      if (A.push) { A.alert = Math.max(A.alert, 20); CO.say(u, "push", 0.25); if (!T) A.heard = player.pos.clone(); A.goalT = Math.min(A.goalT, 4 + Math.random() * 4);
         if (!A.goal) { const at = (T ? T.pos : A.heard).clone(), d = at.distanceTo(u.pos);
           if (d > 25) { A.goal = at.lerp(u.pos, Math.max(0.35, 1 - 22 / d)); A.goal.x += (Math.random() - 0.5) * 8; A.goal.z += (Math.random() - 0.5) * 8; A.goal.y = height(A.goal.x, A.goal.z); } } }
     }
@@ -652,7 +656,7 @@ function think(u, dt) {
     turnTo(u, want, dt * 6); u.pitch = Math.atan2(to.y, Math.hypot(to.x, to.z));
     A.react -= dt; A.gap -= dt;
     const onTarget = Math.abs(angDiff(u.yaw, want)) < 0.12;
-    if (u.mag <= 0 && u.reload <= 0) { u.reload = u.gun.reload + 0.2; u.op.reload(u.reload); FX.reloadSound(u.pos, u.gun.kind, u.reload); }
+    if (u.mag <= 0 && u.reload <= 0) { u.reload = u.gun.reload + 0.2; u.op.reload(u.reload); FX.reloadSound(u.pos, u.gun.kind, u.reload); CO.say(u, "reload", 0.6); }
     // (the squad holds its fire until the shooting starts: you open it, or they're seen)
     if (A.react <= 0 && onTarget && A.gap <= 0 && !(Q.has("noai") && u.team === "red") && (u.team === "red" || S.loud) && !onRadio(u)) {
       if (A.burst <= 0) A.burst = A.sniper ? 1 : 3 + Math.floor(Math.random() * 4);
@@ -662,7 +666,7 @@ function think(u, dt) {
   } else if (u.team === "blue" && !u.unarmed && S.sq.fireT > 0) {
     // (suppressing fire: no target of his own, so at the place he was told, a few rounds at a time)
     const c = S.sq.fireAt, to = c.clone().sub(u.eye), want = Math.atan2(to.x, to.z); turnTo(u, want, dt * 6); u.pitch = Math.atan2(to.y, Math.hypot(to.x, to.z));
-    if (u.mag <= 0 && u.reload <= 0) { u.reload = u.gun.reload + 0.2; u.op.reload(u.reload); FX.reloadSound(u.pos, u.gun.kind, u.reload); }
+    if (u.mag <= 0 && u.reload <= 0) { u.reload = u.gun.reload + 0.2; u.op.reload(u.reload); FX.reloadSound(u.pos, u.gun.kind, u.reload); CO.say(u, "reload", 0.6); }
     A.gap -= dt; if (A.gap <= 0 && u.cool <= 0 && Math.abs(angDiff(u.yaw, want)) < 0.15 && fire(u, c.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 1.2, (Math.random() - 0.5) * 3)), 0.02)) { if (Math.random() < 0.3) A.gap = 0.4 + Math.random() * 0.6; }
   } else { u.pitch *= 0.95; }
 }
@@ -721,6 +725,7 @@ function order(mode) {
       if (c) { u.ai.spot = c.p.clone(); u.ai.spotLow = !!c.low; }
       else { const a = i / mates.length * Math.PI * 2; u.ai.spot = at.clone().add(new THREE.Vector3(Math.cos(a) * 2.5, 0, Math.sin(a) * 2.5)); u.ai.spotLow = false; } }); }
   if (mode === "hold") for (const u of mates) { u.ai.spot = u.pos.clone(); u.ai.spotLow = false; }
+  CO.order(mates, flank ? "move" : mode);
   toast(flank ? "SQUAD · FLANKING" : { follow: "SQUAD · ON ME", move: "SQUAD · MOVE TO THAT POSITION", assault: "SQUAD · ASSAULT · BOUNDING FORWARD", hold: "SQUAD · HOLD HERE" }[mode]);
   FX.clickSound("empty");
 }
@@ -732,7 +737,7 @@ function clearVillage() {
   const mates = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && !u.escort && !u.captive && u.alive && !u.aboard); if (!mates.length) { toast("NO SQUAD TO SEND"); return; }
   S.sq.mode = "clear"; S.sq.flank = null; S.sq.at = null; S.sq.house = null; S.sq.cleared = S.sq.cleared || [];
   for (const u of mates) { u.ai.spot = null; u.ai.fcover = null; }
-  toast("SQUAD · CLEAR THE HOUSES · ONE BY ONE"); FX.clickSound("empty"); FX.radioSound();
+  CO.order(mates, "assault"); toast("SQUAD · CLEAR THE HOUSES · ONE BY ONE"); FX.clickSound("empty"); FX.radioSound();
 }
 function clearStep(dt) {
   const O = S.sq; if (O.mode !== "clear") return;

@@ -275,6 +275,18 @@ export function radioHiss(key, level) {
   if (h.l === level) return; h.l = level; h.g.gain.setTargetAtTime(level, ctx.currentTime, 0.04); clearTimeout(h.off);
   if (!level) h.off = setTimeout(() => { if (h.l) return; try { h.s.stop(); } catch (e) {} HISS.delete(key); }, 500);
 }
+// (other modules' sounds — the men's callouts, callouts.js: decoded here, played from where they are, farther off
+//  fainter, duller and partly in the fields' echo)
+export async function decodeUrl(url) { if (!makeCtx()) return null; const a = await (await fetch(url)).arrayBuffer(); return ctx.decodeAudioData(a); }
+export function playBuf(buf, at, vol = 1, maxD = 60) {
+  if (!ctx || !buf || ctx.state !== "running") return null; const d = at ? cam.position.distanceTo(at) : 0; if (d > maxD) return null;
+  const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 0.97 + Math.random() * 0.06;
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = Math.max(1800, 12000 - d * 160);
+  const g = ctx.createGain(); g.gain.value = vol / (1 + d * 0.07); const p = ctx.createStereoPanner(); if (at) p.pan.value = pan3(at);
+  src.connect(lp); lp.connect(g); g.connect(p); p.connect(master);
+  if (verbIn && d > 8) { const vg = ctx.createGain(); vg.gain.value = Math.min(0.5, d / 120) * vol; lp.connect(vg); vg.connect(verbIn); }
+  src.start(); return src;
+}
 export function driveSound(name, at, vol = 1) {
   if (!ctx || !DRIVE[name]) return;
   const d = at ? cam.position.distanceTo(at) : 0; if (d > 60) return;

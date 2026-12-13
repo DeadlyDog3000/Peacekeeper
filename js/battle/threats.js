@@ -18,6 +18,7 @@
 import * as THREE from "three";
 import { height, roadX, WATER, COMPOUND, inCompound, DEFENDING } from "./world.js";
 import * as FX from "./fx.js";
+import * as CO from "./callouts.js";
 import * as C from "../campaign.js";
 import * as V from "./vehicles.js";
 import { FRONT, FRONT_ID } from "../nation.js";
@@ -77,6 +78,7 @@ export function threatUpdate(dt) {
 // a blast at p: everyone within r hurt by how near (much less behind something solid), the ground shaken
 // (frag: a fragmentation charge — a drone's — throws its splinters wide and over low cover: lethal across its radius)
 export function explode(p, r, dmg, by, size = 1, frag = false) {
+  CO.blast(p);
   FX.blast(p, size, p.y - height(p.x, p.z) < 1.5); FX.boomSound(p, size);
   const cam = B.camera.position; B.VIEW.shake = Math.max(B.VIEW.shake, 2.2 * size * Math.max(0, 1 - cam.distanceTo(p) / (60 * size)));
   for (const u of B.units) { if (!u.alive) continue; const c = u.chest, d = c.distanceTo(p); if (d > r) continue;
