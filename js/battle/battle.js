@@ -139,7 +139,7 @@ async function start() {
     spawnRed: (at, yaw, o = {}) => new Unit(o.sniper && S.sniperT ? S.sniperT : S.reds[Math.floor(Math.random() * S.reds.length)], "red", o.sniper ? "SNIPER" : "HOSTILE", at, yaw) });
   initIntel({ S, units, player: () => player, camera, toast, visible, drone: dronePos });
   initDrive({ scene, units, player: () => player, hurt, kill, toast, cast, S, VIEW, IN, damageFlash, updateMoney, clearVillage, animate, VILLAGE: (Q.get("name") || "").toUpperCase() });
-  MI.initMission({ scene, units, Unit, player: () => player, toast, cast, hurt, S, VIEW, ORDER, earn, end, camera, blueT: guestT, guest: !!GUEST, drone: dronePos,
+  MI.initMission({ cleared: () => { if (!S.over && S.wave2) cleared(); }, scene, units, Unit, player: () => player, toast, cast, hurt, S, VIEW, ORDER, earn, end, camera, blueT: guestT, guest: !!GUEST, drone: dronePos,
     newMark: (u, t) => { u.wantMk = t || u.name; }, sendUse });
   // (the lobby told where you are: a friend sees you're in a battle, and, hosting or in one, its room to join)
   LB.connect({ where: "battle", room: COOP ? COOP.code : null, point: Q.get("point") || "", town: Q.get("name") || "" });
@@ -276,16 +276,27 @@ function issue() {
   // (the sidearm's gloves made now, not at the first draw)
   u.op.setWeapon(LOADOUT.secondary, LOADOUT.sAtt); u.op.setWeapon(LOADOUT.primary, LOADOUT.pAtt);
 }
+// (the counter-attack: half by lorry down the north road (missions.js), half on foot from the east, setting out from
+// 150 m beyond the easternmost of ours, where none of us can see them start)
 function wave3() {
   S.wave3 = true; toast("COUNTER-ATTACK · HOLD THE VILLAGE");
-  for (let i = 0; i < 5 + ORDER.diff * 2; i++) { const east = i % 2, z = east ? 10 + i * 3 : 130 + i * 3, x = east ? 120 + i : roadX(z) + (i % 4 - 1.5) * 3;
-    const u = new Unit(S.reds[i % S.reds.length], "red", "HOSTILE", new THREE.Vector3(x, 0, z), east ? -Math.PI / 2 : Math.PI); u.ai.alert = 30; u.ai.heard = player.pos.clone(); u.ai.flank = i % 3 === 0; }
+  const n = 5 + ORDER.diff * 2, east = Math.ceil(n / 2); MI.reinforce(n - east);
+  const far = Math.min(EDGE - 40, Math.max(170, ...units.filter(u => u.alive && u.team === "blue").map(u => u.pos.x + 150)));
+  for (let i = 0; i < east; i++) { const z = 10 + i * 6, u = new Unit(S.reds[i % S.reds.length], "red", "HOSTILE", new THREE.Vector3(far + i * 2, 0, z), -Math.PI / 2);
+    u.ai.alert = 30; u.ai.heard = player.pos.clone(); u.ai.push = true; u.ai.flank = i % 3 === 0; }
 }
+// (the second wave: lorries in from the north edge of the map, the men down off them short of the fight: missions.js)
 function wave2() {
-  S.wave2 = true; toast("ENEMY REINFORCEMENTS FROM THE NORTH");
+  S.wave2 = true; toast("ENEMY REINFORCEMENTS · LORRIES ON THE NORTH ROAD");
   const big = (ORDER.threats || []).includes("reinforced");
   if (big) { setTimeout(() => meet("reinforced"), 2500); setTimeout(() => { if (!S.over) wave3(); }, 40000); }
-  for (let i = 0; i < (3 + ORDER.diff * 2) * (big ? 2 : 1); i++) { const z = 120 + i * 4, u = new Unit(S.reds[i % S.reds.length], "red", "HOSTILE", new THREE.Vector3(roadX(z) + (i % 2 ? 2 : -2), 0, z), Math.PI); u.ai.alert = 30; u.ai.heard = player.pos.clone(); }
+  MI.reinforce((3 + ORDER.diff * 2) * (big ? 2 : 1));
+}
+// (no one left to fight, and nothing more on the road)
+function cleared() {
+  if (ORDER.kind === "defend" && !S.wave3) setTimeout(wave3, 6000);
+  else if (ORDER.kind !== "raid") setTimeout(() => end(true), 1800);
+  else if (S.cache && !S.cache.gone) toast("VILLAGE CLEAR · DESTROY THE CACHE");
 }
 // every gun the armoury has, laid on its side on the table at the back of the tent, muzzles to the right
 async function rackGuns() {
@@ -469,11 +480,7 @@ function kill(v, by, head = false) {
   const left = units.filter(o => o.team === "red" && o.alive && !o.captive).length;
   if (!S.wave2 && left <= 3 && !S.noWave) wave2();
   else if (left === 0 && MI.missionClear()) {}
-  else if (S.wave2 && left === 0) {
-    if (ORDER.kind === "defend" && !S.wave3) setTimeout(wave3, 6000);
-    else if (ORDER.kind !== "raid") setTimeout(() => end(true), 1800);
-    else if (S.cache && !S.cache.gone) toast("VILLAGE CLEAR · DESTROY THE CACHE");
-  }
+  else if (S.wave2 && left === 0 && !MI.reinforcing()) cleared();
   updateHud();
 }
 // pay in the field: added to what the battle's worth, settled at its end

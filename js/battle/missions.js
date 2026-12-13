@@ -202,6 +202,7 @@ function recover() {
 // ---------------------------------------------------------------------------------------------------- each frame
 export function missionUpdate(dt, IN, aiming) {
   for (const o of MI.props) if (o.fall && o.fall < 1) { o.fall = Math.min(1, o.fall + dt * (0.12 + o.fall * 1.1)); const t = o.g.getObjectByName("tower"); if (t) t.rotation.z = o.fall * o.fall * 1.52; if (o.fall >= 1) { FX.blast(o.p.clone().add(V3(-6, 0.3, 0)), 0.6, true); if (o.box) o.box.min.y = o.box.max.y = -99; } }
+  if (B && !B.guest) rfStep(dt);
   if (!MI.on) return; const P = B.player(), S = B.S; MI.t += dt;
   if (S.over || MI.won || MI.lost) return;
   for (const q of MI.pts) if (q.fuse) { q.fuse -= dt; if (q.fuse <= 0) { q.fuse = 0; q.boom(); } }
@@ -263,9 +264,55 @@ export function missionHurt(v, dmg, head) { if (MI.kind === "snatch" && v === MI
 // everyone's down: is the battle over? not if there's something left to do
 export function missionClear() { if (!MI.on) return false; if (MI.t - MI.said > 20) { MI.said = MI.t; B.toast({ convoy: "THE TOWN IS CLEAR · WATCH THE ROAD" }[MI.kind] || "THE TOWN IS CLEAR · FINISH THE JOB"); } return true; }
 
+// ---------------------------------------------------------------------------------------------------- reinforcements
+// The enemy's reinforcements come by road: lorries in from the north edge of the map, nose to tail, and the men get
+// down off the back short of the fight (110 m from the nearest of ours, or at the village's north end), never on top
+// of anyone. Shoot the engine and it stops where it is and they get out there; burn it and the men in the back go with it.
+const RF = { trucks: [], burn: [] };
+export const reinforcing = () => RF.trucks.some(t => t.alive && !t.empty);
+export function reinforce(men) {
+  if (!B || B.guest || men < 1) return;
+  const n = Math.min(4, Math.max(2, Math.ceil(men / 5))), z0 = Math.max(445, ...RF.trucks.map(t => t.z + 16));
+  for (let i = 0; i < n; i++) {
+    const z = z0 + i * 16, o = prop("truck", V3(roadX(z), 0, z), Math.PI);
+    const t = { o, g: o.g, pos: o.g.position.clone(), z, r: 2.5, hp: 300, alive: true, air: false, team: "red", name: "LORRY", speed: 0, men: Math.floor(men / n) + (i < men % n ? 1 : 0), crouch: false, snd: FX.engineLoop("humvee"), get chest() { return this.pos.clone(); } };
+    t.top = () => t.pos.clone().add(V3(0, 1, 0)); t.onHit = (dmg, by) => { if (!t.alive || (by && by.team === "red")) return; rfHit(t, dmg * 0.45); };
+    t.onBlast = p => { if (t.alive) rfHit(t, 260 * Math.max(0.3, 1 - t.pos.distanceTo(p) / 9)); }; t.strike = () => rfHit(t, 999);
+    TARGETS.push(t); RF.trucks.push(t);
+  }
+}
+function rfHit(t, dmg) {
+  if (!t.alive) return; t.hp -= dmg; if (t.hp < 170 && !t.stopped) { t.stopped = true; if (!t.empty) B.toast("LORRY'S ENGINE IS GONE · MEN GETTING OUT"); }
+  if (t.hp > 0) return; t.alive = false; t.snd.stop(); gone(t.o, 2); const p = t.pos.clone(); explode(p, 8, 150, B.player(), 2); FX.column(p, 1.3, 60, 0x1a1816); RF.burn.push({ p, t: 0 });
+  if (!t.empty) { t.empty = true; B.toast("LORRY DESTROYED · AND THE MEN IN THE BACK"); }
+  pay(300, "LORRY");
+  if (!reinforcing() && !B.units.some(u => u.team === "red" && u.alive && !u.captive) && !missionClear()) B.cleared && B.cleared();
+}
+function rfUnload(t) {
+  if (t.empty) return; t.empty = true; const P = B.player();
+  // (over the tailgate, both sides, and off the road)
+  for (let k = 0; k < t.men; k++) { const s = k % 2 ? 1 : -1, z = t.z + 3.6 + Math.floor(k / 2) * 1.1, p = clear(V3(roadX(z) + s * 2.4, 0, z), 0.4, 0);
+    const u = new B.Unit(B.S.reds[k % B.S.reds.length], "red", "HOSTILE", p, Math.PI + (R() - 0.5) * 0.8); u.ai.alert = 30; u.ai.heard = P.pos.clone(); u.ai.goalT = 0.5 + R() * 2; u.ai.flank = k % 3 === 2; }
+}
+function rfStep(dt) {
+  for (const b of RF.burn) { b.t -= dt; if (b.t <= 0) { b.t = 0.6; FX.column(b.p, 0.8, 10, 0x1c1a18); } }
+  if (!RF.trucks.length) return; const blues = B.units.filter(u => u.alive && u.team === "blue");
+  RF.trucks.forEach((t, i) => { if (!t.alive) return;
+    if (!t.halt && !t.empty) { const d = Math.min(1e9, ...blues.map(u => Math.hypot(u.pos.x - t.g.position.x, u.pos.z - t.z))); if (d < 110 || t.z < 105 + i * 14) t.halt = true; }
+    // (stopped by what's burning or halted on the road ahead)
+    const block = RF.trucks.some((o, j) => j !== i && o.z < t.z && t.z - o.z < (o.alive && !o.halt && !o.stopped ? 12 : 14)), go = !t.stopped && !t.halt && !block;
+    t.speed += ((go ? 9 : 0) - t.speed) * Math.min(1, dt * (go ? 0.6 : 1.6));
+    if (t.speed > 0.03) { t.z -= t.speed * dt; const g = t.g, x = roadX(t.z), nz = t.z - 2; g.position.set(x, height(x, t.z), t.z); g.rotation.y = Math.atan2(roadX(nz) - x, -2); g.rotation.x = -Math.atan2(height(roadX(t.z - 2.5), t.z - 2.5) - height(roadX(t.z + 2.5), t.z + 2.5), 5); g.children.forEach(w => { if (w.name === "wheel") w.rotation.x += t.speed * dt / 0.56; }); }
+    if (t.speed > 3) for (const u of B.units) if (u.alive && !u.aboard && Math.abs(u.pos.x - t.g.position.x) < 1.5 && u.pos.z < t.z && u.pos.z > t.z - 4.4) B.hurt(u, 90, { team: u.team === "red" ? "blue" : "red", name: "LORRY", pos: t.pos, ai: {} });
+    if (t.speed < 0.05 && !t.box) { const g = t.g.position; COLLIDE.push(t.box = { min: V3(g.x - 1.3, g.y, g.z - 3.8), max: V3(g.x + 1.3, g.y + 2.8, g.z + 3.8), kind: "metal" }); }
+    t.pos.copy(t.g.position); t.pos.y += 1.5; t.snd.at(t.pos, t.speed, t.empty ? 0.1 : t.speed > 0.5 ? 0.6 : 0.2, 0.5, 1.4);
+    if (!t.empty && t.speed < 0.6 && (t.halt || t.stopped || block)) { if (t.wait === undefined) t.wait = 0.8; t.wait -= dt; if (t.wait <= 0) rfUnload(t); }
+    if (t.empty && t.speed < 0.05 && !t.quiet) { t.quiet = true; t.snd.stop(); } });
+}
+
 // ---------------------------------------------------------------------------------------------------- co-op
 const f1 = v => Math.round(v * 10) / 10;
-export function net(title) { if (!MI.on) return null; return { o: title, s: missionText(), m: missionMarks().map(m => [f1(m.p.x), f1(m.p.y), f1(m.p.z), m.label, m.up]), u: MI.pts.map(q => usable(q) ? [f1(q.p.x), f1(q.p.y), f1(q.p.z), q.verb, q.secs] : 0), pr: MI.props.map(o => [o.id, o.type, f1(o.p.x), f1(o.p.z), Math.round(o.g.rotation.y * 100) / 100, o.gone]) }; }
+export function net(title) { if (!MI.on) return RF.trucks.length ? { o: "", s: "", m: [], u: [], pr: MI.props.map(o => [o.id, o.type, f1(o.p.x), f1(o.p.z), Math.round(o.g.rotation.y * 100) / 100, o.gone]) } : null; return { o: title, s: missionText(), m: missionMarks().map(m => [f1(m.p.x), f1(m.p.y), f1(m.p.z), m.label, m.up]), u: MI.pts.map(q => usable(q) ? [f1(q.p.x), f1(q.p.y), f1(q.p.z), q.verb, q.secs] : 0), pr: MI.props.map(o => [o.id, o.type, f1(o.p.x), f1(o.p.z), Math.round(o.g.rotation.y * 100) / 100, o.gone]) }; }
 export function take(j) {
   if (!j || !B) return; const G = MI.guest || (MI.guest = { o: "", s: "", m: [], pts: [], by: new Map() });
   G.o = String(j.o || "").slice(0, 80); G.s = String(j.s || "").slice(0, 120); G.m = (j.m || []).slice(0, 16).map(r => ({ p: V3(+r[0], +r[1], +r[2]), label: String(r[3]).slice(0, 24), up: +r[4] || 1 }));

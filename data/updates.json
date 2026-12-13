@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.40",
+  "date": "2026-12-13",
+  "title": "Reinforcements come by road",
+  "notes": [
+   "Enemy reinforcements arrive in a convoy of lorries down the north road, from the edge of the map",
+   "The men get down off the lorries short of the fight, never on top of you",
+   "Shoot a lorry's engine and it stops where it is; destroy it and the men in the back go with it",
+   "The counter-attack from the east sets out from well beyond where any of you can see"
+  ]
+ },
+ {
   "v": "0.3.39",
   "date": "2026-12-13",
   "title": "The Black Hawk in black",
