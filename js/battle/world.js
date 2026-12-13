@@ -474,7 +474,9 @@ function stairwell(g, x, y, z, ry, L, D, Hh, face, endM, roofM, conc) {
   add(g, boxGeo(2.95, 0.15, 5.45, 3), endM, bx, hT + 0.07, -2.85); add(g, boxGeo(2.5, 0.2, 5.0, 3), conc, bx, lF - 0.1, -2.85);
   wall(0.12, 2.7, bx, -2.85, lF, lT);
   // the flights, the landings and the rail, a step a box
-  const put = (w, h, d, px, py, pz) => add(g, boxGeo(w, h, d, 2), conc, px, py, pz);
+  // (each step and landing stops a round and blocks the sight through it, as the walls do: the men a floor up don't see
+  //  or shoot you through the flights between)
+  const put = (w, h, d, px, py, pz) => { box(BLOCK, px - w / 2, px + w / 2, pz - d / 2, pz + d / 2, y + py - h / 2, y + py + h / 2, "wall"); return add(g, boxGeo(w, h, d, 2), conc, px, py, pz); };
   for (let k = 0; k < 10; k++) { const u = k % 2 ? 0.655 : -0.655; for (let j = 0; j < 9; j++) { const t = lF + (k + (j + 1) / 9) * r, lz = k % 2 ? -1.5 - (j + 0.5) * 0.3 : -4.2 + (j + 0.5) * 0.3; put(1.19, 0.3, 0.3, bx + u, t - 0.15, lz); } }
   for (let m = 1; m <= 5; m++) put(2.5, 0.2, 1.15, bx, lF + 2 * m * r - 0.1, -4.775);
   for (let m = 0; m < 5; m++) put(2.5, 0.2, 1.15, bx, lF + (2 * m + 1) * r - 0.1, -0.925);

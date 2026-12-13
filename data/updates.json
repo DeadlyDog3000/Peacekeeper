@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.59",
+  "date": "2026-12-13",
+  "title": "No more shots through the stairs",
+  "notes": [
+   "The steps and landings in the blocks' stairwells stop bullets and block sight: a man a floor or two up can no longer see you or shoot you through the stairs between"
+  ]
+ },
+ {
   "v": "0.3.58",
   "date": "2026-12-13",
   "title": "Land on the roofs",
