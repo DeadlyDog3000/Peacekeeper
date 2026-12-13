@@ -9,6 +9,7 @@ import { room } from "../net.js";
 import { defaultAtt } from "../arms.js";
 import * as V from "./voice.js";
 import { myDrone, droneProxy, squadDroneList } from "./threats.js";
+import { myVehicles, proxyVehicle } from "./drive.js";
 
 let X = null, R = null, role = null, sendT = 0, nid = 0;
 const remotes = [null, null, null];    // host: the guests' men, by their seat in the room
@@ -53,6 +54,7 @@ export function initCoop(ctx) {
           n.remote = true; n.seat = i; n.tagName = u.tagName; n.net = { p: at.clone(), yaw: j.y || 0, pitch: 0 }; u.wasPlayer = true; remotes[i] = n; u = n; id(n);
           R.send({ t: "self", to: i, self: n.nid }); namesT = 0; X.toast(`${n.tagName || n.name} IS BACK IN THE FIGHT`); }
         take(u, j); u.netDrone = j.dr || null; if (j.dr) droneSeen(u.nid, j.dr);
+        u.netVeh = Array.isArray(j.vh) ? j.vh.slice(0, 2) : []; for (const r of u.netVeh) vehSeen(u.nid, r); inside(u, !!j.ab);
         if (!j.a && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); X.toast(`${u.tagName || u.name} IS DOWN`); } })
      .on("shot", j => { const u = remotes[j.from]; if (u && u.alive) { fx(u, j.e); shots.push([u.nid, ...j.e]); } })
      .on("hit", j => { const u = remotes[j.from], v = byId.get(j.id); if (u && v && v.alive) X.hurt(v, Math.min(120, +j.dmg || 0), u, !!j.head); })
@@ -92,11 +94,12 @@ function fx(u, e) { const m = u.op.muzzle(new THREE.Vector3()), end = new THREE.
 function snap(j) {
   if (X.S.over) return; if (j.m && X.takeMission) X.takeMission(j.m);
   const seen = new Set();
-  for (const r of j.u) { const [n, red, x, y, z, yaw, pitch, alive, po, run] = r; if (n === selfId) continue; seen.add(n);
+  for (const r of j.u) { const [n, red, x, y, z, yaw, pitch, alive, po, run, ab] = r; if (n === selfId) continue; seen.add(n);
     let u = byId.get(n);
     if (!u) { if (!alive) continue; u = new X.Unit(red ? X.redT(n) : X.guestT, red ? "red" : "blue", red ? "HOSTILE" : "SQUAD", new THREE.Vector3(x, y, z), yaw); u.proxy = true; u.nid = n; byId.set(n, u); if (tagNames.has(n)) u.tagName = u.name = tagNames.get(n); }
-    take(u, { p: [x, y, z], y: yaw, pi: pitch, po, r: run });
+    take(u, { p: [x, y, z], y: yaw, pi: pitch, po, r: run }); if (u.alive) inside(u, !!ab);
     if (!alive && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); } }
+  for (const r of j.v || []) if (r[0] !== selfId) vehSeen(r[0], r.slice(1));
   // (anyone the host no longer has: gone)
   // (anyone the host no longer has: gone, his gun, gloves and slung rifle with him, not left hanging in the air)
   for (const [n, u] of byId) if (!seen.has(n) && u.alive) { u.alive = false; u.op.root.visible = false;
@@ -131,22 +134,25 @@ export function coopUpdate(dt) {
     u.net.vs = (u.net.vs || new THREE.Vector3()).lerp(u.net.v || new THREE.Vector3(), 1 - Math.exp(-dt * 6));
     const v = u.net.vs.clone(), fw = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw)), rt = new THREE.Vector3(-Math.cos(u.yaw), 0, Math.sin(u.yaw));
     u.speed += (Math.hypot(v.x, v.z) - u.speed) * k; X.animate(u, v.dot(fw), v.dot(rt), u.net.run, false); }
-  drawTags(); drawDrones(dt);
+  drawTags(); drawDrones(dt); drawVehicles(dt);
   sendT -= dt; if (sendT > 0) return; sendT = 0.1;
   if (role === "host") {
     if (!remotes.some(Boolean)) { shots.length = 0; return; }
-    const u = X.units.map(o => [id(o), o.team === "red" ? 1 : 0, f2(o.pos.x), f2(o.pos.y), f2(o.pos.z), f2(o.yaw), f2(o.pitch), o.alive ? 1 : 0, o.prone ? 2 : o.crouch ? 1 : 0, o.speed > 3.5 ? 1 : 0]);
+    const u = X.units.map(o => [id(o), o.team === "red" ? 1 : 0, f2(o.pos.x), f2(o.pos.y), f2(o.pos.z), f2(o.yaw), f2(o.pitch), o.alive ? 1 : 0, o.prone ? 2 : o.crouch ? 1 : 0, o.speed > 3.5 ? 1 : 0, (o.aboard || o.netIn) ? 1 : 0]);
+    // (the vehicles out: the host's own, and each guest's passed on, so every guest sees every one)
+    const v = myVehicles().map(r => [id(X.player()), ...r]);
+    for (const g of remotes) if (g && g.alive) for (const r of g.netVeh || []) v.push([g.nid, ...r]);
     const d = []; const mine = packDrone(myDrone()); if (mine) d.push([id(X.player()), ...mine]);
     for (const g of remotes) if (g && g.alive && g.netDrone) d.push([g.nid, ...g.netDrone]);
     for (const q of squadDroneList()) d.push([id(q.owner), ...packDrone(q)]);
     // (the mission, twice a second: its words, its marks, its things — missions.js)
     misT = (misT + 1) % 5; const m = misT === 1 && X.mission ? X.mission() : null;
-    R.send(m ? { t: "snap", u, s: shots.splice(0), d, m } : { t: "snap", u, s: shots.splice(0), d });
+    R.send(m ? { t: "snap", u, s: shots.splice(0), d, v, m } : { t: "snap", u, s: shots.splice(0), d, v });
     // (who's who, every few seconds: a guest who joins late learns every name)
     namesT -= 0.1; if (namesT <= 0) { namesT = 2; R.send({ t: "names", m: [[id(X.player()), myName()], ...remotes.filter(u => u && u.tagName).map(u => [id(u), u.tagName])] }); }
   } else {
     const p = X.player(); if (!p) return;
-    R.send({ t: "me", p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, re: reT > 0 ? (reT -= 0.1, 1) : 0, g: X.gunKey(), dr: packDrone(myDrone()) || 0 });
+    R.send({ t: "me", p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, re: reT > 0 ? (reT -= 0.1, 1) : 0, g: X.gunKey(), dr: packDrone(myDrone()) || 0, ab: p.aboard ? 1 : 0, vh: myVehicles() });
   }
 }
 
@@ -197,5 +203,33 @@ function drawDrones(dt) {
     D.t += dt; if (D.t > 1 || X.S.over) { D.m.gone(); DRONES.delete(n); continue; }
     const g = D.m.g; g.position.lerp(D.p, k); if (g.position.distanceTo(D.p) > 15) g.position.copy(D.p); g.quaternion.slerp(D.q, k);
     D.m.spin(dt); D.m.snd.at(g.position, 20, 0.5);
+  }
+}
+
+// ---- a man in a vehicle: not drawn standing where he sits (over the seat, or up in the sky with a helicopter), his gun
+// and gloves with him; drawn again when he's out
+function inside(u, on) { if (!!u.netIn === on) return; u.netIn = on;
+  u.op.root.visible = !on; for (const o of [u.op.gun, u.op.slung, ...Object.values(u.op.gloves || {})]) if (o) o.visible = !on; }
+// ---- the other players' vehicles out in the field: each drawn where it's said to be, its rotors turning, its turret
+// laid, its engine heard; gone two seconds after the last word of it (back on its bay, or lost)
+const VEH = new Map();   // by owner and kind
+function vehSeen(n, r) {
+  if (!Array.isArray(r) || r.length < 12 || typeof r[0] !== "string") return;
+  const key = n + ":" + r[0]; let P = VEH.get(key);
+  if (!P) { const m = proxyVehicle(r[0]); if (!m) return; P = { m, p: new THREE.Vector3(r[1], r[2], r[3]), q: new THREE.Quaternion(r[4], r[5], r[6], r[7]).normalize(), spin: 0 };
+    m.m.g.position.copy(P.p); m.m.g.quaternion.copy(P.q); VEH.set(key, P); }
+  P.p.set(r[1], r[2], r[3]); P.q.set(r[4], r[5], r[6], r[7]).normalize(); P.rpm = +r[8] || 0; P.tur = +r[9] || 0; P.gun = +r[10] || 0; P.spd = +r[11] || 0; P.t = 0;
+}
+function drawVehicles(dt) {
+  const k = 1 - Math.exp(-dt * 10);
+  for (const [key, P] of VEH) {
+    P.t += dt; if (P.t > 2 || X.S.over) { P.m.gone(); VEH.delete(key); continue; }
+    const M = P.m.m, g = M.g; g.position.lerp(P.p, k); if (g.position.distanceTo(P.p) > 20) g.position.copy(P.p); g.quaternion.slerp(P.q, k);
+    if (P.m.air) { P.spin += P.rpm * dt * 27; if (M.rotor) M.rotor.rotation.y = P.spin; if (M.tail && M.tailAxis) M.tail.rotateOnAxis(M.tailAxis, dt * 90 * P.rpm);
+      P.m.snd.at(g.position, 0, 0.3 * P.rpm, Math.max(0.05, P.rpm)); }
+    else { if (M.tur) M.tur.rotation.y = P.tur; if (M.mant) M.mant.rotation.x = -P.gun;
+      if (M.wheels) { P.roll = (P.roll || 0) + P.spd / (M.wheelR || 0.465) * dt; for (const w of M.wheels) w.w.rotation.x = P.roll; }
+      if (M.tracks) for (const t of M.tracks) t.move(P.spd * dt);
+      P.m.snd.at(g.position, P.spd, P.spd > 0.5 ? 0.45 : 0.15, P.m.k === "tank" ? 0.55 : P.m.k === "m113" ? 1 : 1.8); }
   }
 }

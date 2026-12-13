@@ -70,6 +70,25 @@ export function initDrive(ctx) {
   if (MOTOR.tank) lot();
 }
 export const driving = () => !!DV.in;
+// co-op: the vehicles of this battle that are out (driven, or off their bay or pad), to be drawn on the others' screens
+// — each player keeps his own motor pool, so only what's moving shows up on theirs: [kind, x, y, z, qx, qy, qz, qw,
+// rotor, turret, gun, speed]
+const r2 = v => Math.round(v * 100) / 100;
+export function myVehicles() {
+  const out = []; if (!B) return out;
+  for (const k of ["tank", ...CARS, "heli", "bird"]) { const v = DV[k]; if (!v || !v.alive || !v.m) continue;
+    const h = spot(k), g = v.m.g; if (DV.in !== v && (!h || Math.hypot(g.position.x - h.x, g.position.z - h.z) < 4)) continue;
+    const q = g.quaternion; out.push([k, r2(g.position.x), r2(g.position.y), r2(g.position.z), r2(q.x), r2(q.y), r2(q.z), r2(q.w), r2(v.rpm || 0), r2(v.tur || 0), r2(v.gun || 0), r2(Math.abs(v.speed || 0))]); }
+  return out;
+}
+// a stand-in for another player's vehicle: the same model as his, and its engine heard
+export function proxyVehicle(k) {
+  if (!B) return null;
+  const m = k === "heli" ? V.hawk() : k === "bird" ? V.bird() : k === "tank" ? V.tank() : CAR[k] ? V.car(k, C.vehicleFit(k)) : null; if (!m) return null;
+  B.scene.add(m.g);
+  const snd = FX.engineLoop(k === "heli" || k === "bird" ? "heli" : k === "tank" ? "tank" : CAR[k].snd);
+  return { m, snd, air: k === "heli" || k === "bird", k, gone() { snd.stop(); B.scene.remove(m.g); } };
+}
 
 // ---------------------------------------------------------------------------------------------------- the pad, the lot
 function canvasTex(w, h, draw) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }

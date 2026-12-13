@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.64",
+  "date": "2026-12-13",
+  "title": "Co-op: see each other's vehicles",
+  "notes": [
+   "In co-op you see the other players' helicopters, Humvees, pickups, M113s and tanks out in the field, rotors turning, turrets laid and engines heard",
+   "A man in a vehicle is no longer drawn standing in the air (or flying up into the sky with his helicopter): he's inside it"
+  ]
+ },
+ {
   "v": "0.3.63",
   "date": "2026-12-13",
   "title": "Choose your microphone",
