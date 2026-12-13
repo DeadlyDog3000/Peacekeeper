@@ -379,9 +379,9 @@ function tankUpdate(T, dt) {
   T.mant.rotation.x = -Math.atan2(to.y, Math.hypot(to.x, to.z));
   const on = Math.abs(dd) < 0.03;
   if (on && T.reload <= 0) { T.reload = 9 + R() * 4; mainGun(T); }
-  // (the coaxial machine gun: bursts of eight)
+  // (the coaxial machine gun: long, steady fire while it's laid on him, a short breath every thirty rounds or so)
   T.coax -= dt;
-  if (Math.abs(dd) < 0.12 && T.coax <= 0) { if (T.coaxN <= 0) { T.coaxN = 8; } T.coax = 0.09; if (--T.coaxN <= 0) T.coax = 1.4 + R(); mg(T.muzzle.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.4, 0, 0)), T.aim.chest, 0.018, T, 28); }
+  if (Math.abs(dd) < 0.12 && T.coax <= 0) { if (!(T.coaxN > 0)) { T.coaxN = 25 + Math.floor(R() * 15); } T.coax = 0.09; if (--T.coaxN <= 0) T.coax = 0.4 + R() * 0.4; mg(T.muzzle.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.4, 0, 0)), T.aim.chest, 0.018, T, 28); }
 }
 function mainGun(T) {
   const m = T.muzzle.getWorldPosition(new THREE.Vector3()), dir = new THREE.Vector3(0, 0, 1).transformDirection(T.muzzle.matrixWorld);

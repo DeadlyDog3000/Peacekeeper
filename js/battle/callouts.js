@@ -39,6 +39,7 @@ const kind = ev => ev.startsWith("contact") ? "contact" : ev;
 export function say(u, ev, p = 1) {
   if (!B || !u || !u.alive || u.isPlayer || u.remote || u.proxy || u.captive || Math.random() > p) return false;
   const side = sideOf(u), group = side === "en" ? "en" : "them", t = now();
+  if (side === "en") return false;
   if (u.team === "red" && ev.startsWith("contact")) ev = "contact";
   if (!N[side][ev]) return false;
   // (one thing at a time from each man; two voices at most from a side at once; the same call not again too soon)

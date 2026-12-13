@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.51",
+  "date": "2026-12-13",
+  "title": "Assault marker, quiet squad, steady tank fire",
+  "notes": [
+   "An assault's marker goes once the squad is in cover round the place, not only when they're standing on it",
+   "Your own squad no longer calls out; the enemy still does",
+   "The enemy tank's machine gun fires long and steady while it's laid on you, not stop-start bursts of eight"
+  ]
+ },
+ {
   "v": "0.3.50",
   "date": "2026-12-13",
   "title": "Co-op on every front, quieter callouts",

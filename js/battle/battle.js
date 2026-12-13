@@ -1366,7 +1366,9 @@ function markers() {
   // (and once reached it's done with for good: the mark doesn't come back when you walk on, and an assault with no one
   //  left near the place settles into holding it)
   { const om = $("orderMark"), at = S.sq.at, men = at ? units.filter(o => o.man && o.alive) : [];
-    const there = at && (at.distanceTo(player.pos) < 8 || (men.length && men.filter(o => o.pos.distanceTo(at) < 7).length * 2 > men.length));
+    // (an assault's men go to cover round the place, up to 14 m off it: there once most are in their spots or near it)
+    const arrived = o => o.pos.distanceTo(at) < (S.sq.mode === "assault" || S.sq.mode === "clear" ? 15 : 7) || (o.ai.spot && o.ai.spot.distanceTo(o.pos) < 3 && o.ai.spot.distanceTo(at) < 16);
+    const there = at && (at.distanceTo(player.pos) < 8 || (men.length && men.filter(arrived).length * 2 > men.length));
     if (there) S.sq.reached = at;
     if (at && S.sq.reached === at && S.sq.mode === "assault" && !units.some(o => o.team === "red" && o.alive && !o.captive && o.pos.distanceTo(at) < 35)) { S.sq.mode = "hold"; toast("SQUAD · POSITION TAKEN · HOLDING"); }
     const show = !!at && !!men.length && S.sq.mode !== "follow" && S.sq.mode !== "hold" && S.sq.reached !== at; om.classList.toggle("on", show);
