@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.69",
+  "date": "2026-12-13",
+  "title": "A light in the dark",
+  "notes": [
+   "Your weapon light now comes on by itself when you go somewhere dark, like into a house or a block of flats, and goes off again when you step back out into the open. It still comes on at dusk as before, and L still turns it off or on whenever you like (a light has to be fitted to the gun at the gunsmith)"
+  ]
+ },
+ {
   "v": "0.3.68",
   "date": "2026-12-13",
   "title": "The boot and the handset",

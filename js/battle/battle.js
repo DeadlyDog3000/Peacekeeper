@@ -1077,9 +1077,16 @@ function playerUpdate(dt) {
 // the weapon light: a cone from its lamp, the one light moved to whichever gun is out. A man of theirs looking into it
 // from close by can't see to shoot straight (S.blind, read where they aim)
 const LAMP = { on: false, l: null, o: new THREE.Vector3(), d: new THREE.Vector3() };
+// (how shut in he is: of nine looks up and round from his head — straight up and eight about it, halfway to the sky —
+//  how many meet a roof, a ceiling or a wall within 14 m. Indoors it's all nine; out in a street, three or four)
+const COVER_DIRS = [new THREE.Vector3(0, 1, 0), ...Array.from({ length: 8 }, (_, i) => new THREE.Vector3(Math.sin(i * Math.PI / 4) * 0.64, 0.77, Math.cos(i * Math.PI / 4) * 0.64).normalize())];
+const _co = new THREE.Vector3();
+function covered(u) { if (!u || !u.alive || u.aboard) return 0; _co.set(u.pos.x, u.pos.y + 1.5, u.pos.z); let n = 0; for (const d of COVER_DIRS) if (cast(_co, d, 14, u, false).point) n++; return n; }
 function updateLamp(dt) {
-  // (it comes on by itself as the light goes, and off at dawn; L still turns it off or on in between)
-  { const n = night(), dk = n > 0.55 ? 1 : n < 0.4 ? 0 : LAMP.dk; if (dk !== LAMP.dk) { if (LAMP.dk !== undefined || dk) LAMP.on = !!dk; LAMP.dk = dk; } }
+  // (it comes on by itself where it's dark — as the light goes, or under a roof indoors — and off again in the light;
+  //  L still turns it off or on in between)
+  if ((LAMP.inT = (LAMP.inT || 0) - dt) <= 0) { LAMP.inT = 0.25; const c = covered(player); LAMP.in = c >= 8 ? true : c <= 6 ? false : !!LAMP.in; }
+  { const n = night(), dk = n > 0.55 || LAMP.in ? 1 : n < 0.4 ? 0 : LAMP.dk; if (dk !== LAMP.dk) { if (LAMP.dk !== undefined || dk) LAMP.on = !!dk; LAMP.dk = dk; } }
   const u = player, st = u.gun, info = u.op.info, on = LAMP.on && u.alive && !!st.light && !!info.lamp && !driving() && !u.aboard && u.op.lower < 0.8;   // (at the low ready too: off only with the gun right down)
   if (info.lamp) info.lamp.material.emissiveIntensity = on ? 6 : 0.06;
   if (!LAMP.l) { if (!on) return; LAMP.l = new THREE.SpotLight(0xf2f6ff, 0, 60, 0.3, 0.55, 1.4); LAMP.l.castShadow = false; scene.add(LAMP.l, LAMP.l.target); }
