@@ -1046,6 +1046,62 @@ function roadside(stat) {
   fuelStation(stat, roadX(z) + side * 13.5, z, side > 0 ? -Math.PI / 2 : Math.PI / 2, rng() < 0.15 + TH.ruin * 1.5);
   RESV.push({ x: roadX(z) + side * 13.5, z, hw: 7, hd: 9 });
 }
+// out in the fields on their side, a big ruin to fight through. In the east the collective farm's cowshed: a long
+// shed of white brick, windows high in every bay, gone to ruin since the farm closed and then shelled, bays fallen in,
+// its roof gone but for a few of the concrete beams and a corner of the asbestos sheets, one beam down across the floor,
+// rubble heaped under the breaches; its big doorways open at both ends. In Yemen the highland watchtower of mud brick,
+// round, three storeys banded white, its crown of merlons, in its walled yard half fallen
+function lmPiece(g, solid, mat, x0, x1, y0, y1, z0, z1, kind = "wall") { if (x1 - x0 < 0.02 || y1 - y0 < 0.02) return;
+  add(g, boxGeo(x1 - x0, y1 - y0, z1 - z0), mat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); solid((x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2, y0, y1, kind); }
+function rubble(g, mat, x, z, r, n) { for (let i = 0; i < n; i++) { const a = R(0, 6.28), d = r * Math.sqrt(rng()), b = add(g, boxGeo(R(0.2, 0.7), R(0.12, 0.4), R(0.2, 0.55)), mat, x + Math.cos(a) * d, R(0.02, 0.25) * (1 - d / r) + 0.05, z + Math.sin(a) * d);
+  b.rotation.set(R(-0.4, 0.4), R(0, 3), R(-0.4, 0.4)); } }
+function cowshed(stat, x, z, ry) {
+  const L = 30, D = 10, H = 3.3, T = 0.3, { g, solid, cover } = lmAt(stat, x, z, ry, L / 2, D / 2);
+  const brick = pbr("white_rough_plaster", { color: 0xc4beb2 }), conc = pbr("white_rough_plaster", { color: 0x8f8c84 }), sheet = pbr("grey_roof_01", { side: THREE.DoubleSide }), P = (...a) => lmPiece(g, solid, brick, ...a);
+  add(g, boxGeo(L + 0.4, 1.2, D + 0.4), conc, 0, -0.62, 0); add(g, boxGeo(L - 2 * T, 0.06, D - 2 * T), conc, 0, 0.0, 0);
+  // (the long walls, bay by bay: a window high in each, some bays fallen to a stump; rubble under them)
+  for (const s of [-1, 1]) { const z0 = s > 0 ? D / 2 - T : -D / 2, z1 = z0 + T;
+    for (let i = 0; i < 10; i++) { const x0 = -L / 2 + i * 3, broke = rng() < 0.22;
+      if (broke) { const hb = R(0.5, 1.3); P(x0, x0 + 3, 0, hb, z0, z1); rubble(g, brick, x0 + 1.5, s * (D / 2 + 0.9), 1.6, 9); rubble(g, brick, x0 + 1.5, s * (D / 2 - 1.0), 1.3, 6); cover(x0 + 1.5, s * (D / 2 - 0.9)); continue; }
+      const top = rng() < 0.3 ? R(2.0, H - 0.2) : H;
+      P(x0, x0 + 0.9, 0, top, z0, z1); P(x0 + 0.9, x0 + 2.1, 0, 1.6, z0, z1); if (top > 2.7) P(x0 + 0.9, x0 + 2.1, 2.6, top, z0, z1); P(x0 + 2.1, x0 + 3, 0, top, z0, z1);
+      add(g, boxGeo(1.2, 0.08, T + 0.1), conc, x0 + 1.5, 1.6, (z0 + z1) / 2);
+      if (i % 2 === 0) cover(x0 + 1.5, s * (D / 2 - 0.9)); } }
+  // (the ends: the great doorway in each, its lintel; the gable over one end standing, the other's fallen)
+  for (const e of [-1, 1]) { const x0 = e > 0 ? L / 2 - T : -L / 2, x1 = x0 + T;
+    P(x0, x1, 0, H, -D / 2, -1.7); P(x0, x1, 0, H, 1.7, D / 2); if (e < 0) P(x0, x1, 3.05, H, -1.7, 1.7); else rubble(g, brick, e * (L / 2 + 1), 0, 1.8, 10);
+    add(g, boxGeo(T + 0.06, 0.2, 3.6), conc, (x0 + x1) / 2, 3.05, 0); }
+  { const gb = add(g, gableGeo(D, 1.6), brick, -L / 2 + T / 2, H, 0); gb.rotation.y = -Math.PI / 2; const gb2 = add(g, gableGeo(D, 1.6), brick, -L / 2 + T / 2 - 0.01, H, 0); gb2.rotation.y = Math.PI / 2; }
+  // (the roof beams that stayed, one fallen; a corner of the sheets on them)
+  for (let i = 1; i < 10; i++) { const bx = -L / 2 + i * 3; if (rng() < 0.45 && i !== 1) continue; add(g, boxGeo(0.28, 0.42, D + 0.3), conc, bx, H + 0.21, 0); }
+  { const f = add(g, boxGeo(0.28, 0.42, D * 0.95), conc, L * 0.18, 1.6, 0.4); f.rotation.x = 0.36; solid(L * 0.18, 0.4, 0.2, D * 0.45, 0, 1.0, "wall"); }
+  for (const s of [-1, 1]) { const r = add(g, boxGeo(7.6, 0.04, D / 2 + 0.5, 2), sheet, -L / 2 + 4, H + 0.42 + 0.8, s * (D / 4 + 0.1)); r.rotation.x = s * 0.3; }
+  for (let i = 0; i < 5; i++) { const sh = add(g, boxGeo(R(1, 1.8), 0.03, R(1.2, 2), 2), sheet, R(-L / 3, L / 3), R(0.05, 0.4), R(-D / 3, D / 3)); sh.rotation.set(R(-0.3, 0.3), R(0, 3), R(-0.3, 0.3)); }
+  // (the feeding passage's kerbs down the middle, a rusted water trough)
+  for (const s of [-1, 1]) add(g, boxGeo(L - 4, 0.3, 0.2), conc, 0, 0.15, s * 1.2);
+  add(g, boxGeo(3, 0.5, 0.6), TRIM.metal, -6, 0.25, -3.2); solid(-6, -3.2, 1.5, 0.3, 0, 0.5, "metal");
+  cover(-L / 2 - 1, 2.5); cover(L / 2 + 1, -2.5);
+}
+function watchtower(stat, x, z, ry) {
+  const { g, solid, cover } = lmAt(stat, x, z, ry, 3.4, 3.4), mud = pbr("white_rough_plaster", { color: 0xb08a66 }), gy = GYPSUM(), Ht = 11;
+  add(g, new THREE.CylinderGeometry(3.4, 3.6, 1.4, 20), pbr("white_rough_plaster", { color: 0x9a8a74 }), 0, -0.55, 0);
+  add(g, new THREE.CylinderGeometry(2.8, 3.3, Ht, 20), mud, 0, Ht / 2, 0);
+  for (const [yy, r] of [[3.6, 3.16], [7.2, 3.0], [Ht - 0.15, 2.84]]) add(g, new THREE.CylinderGeometry(r, r, 0.24, 20), gy, 0, yy, 0);
+  for (const [yy, k] of [[2.0, 3.2], [5.4, 3.05], [8.9, 2.9]]) for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + (yy > 5 ? Math.PI / 4 : 0); if (yy < 3 && i === 0) continue;
+    archWin(g, Math.sin(a) * (k + 0.01), yy, Math.cos(a) * (k + 0.01), a, 0.45, 0.75, gy, yy > 5 ? QAMAR() : null); }
+  archWin(g, 0, 1.0, 3.28, 0, 1.0, 1.9, gy, null); add(g, boxGeo(0.96, 1.88, 0.06), pbr("weathered_planks", { color: 0x6a4a2a }), 0, 1.0, 3.3);
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; add(g, boxGeo(0.55, 0.75, 0.4), mud, Math.sin(a) * 2.6, Ht + 0.37, Math.cos(a) * 2.6, a); add(g, boxGeo(0.6, 0.1, 0.45), gy, Math.sin(a) * 2.6, Ht + 0.78, Math.cos(a) * 2.6, a); }
+  solid(0, 0, 3.1, 3.1, -1, Ht + 0.8);
+  // (the yard round it: mud walls a little over head height, the gate toward the road, stretches fallen)
+  const W = 9, Dd = 8, WH = 2.3, P = (...a) => lmPiece(g, solid, mud, ...a);
+  const run = (ax, az, bx, bz) => { const along = Math.abs(bx - ax) > Math.abs(bz - az), n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2.2);
+    for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, x0 = ax + (bx - ax) * t0, x1 = ax + (bx - ax) * t1, z0 = az + (bz - az) * t0, z1 = az + (bz - az) * t1, h = rng() < 0.2 ? R(0.4, 1.2) : WH + R(-0.15, 0.15);
+      if (along) P(Math.min(x0, x1), Math.max(x0, x1), 0, h, z0 - 0.25, z0 + 0.25); else P(x0 - 0.25, x0 + 0.25, 0, h, Math.min(z0, z1), Math.max(z0, z1));
+      if (h < 1.3) rubble(g, mud, (x0 + x1) / 2, (z0 + z1) / 2, 1.2, 5); } };
+  run(-W, -Dd, W, -Dd); run(-W, -Dd, -W, Dd); run(W, -Dd, W, Dd); run(-W, Dd, -1.8, Dd); run(1.8, Dd, W, Dd);
+  cover(-W + 1, -Dd + 1); cover(W - 1, -Dd + 1); cover(-W + 1, Dd - 1); cover(W - 1, Dd - 1); cover(-W - 1, 0); cover(W + 1, 0);
+}
+const outpost = (stat, x, z, ry = 0) => { if (WATER && Math.abs(z - WATER.z) < WATER.w + 20) return; (ME ? watchtower : cowshed)(stat, x, z, ry); RESV.push({ x, z, hw: ME ? 10 : 16, hd: ME ? 9 : 16 }); };
 // (where they stand: the south end of the town, the way the squad comes in, beside the road; never on the river)
 // (which: s the shop, c the chapel, w the water tower — a village has all three, a farm its tower, a hamlet its shop and
 //  chapel, the open fields the chapel alone out on them)
@@ -1425,7 +1481,7 @@ function farm(stat) {
   fence(stat, 62, -50, 62, -6); fence(stat, 62, -50, 88, -50); fence(stat, 62, -6, 88, -6, 0.3, [75, -28]);
   for (let x = -66; x <= -46; x += 5) for (let z = -40; z <= 40; z += 6) PLANT.push([x + R(-0.6, 0.6), z + R(-0.6, 0.6), rng() < 0.7 ? "oak" : "birch", R(5, 7.5)]);
   sandbags(stat, roadX(-20) + 5, -20, 0.1, 3.2); sandbags(stat, -36, 20, -0.3, 3.2); sandbags(stat, 8, 22, 0.2, 3.6);
-  landmarks(stat, "w");
+  landmarks(stat, "w"); outpost(stat, 40, 66);
   checkpoint(stat);
 }
 function fields(stat) {
@@ -1440,7 +1496,7 @@ function fields(stat) {
   house(stat, -24, 48, Math.PI / 2, { ruined: rng() < 0.6 }); HOUSES.push(new THREE.Vector3(-24, 0, 48));
   barn(stat, 36, 2, { hw: 5, hd: 9 }); shed(stat, 22, 46, 0.2); shed(stat, -38, -6, 1.4);
   for (let i = 0; i < 14; i++) { const x = R(-80, 80), z = R(-60, 60); if (Math.abs(x - roadX(z)) < 10 || Math.abs(z - tz) < 6 || Math.abs(z - 34) < 5 || Math.abs(z + 34) < 5) continue; bales(stat, x, z, R(0, 3), rng() < 0.5 ? 1 : 2); }
-  landmarks(stat, "c");
+  landmarks(stat, "c"); outpost(stat, roadX(66) + 42, 66);
   checkpoint(stat);
 }
 function hamlet(stat) {
@@ -1455,7 +1511,7 @@ function hamlet(stat) {
   bales(stat, 12, -14, 0.4, 3); bales(stat, -10, 18, 1.2, 2);
   for (let i = 0; i < 18; i++) { const x = R(-70, 70), z = R(-50, 60); if (Math.abs(x - roadX(z)) < 8 || HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 10)) continue; PLANT.push([x, z, rng() < 0.6 ? "oak" : "birch", R(8, 13)]); }
   sandbags(stat, roadX(-10) + 5, -10, 0.1, 3.2); sandbags(stat, -26, 16, 0.3, 3.2); sandbags(stat, 30, 24, -0.2, 3.4);
-  landmarks(stat, "sc");
+  landmarks(stat, "sc"); outpost(stat, roadX(66) - 38, 66);
   checkpoint(stat);
 }
 
