@@ -14,7 +14,7 @@ import { getWar, lastWar, keepBeating, room, newCode, deployTo, LIVE, STALE, tes
 import * as LB from "./lobby.js";
 import { watchSpeed } from "./browser.js";
 import * as W from "./war.js";
-import { NATIONS, NATION, ME, FRONT, FRONTS, nk, played, setNation } from "./nation.js";
+import { NATIONS, NATION, ME, FRONT, FRONT_ID, FRONTS, nk, played, setNation } from "./nation.js";
 import { flagCanvas } from "./flags.js";
 
 const $ = id => document.getElementById(id);
@@ -84,16 +84,21 @@ document.querySelector(".tab.on").dataset.was = "map";
 // went. The enemy attacks in both: a town's garrison holds out two minutes, then calls for reinforcements (a card at
 // the top right, wherever you are in the menu, with a button to go)
 await loadProjection(); await W.loadPoints();
-const MODE_KEY = nk("peacekeeper.warmode");
-// (the global war is the eastern front's only: the newer fronts are each player's own war, alone or co-op)
+// (the newer fronts' choice kept afresh: it was solo only, saved as such, until their wars went on the server)
+const MODE_KEY = FRONT_ID === "east" ? nk("peacekeeper.warmode") : nk("peacekeeper.warmode.shared");
+// (every front has its global war; a server from before the other fronts had one only knows the eastern front's, and then
+// the others are each player's own war, alone or co-op)
 let mode = !FRONT.global ? "solo" : (() => { try { return localStorage.getItem(MODE_KEY) || "global"; } catch { return "global"; } })();
 if (!FRONT.global) for (const b of document.querySelectorAll('[data-war="global"]')) b.hidden = true;
 // (the global war as the server last told it, its clock against ours)
 let GLOBAL = null, skew = 0;
-const fromServer = w => { if (!w || !w.points || !FRONT.global) return; GLOBAL = { own: { ...Object.fromEntries(W.POINTS.map(p => [p.id, p.start])), ...w.points }, ops: w.ops || {}, war: w.war || 1, history: w.history || [], online: w.online };
+const fromServer = w => { if (!w || !w.points || !FRONT.global || (w.front || "east") !== FRONT_ID) return; GLOBAL = { own: { ...Object.fromEntries(W.POINTS.map(p => [p.id, p.start])), ...w.points }, ops: w.ops || {}, war: w.war || 1, history: w.history || [], online: w.online };
   if (w.now) skew = w.now - Date.now(); };
 fromServer(lastWar());
 fromServer(await Promise.race([getWar(), new Promise(r => setTimeout(r, 1500))]));
+// (a newer front with no war on the server: solo only)
+const noGlobal = () => !FRONT.global || (FRONT_ID !== "east" && !GLOBAL);
+if (noGlobal()) { mode = "solo"; for (const b of document.querySelectorAll('[data-war="global"]')) b.hidden = true; }
 const war = () => mode === "global" && GLOBAL ? GLOBAL : W.solo();
 const clock = () => mode === "global" ? Date.now() + skew : Date.now();
 const big = buildMap($("bigMap"), { big: true, onPick: p => pick(p), onHover: p => p && hoverLine(p) });
@@ -140,7 +145,7 @@ function battles() {
 const showBattles = on => { $("battleList").hidden = !on; $("wmBattles").setAttribute("aria-expanded", String(on)); $("wmBattles").classList.toggle("on", on); $("blRows").dataset.k = ""; battles(); };
 $("wmBattles").onclick = () => showBattles($("battleList").hidden);
 $("blClose").onclick = () => showBattles(false);
-function setMode(m) { if (!FRONT.global) m = "solo"; mode = m; try { localStorage.setItem(MODE_KEY, m); } catch {}
+function setMode(m) { if (noGlobal()) m = "solo"; mode = m; try { localStorage.setItem(MODE_KEY, m); } catch {}
   for (const b of document.querySelectorAll("[data-war]")) b.classList.toggle("on", b.dataset.war === m);
   $("coopBox").hidden = m === "global"; redraw(true); }
 for (const b of document.querySelectorAll("[data-war]")) b.onclick = () => setMode(b.dataset.war);

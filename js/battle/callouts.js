@@ -48,7 +48,7 @@ export function say(u, ev, p = 1) {
   const P = B.player(); if (!P || P.pos.distanceTo(u.pos) > (side === "en" ? 60 : 70)) return false;
   if (u.vox === undefined) u.vox = (u.idx ?? Math.floor(Math.random() * 3)) % 3;
   const l = Math.floor(Math.random() * N[side][ev]), b = BUF[`${side}_${ev}_${l}_${u.vox}`]; if (!b) return false;
-  const src = FX.playBuf(b, u.pos.clone().setY(u.pos.y + 1.6), side === "en" ? 1.05 : 0.95, 75); if (!src) return false;
+  const src = FX.playBuf(b, u.pos.clone().setY(u.pos.y + 1.6), side === "en" ? 1.05 : 0.95, 45); if (!src) return false;
   last[kk] = t + (WAIT[kind(ev)] ?? 4); u.sayT = t + b.duration + 1.2; talkingNow[group]++;
   src.onended = () => { talkingNow[group] = Math.max(0, talkingNow[group] - 1); };
   if (side === "en" && EN[ev]) subtitle(u.name, EN[ev][l]);

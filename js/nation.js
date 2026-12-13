@@ -21,7 +21,7 @@ export const ARMOURY = {
 export const FRONTS = {
   east: { name: "EASTERN FRONT", ours: "UKRAINE", theirs: "RUSSIA", global: true, geo: "../data/world.js", points: "data/points.json", proj: "data/proj-world.json",
     enemy: { name: "RUSSIAN FORCES", flag: "ru", looks: [{ camo: "flecktarn", cover: 0x4a5240 }], gun: "akm", sniper: "svd" } },
-  yemen: { name: "YEMEN", ours: "THE COALITION", theirs: "THE HOUTHIS", lat: 15, near: 1.0, geo: "../data/world.js", points: "data/points-yemen.json", proj: "data/proj-world.json",
+  yemen: { name: "YEMEN", ours: "THE COALITION", theirs: "THE HOUTHIS", global: true, lat: 15, near: 1.0, geo: "../data/world.js", points: "data/points-yemen.json", proj: "data/proj-world.json",
     enemy: { name: "HOUTHI FIGHTERS", flag: null, looks: [{ camo: "olive", wrap: "shemagh_rw", vest: "rig" }, { camo: "khaki", wrap: 0x6e6448, vest: "rig" }, { camo: "woodland", wrap: "shemagh_rw", vest: "rig" }, { camo: "khaki", wrap: 0x2a2b2c, vest: "rig" }], gun: "akm", sniper: "mosin" } },
 };
 const Q = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();

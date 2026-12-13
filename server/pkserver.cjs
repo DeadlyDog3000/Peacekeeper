@@ -1,5 +1,7 @@
 // PEACEKEEPER — the game's server: the war everyone fights in, and the rooms co-op squads meet in.
 //
+//   Every war call takes the front it's for (?front=yemen, or front in the body): each front has its own war, the
+//   eastern front's when none is named (the games from before the other fronts had one)
 //   GET  /pk/war            the war town by town: who holds each (points), the battles under way there (ops: an
 //                           enemy assault holding out or calling for help, or an attack of ours), the server's clock,
 //                           how many are in the theatre, which war this is and how the last ended
@@ -31,55 +33,75 @@
 const http = require("http"), fs = require("fs"), path = require("path"), crypto = require("crypto");
 // (the caller's address, for the rate limit: behind Caddy on this machine, the last X-Forwarded-For — Caddy's own entry)
 const ipOf = req => { const a = req.socket.remoteAddress || "x"; if (/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(a)) { const f = String(req.headers["x-forwarded-for"] || "").split(",").map(s => s.trim()).filter(Boolean); if (f.length) return f[f.length - 1]; } return a; };
-const PORT = +process.env.PK_PORT || 47820, FILE = path.join(__dirname, "war.json");
-
-// the towns: beside this file on the server, or the game's own copy
-const PFILE = [path.join(__dirname, "points.json"), path.join(__dirname, "..", "data", "points.json")].find(f => fs.existsSync(f));
-const POINTS = JSON.parse(fs.readFileSync(PFILE, "utf8")).map(([id, name, lon, lat, side, sector]) => ({ id, name, at: [lon, lat], start: side, sector }));
-const BY = Object.fromEntries(POINTS.map(p => [p.id, p]));
-const NB = Object.fromEntries(POINTS.map(a => [a.id, POINTS.filter(b => b !== a && Math.hypot((a.at[0] - b.at[0]) * Math.cos(48 * Math.PI / 180), a.at[1] - b.at[1]) < 0.62).map(b => b.id)]));
+const PORT = +process.env.PK_PORT || 47820;
 // (PK_FAST: a test server's clocks run this many times faster)
 const F = Math.max(1, +process.env.PK_FAST || 1), HOLD = 2 * 60e3 / F, R = { open: 4 * 60e3 / F, push: 30 * 60e3 / F, fight: 20 * 60e3 / F, every: [20 / F, 40 / F], most: 1 };
-// (a quiet spell after each assault ends, before the next)
-const quiet = now => { WAR.next = Math.max(WAR.next, now + (R.every[0] * 60 + crypto.randomInt(Math.max(1, Math.round((R.every[1] - R.every[0]) * 60)))) * 1000); };
-const onLine = id => NB[id].some(n => WAR.own[n] !== WAR.own[id]);
-const fresh = now => ({ own: Object.fromEntries(POINTS.map(p => [p.id, p.start])), ops: {}, next: now + R.every[0] * 60e3 });
-let WAR = { ...fresh(Date.now()), war: 1, history: [], battles: 0, won: 0, since: Date.now() };
-try { const w = JSON.parse(fs.readFileSync(FILE, "utf8")); if (w && w.own) WAR = { ...WAR, ...w, own: { ...WAR.own, ...w.own }, ops: w.ops || {} }; else if (w) WAR = { ...WAR, war: w.war || 1, history: w.history || [] }; } catch {}
-let dirty = true;
-const save = () => { if (!dirty) return; dirty = false; fs.writeFile(FILE + ".tmp", JSON.stringify(WAR), e => { if (!e) fs.rename(FILE + ".tmp", FILE, () => {}); }); };
-setInterval(save, 15000);
-// a side has won: they're down to three towns, or we are down to eight; written down, and the next war begins
-function checkWon(now) {
-  const ua = POINTS.filter(p => WAR.own[p.id] === "ua").length, ru = POINTS.length - ua;
-  const winner = ru <= 3 ? "ukraine" : ua <= 8 ? "russia" : null; if (!winner) return;
-  WAR.history.unshift({ war: WAR.war, winner, ended: now, battles: WAR.battles }); WAR.history.length = Math.min(WAR.history.length, 10);
-  Object.assign(WAR, fresh(now), { war: WAR.war + 1, battles: 0, won: 0, since: now }); dirty = true;
+// the fronts, each with its towns (beside this file on the server, or the game's own copy), its war file, and its scale
+// (js/nation.js FRONTS: lat, near; js/war.js neighbours)
+const FRONT_DEFS = {
+  east: { points: "points.json", file: "war.json", lat: 48, near: 0.62, close: true },
+  yemen: { points: "points-yemen.json", file: "war-yemen.json", lat: 15, near: 1.0, close: false },
+};
+function makeFront(key, def) {
+  const PFILE = [path.join(__dirname, def.points), path.join(__dirname, "..", "data", def.points)].find(f => fs.existsSync(f));
+  if (!PFILE) return null;
+  const POINTS = JSON.parse(fs.readFileSync(PFILE, "utf8")).map(([id, name, lon, lat, side, sector]) => ({ id, name, at: [lon, lat], start: side, sector }));
+  const BY = Object.fromEntries(POINTS.map(p => [p.id, p]));
+  const d = (a, b) => Math.hypot((a.at[0] - b.at[0]) * Math.cos(def.lat * Math.PI / 180), a.at[1] - b.at[1]);
+  // (as js/war.js: the eastern front's towns join those within reach; the newer fronts' also their three nearest, both ways)
+  let NB;
+  if (def.close) NB = Object.fromEntries(POINTS.map(a => [a.id, POINTS.filter(b => b !== a && d(a, b) < def.near).map(b => b.id)]));
+  else { const N = Object.fromEntries(POINTS.map(a => [a.id, new Set(POINTS.filter(b => b !== a && d(a, b) < def.near).map(b => b.id))]));
+    for (const a of POINTS) for (const b of POINTS.filter(b => b !== a).sort((x, y) => d(a, x) - d(a, y)).slice(0, 3)) { N[a.id].add(b.id); N[b.id].add(a.id); }
+    NB = Object.fromEntries(POINTS.map(a => [a.id, [...N[a.id]]])); }
+  // (the side that loses: down to eight towns on the eastern front, to two in five of its first towns on the others)
+  const loseAt = key === "east" ? 8 : Math.max(2, Math.round(POINTS.filter(p => p.start === "ua").length * 0.4));
+  const FILE = path.join(__dirname, def.file);
+  const fresh = now => ({ own: Object.fromEntries(POINTS.map(p => [p.id, p.start])), ops: {}, next: now + R.every[0] * 60e3 });
+  const Fr = { key, POINTS, BY, NB, FILE, loseAt, fresh, dirty: true };
+  Fr.WAR = { ...fresh(Date.now()), war: 1, history: [], battles: 0, won: 0, since: Date.now() };
+  try { const w = JSON.parse(fs.readFileSync(FILE, "utf8")); if (w && w.own) Fr.WAR = { ...Fr.WAR, ...w, own: { ...Fr.WAR.own, ...w.own }, ops: w.ops || {} }; else if (w) Fr.WAR = { ...Fr.WAR, war: w.war || 1, history: w.history || [] }; } catch {}
+  return Fr;
 }
-// time passing, every five seconds: garrisons that held two minutes call for help; calls no one answered lost; the next
-// assault when it's due (on the town of ours with most of their ground round it, more or less)
+const FRONTS = Object.fromEntries(Object.entries(FRONT_DEFS).map(([k, d]) => [k, makeFront(k, d)]).filter(([, f]) => f));
+const frontOf = k => FRONTS[k || "east"] || null;
+const save = Fr => { if (!Fr.dirty) return; Fr.dirty = false; fs.writeFile(Fr.FILE + ".tmp", JSON.stringify(Fr.WAR), e => { if (!e) fs.rename(Fr.FILE + ".tmp", Fr.FILE, () => {}); }); };
+const saveAll = () => { for (const k in FRONTS) save(FRONTS[k]); };
+setInterval(saveAll, 15000);
+// (a quiet spell after each assault ends, before the next)
+const quiet = (Fr, now) => { Fr.WAR.next = Math.max(Fr.WAR.next, now + (R.every[0] * 60 + crypto.randomInt(Math.max(1, Math.round((R.every[1] - R.every[0]) * 60)))) * 1000); };
+const onLine = (Fr, id) => Fr.NB[id].some(n => Fr.WAR.own[n] !== Fr.WAR.own[id]);
+// a side has won: they're down to three towns, or we are down to the front's last few; written down, and the next war begins
+function checkWon(Fr, now) {
+  const WAR = Fr.WAR, ua = Fr.POINTS.filter(p => WAR.own[p.id] === "ua").length, ru = Fr.POINTS.length - ua;
+  const winner = ru <= 3 ? "ukraine" : ua <= Fr.loseAt ? "russia" : null; if (!winner) return;
+  WAR.history.unshift({ war: WAR.war, winner, ended: now, battles: WAR.battles }); WAR.history.length = Math.min(WAR.history.length, 10);
+  Object.assign(WAR, Fr.fresh(now), { war: WAR.war + 1, battles: 0, won: 0, since: now }); Fr.dirty = true;
+}
+// time passing, every five seconds, on every front: garrisons that held two minutes call for help; calls no one answered
+// lost; the next assault when it's due (on the town of ours with most of their ground round it, more or less)
 function tick() {
   const now = Date.now();
-  for (const id in WAR.ops) { const op = WAR.ops[id];
-    if (op.phase === "hold" && now >= op.end) { op.phase = "open"; op.end = now + R.open; dirty = true; }
-    else if (op.phase === "open" && now >= op.end) { if (op.kind === "assault") { WAR.own[id] = "ru"; quiet(now); } delete WAR.ops[id]; dirty = true; } }
-  if (now >= WAR.next && Object.values(WAR.ops).filter(o => o.kind === "assault").length < R.most) {
-    {
-      const ours = POINTS.filter(p => WAR.own[p.id] === "ua" && !WAR.ops[p.id] && onLine(p.id));
-      if (ours.length) { const w = ours.map(p => NB[p.id].filter(n => WAR.own[n] === "ru").length); let r = crypto.randomInt(w.reduce((a, b) => a + b, 0)), i = 0;
+  for (const k in FRONTS) { const Fr = FRONTS[k], WAR = Fr.WAR;
+    for (const id in WAR.ops) { const op = WAR.ops[id];
+      if (op.phase === "hold" && now >= op.end) { op.phase = "open"; op.end = now + R.open; Fr.dirty = true; }
+      else if (op.phase === "open" && now >= op.end) { if (op.kind === "assault") { WAR.own[id] = "ru"; quiet(Fr, now); } delete WAR.ops[id]; Fr.dirty = true; } }
+    if (now >= WAR.next && Object.values(WAR.ops).filter(o => o.kind === "assault").length < R.most) {
+      const ours = Fr.POINTS.filter(p => WAR.own[p.id] === "ua" && !WAR.ops[p.id] && onLine(Fr, p.id));
+      if (ours.length) { const w = ours.map(p => Fr.NB[p.id].filter(n => WAR.own[n] === "ru").length); let r = crypto.randomInt(Math.max(1, w.reduce((a, b) => a + b, 0))), i = 0;
         while (i < w.length - 1 && (r -= w[i]) >= 0) i++;
         WAR.ops[ours[i].id] = { kind: "assault", phase: "hold", end: now + HOLD }; }
+      WAR.next = now + (R.every[0] * 60 + crypto.randomInt(Math.max(1, Math.round((R.every[1] - R.every[0]) * 60)))) * 1000; Fr.dirty = true;
     }
-    WAR.next = now + (R.every[0] * 60 + crypto.randomInt(Math.max(1, Math.round((R.every[1] - R.every[0]) * 60)))) * 1000; dirty = true;
-  }
-  checkWon(now);
+    checkWon(Fr, now); }
 }
 setInterval(tick, 5000); tick();
+// (who's in each theatre: a beat says which front it's from, the eastern front's if it doesn't say)
 const BEATS = new Map(), RESULTS = new Map();
-const online = () => { const now = Date.now(); for (const [k, t] of BEATS) if (now - t > 120e3) BEATS.delete(k); return BEATS.size; };
+const online = key => { const now = Date.now(); let n = 0; for (const [k, b] of BEATS) { if (now - b.t > 120e3) { BEATS.delete(k); continue; } if (b.f === key) n++; } return n; };
 setInterval(() => { const now = Date.now(); for (const [k, t] of RESULTS) if (now - t > 60e3) RESULTS.delete(k); }, 30e3);
 // (the old map's sector holds, for a game from before the towns: each sector's share of its towns that are ours)
-const sectors = () => { const o = {}; for (const p of POINTS) { const s = o[p.sector] || (o[p.sector] = [0, 0]); s[1]++; if (WAR.own[p.id] === "ua") s[0]++; } return Object.fromEntries(Object.entries(o).map(([k, [a, n]]) => [k, Math.round(a / n * 100)])); };
+const sectors = Fr => { const o = {}; for (const p of Fr.POINTS) { const s = o[p.sector] || (o[p.sector] = [0, 0]); s[1]++; if (Fr.WAR.own[p.id] === "ua") s[0]++; } return Object.fromEntries(Object.entries(o).map(([k, [a, n]]) => [k, Math.round(a / n * 100)])); };
 // (who is in a town's battle: the men in each of its rooms, a host still loading in counted; and how many places, four a room)
 function crowd(op) {
   let n = 0, slots = 0; const now = Date.now();
@@ -88,8 +110,8 @@ function crowd(op) {
     else if (c === op.room && op.claim && now - op.claim < 30e3) { n += 1 + (op.waiting || 0); slots += 4; } }
   return { players: n, slots };
 }
-const war = () => ({ points: WAR.own, ops: Object.fromEntries(Object.entries(WAR.ops).map(([k, o]) => [k, { kind: o.kind, phase: o.phase, end: o.end, ...crowd(o) }])), now: Date.now(),
-  online: online(), battles: WAR.battles, won: WAR.won, war: WAR.war, history: WAR.history.slice(0, 5), sectors: sectors(), attacks: {}, open: {} });
+const war = Fr => { const WAR = Fr.WAR; return { front: Fr.key, points: WAR.own, ops: Object.fromEntries(Object.entries(WAR.ops).map(([k, o]) => [k, { kind: o.kind, phase: o.phase, end: o.end, ...crowd(o) }])), now: Date.now(),
+  online: online(Fr.key), battles: WAR.battles, won: WAR.won, war: WAR.war, history: WAR.history.slice(0, 5), sectors: sectors(Fr), attacks: {}, open: {} }; };
 const code5 = () => Array.from(crypto.randomBytes(5), b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
 
 function body(req, max = 4096) { return new Promise((res, rej) => { let n = 0, out = ""; req.on("data", d => { n += d.length; if (n > max) { rej(new Error("too big")); req.destroy(); } else out += d; }); req.on("end", () => { try { res(JSON.parse(out || "{}")); } catch (e) { rej(e); } }); }); }
@@ -100,15 +122,18 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x"), p = url.pathname;
   if (req.method === "OPTIONS") return send(res, 204, {});
   try {
-    if (p === "/pk/war" && req.method === "GET") return send(res, 200, war());
-    if (p === "/pk/beat" && req.method === "POST") { const b = await body(req); if (ID.test(b.id || "")) BEATS.set(b.id, Date.now()); return send(res, 200, war()); }
+    if (p === "/pk/war" && req.method === "GET") { const Fr = frontOf(url.searchParams.get("front")); return Fr ? send(res, 200, war(Fr)) : send(res, 404, { error: "no such front" }); }
+    const b = req.method === "POST" ? await body(req) : {}, Fr = frontOf(typeof b.front === "string" ? b.front : null);
+    if (!Fr) return send(res, 404, { error: "no such front" });
+    const WAR = Fr.WAR, BY = Fr.BY;
+    if (p === "/pk/beat" && req.method === "POST") { if (ID.test(b.id || "")) BEATS.set(b.id, { t: Date.now(), f: Fr.key }); return send(res, 200, war(Fr)); }
     if (p === "/pk/deploy" && req.method === "POST") {
-      const b = await body(req), id = b.point, now = Date.now();
+      const id = b.point, now = Date.now();
       if (!BY[id] || !ID.test(b.id || "")) return send(res, 400, { error: "bad deploy" });
       let op = WAR.ops[id];
-      if (op && op.kind === "assault" && op.phase === "hold") return send(res, 409, { error: "THE GARRISON IS STILL HOLDING", war: war() });
+      if (op && op.kind === "assault" && op.phase === "hold") return send(res, 409, { error: "THE GARRISON IS STILL HOLDING", war: war(Fr) });
       if (!op) {
-        if (WAR.own[id] !== "ru" || !onLine(id)) return send(res, 409, { error: "NOTHING TO FIGHT FOR THERE", war: war() });
+        if (WAR.own[id] !== "ru" || !onLine(Fr, id)) return send(res, 409, { error: "NOTHING TO FIGHT FOR THERE", war: war(Fr) });
         op = WAR.ops[id] = { kind: "push", phase: "open", end: now + R.push };
       } else op.end = Math.max(op.end, now + R.fight);
       // (one battle at the town: its room, hosted by the first in; the next three join him; a fifth starts another)
@@ -117,21 +142,21 @@ const server = http.createServer(async (req, res) => {
       if (hosted || claimed) { const n = hosted ? rm.guests.filter(g => g && g.open).length + (op.waiting || 0) : (op.waiting || 0);
         if (n < 3) { role = "guest"; op.waiting = (op.waiting || 0) + 1; setTimeout(() => { if (op.waiting) op.waiting--; }, 20e3); } }
       if (role === "host") { op.room = code5(); op.claim = now; op.waiting = 0; op.rooms = [...(op.rooms || []).filter(c => ROOMS.has(c)), op.room].slice(-12); }
-      dirty = true;
-      return send(res, 200, { room: op.room, role, kind: op.kind === "assault" ? "defend" : "secure", war: war() });
+      Fr.dirty = true;
+      return send(res, 200, { room: op.room, role, kind: op.kind === "assault" ? "defend" : "secure", war: war(Fr) });
     }
     if (p === "/pk/result" && req.method === "POST") {
-      const b = await body(req), ip = ipOf(req), id = b.point;
+      const ip = ipOf(req), id = b.point;
       if (typeof b.won !== "boolean") return send(res, 400, { error: "bad result" });
       // (a game from before the towns sends a sector: counted, and nothing more)
-      if (!BY[id]) { WAR.battles++; if (b.won) WAR.won++; dirty = true; return send(res, 200, war()); }
-      const op = WAR.ops[id]; if (!op) return send(res, 409, war());
-      if (RESULTS.has(ip)) return send(res, 429, war());
+      if (!BY[id]) { WAR.battles++; if (b.won) WAR.won++; Fr.dirty = true; return send(res, 200, war(Fr)); }
+      const op = WAR.ops[id]; if (!op) return send(res, 409, war(Fr));
+      if (RESULTS.has(ip)) return send(res, 429, war(Fr));
       RESULTS.set(ip, Date.now());
-      if (op.kind === "assault") { if (!b.won) WAR.own[id] = "ru"; quiet(Date.now()); } else if (b.won) WAR.own[id] = "ua";
+      if (op.kind === "assault") { if (!b.won) WAR.own[id] = "ru"; quiet(Fr, Date.now()); } else if (b.won) WAR.own[id] = "ua";
       delete WAR.ops[id];
-      WAR.battles++; if (b.won) WAR.won++; dirty = true; checkWon(Date.now());
-      return send(res, 200, war());
+      WAR.battles++; if (b.won) WAR.won++; Fr.dirty = true; checkWon(Fr, Date.now());
+      return send(res, 200, war(Fr));
     }
     send(res, 404, { error: "not here" });
   } catch (e) { send(res, 400, { error: "bad request" }); }
@@ -272,4 +297,4 @@ function upgrade(req, socket) {
 }
 
 server.listen(PORT, "127.0.0.1", () => console.log(`peacekeeper server on ${PORT}`));
-process.on("SIGTERM", () => { dirty = true; save(); sdirty = true; ssave(); setTimeout(() => process.exit(0), 300); });
+process.on("SIGTERM", () => { for (const k in FRONTS) FRONTS[k].dirty = true; saveAll(); sdirty = true; ssave(); setTimeout(() => process.exit(0), 300); });

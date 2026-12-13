@@ -5,7 +5,10 @@ export const SERVER = Q.get("pkserver") || "https://45-76-245-44.sslip.io";
 // (a random id for this install, only so a player in two tabs is counted once; nothing else is sent with it)
 const ID_KEY = "peacekeeper.id";
 export const myId = (() => { let id = null; try { id = localStorage.getItem(ID_KEY); } catch {} if (!id || !/^[a-z0-9]{8,32}$/.test(id)) { id = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join(""); try { localStorage.setItem(ID_KEY, id); } catch {} } return id; })();
-const WAR_KEY = "peacekeeper.war";
+import { FRONT_ID } from "./nation.js";
+// (each front's war on the server, the eastern front's when no front is named)
+const FQ = FRONT_ID === "east" ? "" : "?front=" + FRONT_ID;
+const WAR_KEY = FRONT_ID === "east" ? "peacekeeper.war" : "peacekeeper.war." + FRONT_ID;
 export const lastWar = () => { try { return JSON.parse(localStorage.getItem(WAR_KEY) || "null"); } catch { return null; } };
 // (test runs never count, never move the war — unless they're pointed at a test server on this machine)
 export const testing = /[?&](god|noai|threat|nonet)/.test(location.search) && !/^http:\/\/127\.0\.0\.1/.test(SERVER);
@@ -32,27 +35,27 @@ async function call(path, body, ms = 4000) {
     LIVE.at = Date.now(); LIVE.status = r.status; if (!r.ok && r.status !== 429) return null; const j = await r.json(); if (j && j.points) try { localStorage.setItem(WAR_KEY, JSON.stringify(j)); } catch {} return j; }
   catch { return null; } finally { clearTimeout(t); }
 }
-export const getWar = () => testing ? Promise.resolve(lastWar()) : call("/pk/war");
-export const beat = () => testing ? Promise.resolve(null) : call("/pk/beat", { id: myId });
+export const getWar = () => testing ? Promise.resolve(lastWar()) : call("/pk/war" + FQ);
+export const beat = () => testing ? Promise.resolve(null) : call("/pk/beat", { id: myId, front: FRONT_ID });
 // (a battle's end that didn't reach the server — the network down as it ended — is kept and sent again, so a town won is
 // never lost on the way; kept for an hour at most, the life of a battle)
 const OWED = "peacekeeper.owed";
 export async function postResult(point, won) {
   if (testing) return null;
-  const j = await call("/pk/result", { id: myId, point, won }, 8000);
-  if (!LIVE.status || LIVE.status === 429) try { localStorage.setItem(OWED, JSON.stringify({ point, won, at: Date.now() })); } catch {}
+  const j = await call("/pk/result", { id: myId, point, won, front: FRONT_ID }, 8000);
+  if (!LIVE.status || LIVE.status === 429) try { localStorage.setItem(OWED, JSON.stringify({ point, won, at: Date.now(), front: FRONT_ID })); } catch {}
   return j;
 }
 export async function payDebts() {
   let o = null; try { o = JSON.parse(localStorage.getItem(OWED) || "null"); } catch {}
   if (!o || testing) return; if (Date.now() - o.at > 3600e3) { try { localStorage.removeItem(OWED); } catch {} return; }
-  const j = await call("/pk/result", { id: myId, point: o.point, won: o.won }, 8000); if (LIVE.status && LIVE.status !== 429) try { localStorage.removeItem(OWED); } catch {}
+  const j = await call("/pk/result", { id: myId, point: o.point, won: o.won, front: o.front || "east" }, 8000); if (LIVE.status && LIVE.status !== 429) try { localStorage.removeItem(OWED); } catch {}
 }
 // into the battle at a town of the global war: its room, and whether this player hosts it or joins it
 export async function deployTo(point) {
   if (testing) return { error: "TEST RUNS DON'T FIGHT IN THE GLOBAL WAR" };
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), 5000);
-  try { const r = await fetch(SERVER + "/pk/deploy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: myId, point }), signal: ac.signal });
+  try { const r = await fetch(SERVER + "/pk/deploy", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: myId, point, front: FRONT_ID }), signal: ac.signal });
     const j = await r.json(); if (j.war) try { localStorage.setItem(WAR_KEY, JSON.stringify(j.war)); } catch {} return j; }
   catch { return { error: STALE ? "THIS APP IS TOO OLD — DOWNLOAD THE NEW ONE" : "THE SERVER CAN'T BE REACHED" }; } finally { clearTimeout(t); }
 }

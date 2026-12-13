@@ -283,9 +283,10 @@ export function playBuf(buf, at, vol = 1, maxD = 60) {
   if (!ctx || !buf || ctx.state !== "running") return null; const d = at ? cam.position.distanceTo(at) : 0; if (d > maxD) return null;
   const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 0.97 + Math.random() * 0.06;
   const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = Math.max(1800, 12000 - d * 160);
-  const g = ctx.createGain(); g.gain.value = vol / (1 + d * 0.07); const p = ctx.createStereoPanner(); if (at) p.pan.value = pan3(at);
+  const near = 0.5 * vol, k = Math.pow(1 + Math.max(0, d - 2) * 0.2, 1.4);
+  const g = ctx.createGain(); g.gain.value = near / k; const p = ctx.createStereoPanner(); if (at) p.pan.value = pan3(at);
   src.connect(lp); lp.connect(g); g.connect(p); p.connect(master);
-  if (verbIn && d > 8) { const vg = ctx.createGain(); vg.gain.value = Math.min(0.5, d / 120) * vol; lp.connect(vg); vg.connect(verbIn); }
+  if (verbIn && d > 8) { const vg = ctx.createGain(); vg.gain.value = Math.min(0.25, d / 160) * near / Math.sqrt(k); lp.connect(vg); vg.connect(verbIn); }
   src.start(); return src;
 }
 // the doors, the gates, the locks and the glass (doors.js)

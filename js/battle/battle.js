@@ -1395,7 +1395,7 @@ function end(won) {
   if (POINT && !GUEST) { if (Q.get("war") === "solo") W.loadPoints().then(() => W.soloResult(POINT, won)).catch(() => {}); else postResult(POINT, won); }
   const secs = Math.round((performance.now() - S.t0) / 1000);
   $("endTitle").textContent = won ? "SECTOR SECURED" : "KILLED IN ACTION"; $("end").classList.toggle("won", won);
-  $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES ${FRONT.global ? "EAST" : "ON"}.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
+  $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES ${FRONT.ours === "UKRAINE" ? "EAST" : "ON"}.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
   const men = units.filter(u => u.man), res = C.settle({ won, banked: true, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER, town: !!Q.get("point"), coop: !!COOP && hadGuests(), squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
   // (back at the base the pack is made up again as it went in; what it cost comes off the pay shown)
   const rs = C.restock(PACK0); if (rs.cost || rs.short) { res.lines.push({ t: `PACK RESTOCKED${rs.bought ? ` · ${rs.bought} BOUGHT AGAIN` : ""}${rs.short ? ` · ${rs.short} NOT AFFORDED` : ""}`, v: -rs.cost }); res.pay -= rs.cost; res.money -= rs.cost; }
@@ -1403,7 +1403,7 @@ function end(won) {
   // the report: who, where, what it was; the stamp; the numbers; the pay, line by line; the squad, each man
   const TOWN = Q.get("point") ? (Q.get("name") || "").toUpperCase() : null, DEF = Q.get("kind") === "defend";
   let sub = TOWN ? (won ? (DEF ? `${TOWN} HOLDS. THE ATTACK IS THROWN BACK.` : `${TOWN} IS OURS. THE LINE MOVES.`) : (DEF ? `${TOWN} HAS FALLEN. THE LINE MOVES BACK.` : `${TOWN} STAYS IN THEIR HANDS.`))
-    : won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES ${FRONT.global ? "EAST" : "ON"}.` : player.alive ? `${VILLAGE} REMAINS IN HOSTILE HANDS.` : `YOU FELL AT ${VILLAGE}. IT REMAINS IN HOSTILE HANDS.`;
+    : won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES ${FRONT.ours === "UKRAINE" ? "EAST" : "ON"}.` : player.alive ? `${VILLAGE} REMAINS IN HOSTILE HANDS.` : `YOU FELL AT ${VILLAGE}. IT REMAINS IN HOSTILE HANDS.`;
   if (TOWN && Q.get("war") === "global") sub += GUEST ? " THE HOST REPORTS IT TO THE WAR." : " THE WHOLE FRONT SEES IT.";
   if (!won && S.why) sub = S.why + ". " + sub;
   if (S.deaths) sub += ` YOU WERE KILLED ${S.deaths === 1 ? "ONCE" : S.deaths + " TIMES"} AND REDEPLOYED.`;

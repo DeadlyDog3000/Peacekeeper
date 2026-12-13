@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.50",
+  "date": "2026-12-13",
+  "title": "Co-op on every front, quieter callouts",
+  "notes": [
+   "Yemen has a global war of its own, as the eastern front does: fight it co-op with everyone on the front, town by town, on the same war map",
+   "The Yemen front opens on the global war; SOLO is still there for a war of your own",
+   "The men's callouts are quieter and fall away with distance: loud beside you, faint across the field, gone past 45 m"
+  ]
+ },
+ {
   "v": "0.3.49",
   "date": "2026-12-13",
   "title": "The RPG-7 is a special weapon",
