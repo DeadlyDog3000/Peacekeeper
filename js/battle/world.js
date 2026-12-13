@@ -229,6 +229,7 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   if (DEFENDING) clearCamp(stat);
   // (some towns have a compound behind them: the town's own, so always the same towns. Not in a town you hold)
   COMPOUND.on = false; if (!DEFENDING && !(WATER && Math.abs(WATER.z - 100) < WATER.w + 30) && (Q_.has("compound") || (!Q_.has("nocompound") && (TH.compound !== undefined ? TH.compound : rng() < 0.35)))) compound(stat);
+  roadside(stat);
   fieldworks(stat, scene);
   step(0.4, "PLACING COVER");
   await props(scene, stat);
@@ -992,6 +993,59 @@ function mosque(stat, x, z, ry) {
   solid(0, 0, w / 2, d / 2, -1.3, h + 1.0); solid(mx, mz, 1.2, 1.2, -1.3, BAL + S2 + 1);
   cover(-w / 2 - 0.8, d / 2 + 0.8); cover(w / 2 + 0.8, -d / 2 - 0.8); cover(-w / 2 - 0.8, -d / 2 - 0.8); cover(mx - 2, mz + 0.9);
 }
+// the filling station on the road out of town, north, on the side the compound isn't: its forecourt of slabs, the canopy
+// on four posts with its lights under (they come on at dusk, as the street's do), two islands of pumps, the kiosk behind
+// with its glass front, the price board up on its pole. Where the town's been fought over, shelled: the canopy down at
+// one end on its broken posts, the kiosk's glass out, black from the fire
+function fuelStation(stat, x, z, ry, ruined) {
+  const { g, solid, cover, W2 } = lmAt(stat, x, z, ry, 8, 6.5);
+  const conc = pbr("white_rough_plaster", { color: 0x9a948a }), white = lmMat("stWhite", { color: 0xe8e6e0, roughness: 0.5 }), stripe = lmMat("stStripe", ME ? { color: 0x1f7a4a, roughness: 0.5 } : { color: 0xc0302a, roughness: 0.5 }),
+    soot = lmMat("soot", { color: 0x1a1816, roughness: 1 }), steel = TRIM.metal,
+    lamp = FLAT_MATS.lamp || (FLAT_MATS.lamp = new THREE.MeshStandardMaterial({ color: 0xd8d2bc, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.4 })),
+    slab = LM.slab || (LM.slab = (() => { const t = slabTex(); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }); })());
+  add(g, boxGeo(17, 0.9, 13, 12), slab, 0, -0.38, 0);
+  // (the canopy, its fascia white with the stripe, the name on each side; its lights under)
+  const CH = 4.8, cw = 10, cd = 6.6, cz = 1.6, posts = [[-3.6, -2], [3.6, -2], [-3.6, 2], [3.6, 2]];
+  const can = new THREE.Group(); can.position.set(0, CH, cz); g.add(can);
+  add(can, boxGeo(cw, 0.7, cd), white, 0, 0.35, 0); add(can, boxGeo(cw + 0.04, 0.16, cd + 0.04), stripe, 0, 0.3, 0);
+  for (let i = 0; i < 6; i++) add(can, new THREE.PlaneGeometry(1.1, 0.5), lamp, -3.75 + (i % 3) * 3.75, -0.01, i < 3 ? -1.4 : 1.4).rotation.x = Math.PI / 2;
+  const name = ME ? "محطة وقود" : "АЗС";
+  for (const s of [-1, 1]) { const sg = add(can, new THREE.PlaneGeometry(ME ? 4.2 : 2.6, 0.5), signMat(name, ME ? "#1f7a4a" : "#c0302a", "#f4f1ea", ME ? 640 : 400, 76), 0, 0.42, s * (cd / 2 + 0.03)); if (s < 0) sg.rotation.y = Math.PI; }
+  if (ruined) { can.rotation.z = -0.32; can.position.y = CH - 1.0; can.position.x = -0.4; }
+  posts.forEach(([px, pz], i) => { if (ruined && px > 0) { const st = add(g, boxGeo(0.34, 1.6, 0.34), white, px, 0.8, cz + pz); st.rotation.z = 0.1; add(g, boxGeo(0.12, 1.1, 0.12), steel, px + 0.05, 1.9, cz + pz).rotation.z = 0.5; return; }
+    add(g, boxGeo(0.34, CH, 0.34), white, px, CH / 2, cz + pz); add(g, boxGeo(0.36, 0.5, 0.36), stripe, px, 0.25, cz + pz); solid(px, cz + pz, 0.2, 0.2, -0.5, CH, "metal"); });
+  // (the islands, and on each its two pumps)
+  for (const ix of [-2, 2]) { add(g, boxGeo(0.9, 0.2, 3.4), conc, ix, 0.1, cz); add(g, boxGeo(0.95, 0.1, 3.45), stripe, ix, 0.24, cz);
+    for (const pz of [-0.8, 0.8]) { const pg = new THREE.Group(); pg.position.set(ix, 0.2, cz + pz); if (ruined && ix > 0) { pg.rotation.z = 1.3; pg.position.y = 0.45; } g.add(pg);
+      add(pg, boxGeo(0.62, 1.7, 0.5), white, 0, 0.85, 0); add(pg, boxGeo(0.64, 0.3, 0.52), stripe, 0, 1.55, 0);
+      for (const s of [-1, 1]) { add(pg, boxGeo(0.4, 0.26, 0.02), darkMat, 0, 1.15, s * 0.26); add(pg, boxGeo(0.07, 0.3, 0.07), soot, s * 0.36, 0.9, 0); }
+      if (!(ruined && ix > 0)) solid(ix, cz + pz, 0.35, 0.3, -0.5, 1.9, "metal"); } }
+  cover(-2, cz + 2.6); cover(2, cz - 2.6); cover(-2, cz - 2.6);
+  // (the kiosk at the back: its glass front, its door, its sign; the roof's edge)
+  const kz = -4.6, kw = 7, kd = 3.6, kh = 3.1;
+  add(g, boxGeo(kw, kh, kd), ME ? pbr("white_rough_plaster", { color: 0xd6c4a2 }) : pbr("white_rough_plaster", { color: 0xd8d4c8 }), 0, kh / 2, kz);
+  add(g, boxGeo(kw - 1.4, 2.2, 0.04), ruined ? soot : darkMat, -0.4, 1.25, kz + kd / 2 + 0.01);
+  if (!ruined) { const gl = add(g, boxGeo(kw - 1.5, 2.1, 0.02), glassMat, -0.4, 1.25, kz + kd / 2 + 0.04); gl.castShadow = false; }
+  for (let i = 0; i <= 4; i++) add(g, boxGeo(0.07, 2.25, 0.06), steel, -0.4 - (kw - 1.4) / 2 + i * (kw - 1.4) / 4, 1.25, kz + kd / 2 + 0.05);
+  add(g, boxGeo(kw + 0.3, 0.55, kd + 0.3), white, 0, kh + 0.2, kz); add(g, boxGeo(kw + 0.32, 0.12, kd + 0.32), stripe, 0, kh + 0.06, kz);
+  add(g, new THREE.PlaneGeometry(ME ? 3.4 : 2.4, 0.42), signMat(ME ? "سوق" : "МАГАЗИН", ME ? "#1f7a4a" : "#c0302a", "#f4f1ea", ME ? 520 : 480, 84), 0, kh + 0.22, kz + kd / 2 + 0.17);
+  if (ruined) for (let i = 0; i < 3; i++) add(g, boxGeo(R(1.5, 3), R(0.8, 1.6), 0.02), soot, R(-2.5, 2.5), R(2, 3), kz + kd / 2 + 0.03);
+  solid(0, kz, kw / 2, kd / 2, -0.5, kh + 0.5); cover(kw / 2 + 0.7, kz + kd / 2 + 0.6); cover(-kw / 2 - 0.7, kz + kd / 2 + 0.6);
+  // (the price board on its pole by the road)
+  { const px = 7.2, pz = 5.4, PH = 6.4; add(g, boxGeo(0.22, PH, 0.22), steel, px, PH / 2, pz); solid(px, pz, 0.15, 0.15, -0.5, PH, "metal");
+    const rows = ME ? ["بنزين", "ديزل"] : ["А-95", "А-92", "ДП"];
+    add(g, boxGeo(1.7, rows.length * 0.62 + 0.75, 0.16), white, px, PH + 0.2, pz); add(g, boxGeo(1.72, 0.5, 0.18), stripe, px, PH + 0.2 + (rows.length * 0.62 + 0.75) / 2 - 0.25, pz);
+    rows.forEach((t, i) => { for (const s of [-1, 1]) { const b = add(g, new THREE.PlaneGeometry(1.5, 0.5), signMat(t, "#1c1c1c", "#ffb43a", 300, 100), px, PH + 0.2 + (rows.length * 0.62 + 0.75) / 2 - 0.8 - i * 0.62, pz + s * 0.09); if (s < 0) b.rotation.y = Math.PI; } }); }
+}
+// (ground kept clear for a building the fieldworks come after: the trench, the teeth, the mine signs go round it)
+const RESV = [], inResv = (x, z, m = 0) => RESV.some(r => Math.abs(x - r.x) < r.hw + m && Math.abs(z - r.z) < r.hd + m);
+function roadside(stat) {
+  if (TH.layout === "fields") return;
+  const z = 80; if (WATER && Math.abs(z - WATER.z) < WATER.w + 18) return;
+  const side = COMPOUND.on ? -Math.sign((COMPOUND.x0 + COMPOUND.x1) / 2 - roadX(z)) : rng() < 0.5 ? -1 : 1;
+  fuelStation(stat, roadX(z) + side * 13.5, z, side > 0 ? -Math.PI / 2 : Math.PI / 2, rng() < 0.15 + TH.ruin * 1.5);
+  RESV.push({ x: roadX(z) + side * 13.5, z, hw: 7, hd: 9 });
+}
 // (where they stand: the south end of the town, the way the squad comes in, beside the road; never on the river)
 // (which: s the shop, c the chapel, w the water tower — a village has all three, a farm its tower, a hamlet its shop and
 //  chapel, the open fields the chapel alone out on them)
@@ -1410,16 +1464,16 @@ function hamlet(stat) {
 let CONC = null;
 function fieldworks(stat, scene) {
   if (TH.trench) { const z0 = TH.trench;
-    for (let x = -96; x < 96; x += 4.2) { const z = z0 + Math.sin(x * 0.21) * 2.6; if (Math.abs(x - roadX(z)) < 6 || inCompound(x, z, 3)) continue; sandbags(stat, x, z, Math.atan2(Math.cos(x * 0.21) * 2.6 * 0.21, 1) * -1 + 0, 4.2, 4); } }
+    for (let x = -96; x < 96; x += 4.2) { const z = z0 + Math.sin(x * 0.21) * 2.6; if (Math.abs(x - roadX(z)) < 6 || inCompound(x, z, 3) || inResv(x, z, 2)) continue; sandbags(stat, x, z, Math.atan2(Math.cos(x * 0.21) * 2.6 * 0.21, 1) * -1 + 0, 4.2, 4); } }
   if (TH.teeth) { CONC ||= pbr("white_rough_plaster", { color: 0x8f8c84 }); const g = new THREE.ConeGeometry(0.85, 1.25, 4, 1); g.translate(0, 0.55, 0); g.rotateY(Math.PI / 4); const list = [];
-    for (let row = 0; row < 3; row++) for (let x = -110; x < 110; x += 3.2) { const xx = x + (row % 2) * 1.6, z = TH.teeth + row * 2.6; if (Math.abs(xx - roadX(z)) < 5 || inCompound(xx, z, 3)) continue;
+    for (let row = 0; row < 3; row++) for (let x = -110; x < 110; x += 3.2) { const xx = x + (row % 2) * 1.6, z = TH.teeth + row * 2.6; if (Math.abs(xx - roadX(z)) < 5 || inCompound(xx, z, 3) || inResv(xx, z, 1.5)) continue;
       const y = height(xx, z); list.push(new THREE.Matrix4().compose(new THREE.Vector3(xx, y - 0.1, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(-0.2, 0.2)), new THREE.Vector3().setScalar(R(0.9, 1.1))));
       COLLIDE.push({ min: new THREE.Vector3(xx - 0.6, y - 0.2, z - 0.6), max: new THREE.Vector3(xx + 0.6, y + 1.1, z + 0.6), kind: "wall" }); BLOCK.push({ min: new THREE.Vector3(xx - 0.5, y - 0.2, z - 0.5), max: new THREE.Vector3(xx + 0.5, y + 0.9, z + 0.5), kind: "wall" });
       if (row === 0 && Math.abs(xx) < 60 && rng() < 0.25) COVER.push({ p: new THREE.Vector3(xx, 0, z - 1.2), low: true }); }
     const im = new THREE.InstancedMesh(g, CONC, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); }
   if (TH.mines) { const t = signTex("МІНИ", "#b3261e", "#f4efe6", 256, 128), sm = new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }), post = new THREE.MeshStandardMaterial({ color: 0x5a4a3a, roughness: 1 });
     const z0 = (TH.teeth || 86) - 5;
-    for (let x = -100; x < 100; x += R(14, 22)) { const z = z0 + R(-1.5, 1.5); if (Math.abs(x - roadX(z)) < 6) continue; const y = height(x, z);
+    for (let x = -100; x < 100; x += R(14, 22)) { const z = z0 + R(-1.5, 1.5); if (Math.abs(x - roadX(z)) < 6 || inResv(x, z, 1)) continue; const y = height(x, z);
       add(stat, new THREE.CylinderGeometry(0.035, 0.04, 1.1, 6), post, x, y + 0.5, z);
       const s = add(stat, new THREE.PlaneGeometry(0.42, 0.21), sm, x, y + 0.95, z - 0.045, Math.PI); s.rotation.z = R(-0.12, 0.12); } }
 }
