@@ -1,5 +1,17 @@
 [
  {
+  "v": "0.3.48",
+  "date": "2026-12-13",
+  "title": "Mortars on the roof",
+  "notes": [
+   "Where the enemy has mortars and the town has its block of flats, the mortar team is on the block's roof: two tubes behind the parapet, firing on what their observers see",
+   "The block's stairwell is open: in by the door at the back, under the middle canopy, and up flight after flight to the roof door",
+   "Riflemen hold the landings and the roof, and a sentry watches the door",
+   "Kill the crews or hold F at a tube to set a charge, and the shelling stops for good",
+   "Men on different floors no longer push each other aside"
+  ]
+ },
+ {
   "v": "0.3.47",
   "date": "2026-12-13",
   "title": "The garage",

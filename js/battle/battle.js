@@ -332,11 +332,11 @@ function move(u, dx, dz) {
     else { const o = [nx - b.min.x, b.max.x - nx, nz - b.min.z, b.max.z - nz], m = Math.min(...o);
       if (m === o[0]) nx = b.min.x - r; else if (m === o[1]) nx = b.max.x + r; else if (m === o[2]) nz = b.min.z - r; else nz = b.max.z + r; }
   }
-  for (const o of units) { if (o === u || !o.alive) continue; const ex = nx - o.pos.x, ez = nz - o.pos.z, d = Math.hypot(ex, ez); if (d < 0.6 && d > 1e-4) { nx = o.pos.x + ex / d * 0.6; nz = o.pos.z + ez / d * 0.6; } }
+  for (const o of units) { if (o === u || !o.alive || Math.abs(o.pos.y - u.pos.y) > 1.5) continue; const ex = nx - o.pos.x, ez = nz - o.pos.z, d = Math.hypot(ex, ez); if (d < 0.6 && d > 1e-4) { nx = o.pos.x + ex / d * 0.6; nz = o.pos.z + ez / d * 0.6; } }
   if (!u.aboard) [nx, nz] = offVehicles(nx, nz, u.pos.y, r);
   const lim = EDGE; nx = Math.max(-lim, Math.min(lim, nx)); nz = Math.max(-lim, Math.min(lim, nz));
   const moved = Math.hypot(nx - u.pos.x, nz - u.pos.z);
-  u.pos.x = nx; u.pos.z = nz; u.pos.y = height(nx, nz);
+  u.pos.x = nx; u.pos.z = nz; u.pos.y = height(nx, nz, u.pos.y);
   return moved;
 }
 // the clip for how he's moving: f, s his speed forward and to his right (m/s)
@@ -471,7 +471,7 @@ function hurt(v, dmg, by, head = false) {
 function kill(v, by, head = false) {
   if (!v.alive) return;
   // (a ragdoll: pushed by what killed him, if that was just now; down on the ground's own shape; a pool under him once he's still)
-  v.alive = false; v.op.ground = v.pos.y; v.op.groundAt = (x, z) => height(x, z) + 0.06; v.op.onRest = p => FX.pool(p);
+  v.alive = false; v.op.ground = v.pos.y; const deadY = v.pos.y; v.op.groundAt = (x, z) => height(x, z, deadY) + 0.06; v.op.onRest = p => FX.pool(p);
   const lh = v.lastHit && performance.now() - v.lastHit.t < 400 ? v.lastHit : null; v.lastHit = null;
   v.op.die(by ? by.pos : null, lh);
   if (v.man) C.fallen(v.man.id);
@@ -594,9 +594,10 @@ function think(u, dt) {
     // (and he doesn't bob up and down at the edge of it either: a change of posture holds for a while)
     A.postT = (A.postT || 0) - dt; if (wantCrouch !== u.crouch && A.postT <= 0) { u.crouch = wantCrouch; A.postT = 0.8; }
     u.prone = false;
-  } else if (A.sniper || A.gunner) {
-    // (a sniper stays where he lies; a machine gunner stands to his gun)
-    u.crouch = !!A.sniper;
+  } else if (A.sniper || A.gunner || A.perch) {
+    // (a sniper stays where he lies; a machine gunner stands to his gun; a man posted on the roof or the stairs of the
+    //  open block holds there, down behind the parapet till he has someone to shoot)
+    u.crouch = !!A.sniper || (A.perch && (A.crew || !T));
   } else if (T || A.alert > 0) {
     // (a hostile engaged moves now and then to another corner or bag-wall near him, away from the side he's taking fire)
     A.goalT -= dt;
@@ -978,7 +979,7 @@ function vaultAlong(u, dir) {
     else if (enter >= 0) { leave = t; break; }
   }
   if (enter < 0 || leave < 0 || leave - enter > VAULT.deep) return null;
-  const land = leave + 0.4, lx = u.pos.x + dir.x * land, lz = u.pos.z + dir.z * land, ly = height(lx, lz);
+  const land = leave + 0.4, lx = u.pos.x + dir.x * land, lz = u.pos.z + dir.z * land, ly = height(lx, lz, g);
   if (Math.abs(ly - g) > 0.8 || Math.abs(lx) > EDGE || Math.abs(lz) > EDGE) return null;
   // (room to land: nothing at his body's height where his feet come down)
   for (const b of COLLIDE) { if (ly + 1.6 <= b.min.y || ly + 0.3 >= b.max.y) continue;
@@ -1009,7 +1010,7 @@ function vaultStep(u, dt) {
   const base = v.from.y + (v.to.y - v.from.y) * e, lift = Math.max(0, v.top - 0.42 - Math.max(v.from.y, v.to.y));
   u.pos.lerpVectors(v.from, v.to, e); u.pos.y = base + Math.sin(Math.PI * Math.min(1, k * 1.08)) * (lift + 0.12);
   u.vel.copy(v.dir).multiplyScalar(k < 1 ? 2.6 : 1.2); u.speed = 2.6;
-  if (k >= 1) { u.vault = null; u.pos.y = height(u.pos.x, u.pos.z); FX.stepSound(u.pos, true, groundAt(u.pos.x, u.pos.z), 1.5); }
+  if (k >= 1) { u.vault = null; u.pos.y = height(u.pos.x, u.pos.z, v.to.y); FX.stepSound(u.pos, true, groundAt(u.pos.x, u.pos.z), 1.5); }
 }
 
 function playerUpdate(dt) {

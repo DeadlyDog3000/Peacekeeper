@@ -12,7 +12,7 @@
 import * as THREE from "three";
 import * as FX from "./fx.js";
 import * as V from "./vehicles.js";
-import { height, roadX, COVER, HOUSES, BASE, COLLIDE, WATER, inCompound, INTERIORS } from "./world.js";
+import { height, roadX, COVER, HOUSES, BASE, COLLIDE, WATER, inCompound, INTERIORS, roofAt } from "./world.js";
 import { explode, TARGETS } from "./threats.js";
 import * as DO from "./doors.js";
 import { placeHumvee } from "./drive.js";
@@ -73,7 +73,7 @@ const MAKE = {
 const shade = m => { m.traverse(o => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(() => mats().char) : mats().char; } }); };
 let pid = 0;
 function prop(type, p, ry = 0) {
-  const g = new THREE.Group(), q = MAKE[type](g) || {}; g.position.set(p.x, height(p.x, p.z), p.z); g.rotation.y = ry; B.scene.add(g);
+  const g = new THREE.Group(), q = MAKE[type](g) || {}; g.position.set(p.x, roofAt(p.x, p.z) ?? height(p.x, p.z), p.z); g.rotation.y = ry; B.scene.add(g);
   const o = { id: ++pid, type, g, p: g.position, ry, gone: 0, mix: 0 }; MI.props.push(o);
   if (q.r && !MI.guest) { o.box = { min: V3(p.x - q.r, g.position.y - 0.2, p.z - q.r), max: V3(p.x + q.r, g.position.y + q.h, p.z + q.r), kind: type === "dump" || type === "bomb" ? "wood" : "metal" }; COLLIDE.push(o.box); }
   return o;
@@ -204,6 +204,7 @@ function recover() {
 export function missionUpdate(dt, IN, aiming) {
   for (const o of MI.props) if (o.fall && o.fall < 1) { o.fall = Math.min(1, o.fall + dt * (0.12 + o.fall * 1.1)); const t = o.g.getObjectByName("tower"); if (t) t.rotation.z = o.fall * o.fall * 1.52; if (o.fall >= 1) { FX.blast(o.p.clone().add(V3(-6, 0.3, 0)), 0.6, true); if (o.box) o.box.min.y = o.box.max.y = -99; } }
   if (B && !B.guest) rfStep(dt);
+  if (MI.extra && !B.S.over) for (const q of MI.extra) if (q.fuse) { q.fuse -= dt; if (q.fuse <= 0) { q.fuse = 0; q.boom(); } }
   if (!MI.on) return; const P = B.player(), S = B.S; MI.t += dt;
   if (S.over || MI.won || MI.lost) return;
   for (const q of MI.pts) if (q.fuse) { q.fuse -= dt; if (q.fuse <= 0) { q.fuse = 0; q.boom(); } }
@@ -245,8 +246,10 @@ function convoyStep(dt) {
 
 // ---------------------------------------------------------------------------------------------------- with F, on the screen, on the map
 const usable = q => !q.done && q.verb && (MI.guest ? true : !!q.act) && !(q.still && MI.trucks.some(t => t.q === q && t.speed > 0.6));
-const here = () => { const P = B && B.player(); if (!P || !P.alive || P.aboard || MI.won) return null; let b = null, bd = 2.6; const L = MI.guest ? MI.guest.pts : MI.pts; for (let i = 0; i < L.length; i++) { const q = L[i]; if (!usable(q)) continue; const d = near(q.p, P.pos) - (q.still ? 2.2 : 0); if (d < bd && Math.abs(q.p.y - P.pos.y) < 3) { bd = d; b = q; b.i = i; } } return b; };
-export const missionHere = () => (MI.on || MI.guest) ? here() : null;
+const here = () => { const P = B && B.player(); if (!P || !P.alive || P.aboard || MI.won) return null; let b = null, bd = 2.6; const L = MI.guest ? MI.guest.pts : MI.extra ? MI.pts.concat(MI.extra) : MI.pts; for (let i = 0; i < L.length; i++) { const q = L[i]; if (!usable(q)) continue; const d = near(q.p, P.pos) - (q.still ? 2.2 : 0); if (d < bd && Math.abs(q.p.y - P.pos.y) < 3) { bd = d; b = q; b.i = i; } } return b; };
+export const missionHere = () => (MI.on || MI.guest || MI.extra) ? here() : null;
+// a mortar on the roof of the open block (rooftop.js): a charge on it, whatever the battle's about
+export function roofTube(p, ry, then) { const o = prop("mortar", p, ry), q = { p: o.p.clone(), label: "MORTAR", verb: "SET THE CHARGE", secs: 3, done: false }; q.act = () => charge(q, o, then); (MI.extra || (MI.extra = [])).push(q); return o; }
 // (the same thing still? a guest's list comes new from the host twice a second, so there it's known by its number and its job)
 const same = (a, b) => a === b || (!!MI.guest && a.i === b.i && a.verb === b.verb);
 // F held beside something: true while it's being done (the bar's share, its words)

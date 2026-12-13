@@ -19,6 +19,7 @@ import * as THREE from "three";
 import { height, roadX, WATER, COMPOUND, inCompound, DEFENDING } from "./world.js";
 import * as FX from "./fx.js";
 import * as DO from "./doors.js";
+import { ROOF, initRoof, roofFiring, roofShot, roofUpdate, onRoof } from "./rooftop.js";
 import * as CO from "./callouts.js";
 import * as C from "../campaign.js";
 import * as V from "./vehicles.js";
@@ -43,6 +44,8 @@ export function initThreats(ctx) {
   //  got the alarm out on his radio. A defence too: you come in as reinforcements to a town they hold, unknown till seen)
   ST.at = { mortars: when(45, 130), drones: when(15, 50), armour: when(35, 100), heli: when(45, 120), ambush: soon ? 3 : 1e9 };
   if (ST.list.includes("mines") && !DEFENDING) layMines();   // (not behind your own lines, in a town you hold)
+  // (the mortars, where the town has its open block of flats: on its roof, up the stairs — rooftop.js)
+  if (ST.list.includes("mortars") && B.ORDER.kind !== "silence" && !B.guest) ST.roofT = true;
   if (ST.list.includes("snipers")) for (let i = 0, n = 1 + (R() < 0.5 ? 1 : 0); i < n; i++) sniper(i);
   ST.fpvLeft = 2 + B.ORDER.diff;
   B.S.threats = ST;
@@ -59,6 +62,8 @@ export function threatUpdate(dt) {
   if (tk >= 0 && ST.tank && !ST.tank.alive && !ST.tank.restT) { ST.tank.restT = true; ST.at.armour = Math.max(ST.at.armour, tk + 120 + R() * 90); }
   if (tk >= 0 && ST.heli && !ST.heli.alive && !ST.heli.restT) { ST.heli.restT = true; ST.at.heli = Math.max(ST.at.heli, tk + 100 + R() * 80); }
   if (has("mortars") && tk >= 0 && tk > ST.at.mortars) mortars(dt);
+  if (ST.roofT) { ST.roofT = false; initRoof(B); }
+  roofUpdate();
   if (has("drones") && tk >= 0 && tk > ST.at.drones) drones(dt);
   // (deeper into the war, more of them: each comes when the last is dead or gone, the wrecks still burning)
   if (has("armour") && tk >= 0 && tk > ST.at.armour && (ST.nT || 0) < (B.ORDER.tanks || 1) && (!ST.tank || !ST.tank.alive)) { if (ST.tank) ST.oldT.push(ST.tank); ST.tank = tank(); ST.nT = (ST.nT || 0) + 1; ST.at.armour = tk + 50 + R() * 60; }
@@ -97,10 +102,11 @@ function mortars(dt) {
   // crew packs up and moves, as crews do, and the sky is quiet for a while)
   const M = ST.mortar || (ST.mortar = { next: 0, spread: 40, salvo: 0, aim: null });
   M.next -= dt; if (M.next > 0) return;
+  if (ROOF.on && !roofFiring().length) return;
   const reds = B.units.filter(u => u.alive && u.team === "red"), spotter = ST.drones.some(d => d.recon && d.alive);
   const sees = u => spotter || reds.some(r => { const o = r.chest, dir = u.chest.clone().sub(o), L = dir.length(); if (L > 140) return false;
     dir.normalize(); const h = B.cast(o, dir, L, null, false); return !(h.point && h.t < L - 0.6); });
-  const blues = B.units.filter(u => u.alive && u.team === "blue" && sees(u));
+  const blues = B.units.filter(u => u.alive && u.team === "blue" && !onRoof(u.pos) && sees(u));
   if (!blues.length) { M.next = 6; return; }
   const target = blues[Math.floor(R() * blues.length)];
   if (!M.aim || M.aim.distanceTo(target.pos) > 15) M.spread = 40;
@@ -112,6 +118,7 @@ function mortars(dt) {
     const a = R() * Math.PI * 2, s = M.spread * (0.4 + R() * 0.6), p = aim.clone().add(new THREE.Vector3(Math.cos(a) * s, 0, Math.sin(a) * s)); p.y = height(p.x, p.z);
     if (WATER && Math.abs(p.z - WATER.z) < WATER.w) return;
     // (the whistle a full two seconds before it lands: time to get down)
+    if (ROOF.on) roofShot();
     FX.whistleSound(p, 2); setTimeout(() => { if (!B.S.over) explode(p, 7, 95, shooter("MORTAR", p), 1.1); }, 2000);
   }, i * 1100 + R() * 500);
   M.spread = Math.max(9, M.spread * (spotter ? 0.65 : 0.8));

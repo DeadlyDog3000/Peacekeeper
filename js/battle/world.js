@@ -55,7 +55,9 @@ const FLATS = [{ x: (CAMP.x0 + CAMP.x1) / 2, z: (CAMP.z0 + CAMP.z1) / 2, hw: (CA
   //  their muzzles)
   { x: BASE.x, z: CAMP.z1 + 9, hw: BASE.hw + 3, hd: 9, at: [BASE.x, BASE.z] }];
 const flatK = (F, x, z) => (1 - smooth(F.hw - 1, F.hw + 7, Math.abs(x - F.x))) * (1 - smooth(F.hd - 1, F.hd + 7, Math.abs(z - F.z)));
-export function height(x, z) {
+export function height(x, z, y) {
+  // (in the open block of flats' stairwell or on its roof, given how high he is: stairwell())
+  if (y !== undefined) for (const s of FLIGHTS) { const v = s.at(x, z, y); if (v !== null) return v; }
   // (inside a house: its floor)
   for (const F of INTERIORS) { const dx = x - F.x, dz = z - F.z; if (dx * dx + dz * dz > F.r2) continue;
     const lx = dx * F.c - dz * F.s, lz = dx * F.s + dz * F.c; if (Math.abs(lx) < F.hw && Math.abs(lz) < F.hd) return F.y; }
@@ -67,6 +69,8 @@ export function height(x, z) {
   for (const s of SLABS) { const d = Math.max(Math.abs(x - s.x) - s.hw, Math.abs(z - s.z) - s.hd); if (d <= 0) return s.top; if (d < 0.2) { const g = ground(x, z); return s.top + (g - s.top) * d / 0.2; } }
   return ground(x, z);
 }
+export const FLIGHTS = [];   // the open blocks' stairwells: stairwell()
+export const roofAt = (x, z) => { for (const s of FLIGHTS) { const v = s.roof(x, z); if (v !== null) return v; } return null; };
 export const SLABS = [];   // { x, z, hw, hd, top }: added once the ground itself is built
 // the houses' doorsteps: { x, z, c, s (the house's turn), lx, hw (across the door), z0 (the threshold, inside the wall),
 // zl (the step's edge), z1 (the stairs' foot), top (the floor), foot (the ground there), r2 }
@@ -426,19 +430,79 @@ function flatsTex(ruin, seed) {
 // (the lights in the windows: only once it's getting dark — night(), from daylight.js, each frame)
 const FLAT_MATS = {};
 export function flatLights(n) { for (const k of ["w", "r", "lamp"]) if (FLAT_MATS[k]) FLAT_MATS[k].emissiveIntensity = Math.max(0, n - 0.3) * 1.4; }
-function flats(parent, x, z, ry, ruin = 0) {
+// one block in each town is open: a stairwell up its back, the door under the middle canopy, flight on flight to the
+// roof (the town's highest ground: where the mortars sit when there are mortars, rooftop.js). Two flights a storey
+// side by side with a wall between, landings at each end; height(x, z, y) knows which flight a man is on by how high
+// he already is. Its walls, its parapets and the roof's stair heads are boxes to walk and to shoot against
+function stairwell(g, x, y, z, ry, L, D, Hh, face, endM, roofM, conc) {
+  const c = Math.cos(ry), s = Math.sin(ry), bx = 1.5, top = y + Hh + 0.3, lT = Hh + 0.3;
+  const W = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c], L2 = (wx, wz) => { const dx = wx - x, dz = wz - z; return [dx * c - dz * s, dx * s + dz * c]; };
+  // (the door's sill a step above the ground outside it, and a concrete step out to it)
+  const F0 = Math.max(...[[bx - 0.6, -D / 2 - 0.6], [bx + 0.6, -D / 2 - 0.6], [bx, -D / 2 - 1.3]].map(([a, b]) => height(...W(a, b)))) + 0.15, lF = F0 - y, r = (top - F0) / 10;
+  { const [ax, az] = W(bx - 0.9, -D / 2 - 1.4), [bx2, bz] = W(bx + 0.9, -D / 2 + 0.05); SLABS.push({ x: (ax + bx2) / 2, z: (az + bz) / 2, hw: Math.abs(ax - bx2) / 2, hd: Math.abs(az - bz) / 2, top: F0 }); }
+  add(g, boxGeo(1.8, 0.4, 1.4, 2), conc, bx, lF - 0.2, -D / 2 - 0.7);
+  const box = (list, lx0, lx1, lz0, lz1, y0, y1, kind = "wall") => { const [ax, az] = W(lx0, lz0), [bx2, bz] = W(lx1, lz1);
+    list.push({ min: new THREE.Vector3(Math.min(ax, bx2), y0, Math.min(az, bz)), max: new THREE.Vector3(Math.max(ax, bx2), y1, Math.max(az, bz)), kind }); };
+  const both = (...a) => { box(COLLIDE, ...a); box(BLOCK, ...a); };
+  // the block round the shaft, solid; the back wall with its door; the balconies
+  both(-L / 2, bx - 1.25, -D / 2, D / 2, y - 1, top); both(bx + 1.25, L / 2, -D / 2, D / 2, y - 1, top); both(bx - 1.25, bx + 1.25, -0.35, D / 2, y - 1, top);
+  both(bx - 1.25, bx - 0.6, -D / 2, -D / 2 + 0.15, y - 1, top); both(bx + 0.6, bx + 1.25, -D / 2, -D / 2 + 0.15, y - 1, top); both(bx - 0.6, bx + 0.6, -D / 2, -D / 2 + 0.15, F0 + 2.1, top);
+  box(COLLIDE, -L / 2, L / 2, D / 2, D / 2 + 1.1, y - 1, top);
+  // inside: the wall between the flights, nothing to walk into under the first ones, the rail at the top landing
+  both(bx - 0.06, bx + 0.06, -4.2, -1.5, F0 - 0.5, top);
+  box(COLLIDE, bx + 0.06, bx + 1.25, -4.2, -1.5, F0 - 0.5, F0 + r); box(COLLIDE, bx - 1.25, bx + 1.25, -1.5, -0.35, F0 - 0.5, F0 + r);
+  box(COLLIDE, bx - 1.25, bx - 0.06, -4.3, -4.12, F0 + 9 * r + 0.5, top + 1.1);
+  // on the roof: the stair head with its door to the east, the parapets, the other two stair heads
+  both(bx - 1.4, bx - 1.25, -D / 2, -0.2, top, top + 2.4); both(bx + 1.25, bx + 1.4, -4.2, -0.2, top, top + 2.4); both(bx + 1.25, bx + 1.4, -D / 2, -5.3, top, top + 2.4);
+  both(bx + 1.25, bx + 1.4, -5.3, -4.2, top + 2.1, top + 2.4); both(bx - 1.4, bx + 1.4, -0.35, -0.2, top, top + 2.4);
+  for (const sd of [-1, 1]) { both(-L / 2, L / 2, sd > 0 ? D / 2 - 0.25 : -D / 2, sd > 0 ? D / 2 : -D / 2 + 0.25, top, top + 0.72); both(sd > 0 ? L / 2 - 0.25 : -L / 2, sd > 0 ? L / 2 : -L / 2 + 0.25, -D / 2, D / 2, top, top + 0.72); }
+  for (const i of [2, 10]) { const hx = -L / 2 + (i + 0.5) * BLOCKF.cw; both(hx - 1.3, hx + 1.3, -2.8, -0.2, top, top + 2.2); }
+  // what's seen: the roof round the hole, the back wall with its doorway, the shaft's walls and its stair head
+  add(g, boxGeo(bx - 1.4 + L / 2, 0.3, D, 4), roofM, (bx - 1.4 - L / 2) / 2, Hh + 0.15, 0); add(g, boxGeo(L / 2 - bx - 1.4, 0.3, D, 4), roofM, (bx + 1.4 + L / 2) / 2, Hh + 0.15, 0);
+  add(g, boxGeo(2.8, 0.3, D / 2 + 0.2, 4), roofM, bx, Hh + 0.15, (D / 2 - 0.2) / 2);
+  const seg = (px0, px1, py0, py1) => { const p = new THREE.PlaneGeometry(px1 - px0, py1 - py0), uv = p.attributes.uv, pos = p.attributes.position, cx = (px0 + px1) / 2, cy = (py0 + py1) / 2;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + cx + L / 2) / L, (pos.getY(i) + cy) / Hh);
+    p.setAttribute("uv1", uv.clone()); add(g, p, face, -cx, cy, -D / 2, Math.PI); };
+  const dT = lF + 2.1; seg(-L / 2, -bx - 0.6, 0, Hh); seg(-bx + 0.6, L / 2, 0, Hh); seg(-bx - 0.6, -bx + 0.6, dT, Hh);
+  for (const sx of [-1, 1]) add(g, boxGeo(0.12, 2.2, 0.2, 2), TRIM.metal, bx + sx * 0.66, lF + 1.05, -D / 2 - 0.04); add(g, boxGeo(1.44, 0.12, 0.2, 2), TRIM.metal, bx, dT + 0.06, -D / 2 - 0.04);
+  { const leaf = add(g, boxGeo(1.15, 2.05, 0.05, 2), TRIM.metal, bx + 0.6, lF + 1.03, -D / 2 - 0.62, Math.PI / 2); void leaf; }
+  const hT = lT + 2.4, h0 = lF - 0.2, wall = (w, d, px, pz, y0, y1, m = endM) => add(g, boxGeo(w, y1 - y0, d, 3), m, px, (y0 + y1) / 2, pz);
+  wall(0.15, 5.25, bx - 1.325, -2.85, h0, hT); wall(0.15, 5.25, bx + 1.325, -2.85, h0, lT); wall(0.15, 3.95, bx + 1.325, -2.25, lT, hT); wall(0.15, 0.2, bx + 1.325, -5.38, lT, hT); wall(0.15, 1.1, bx + 1.325, -4.75, lT + 2.1, hT);
+  wall(2.5, 0.15, bx, -0.275, h0, hT); wall(0.65, 0.12, bx - 0.925, -5.41, h0, hT); wall(0.65, 0.12, bx + 0.925, -5.41, h0, hT); wall(1.2, 0.12, bx, -5.41, dT, hT);
+  add(g, boxGeo(2.95, 0.15, 5.45, 3), endM, bx, hT + 0.07, -2.85); add(g, boxGeo(2.5, 0.2, 5.0, 3), conc, bx, lF - 0.1, -2.85);
+  wall(0.12, 2.7, bx, -2.85, lF, lT);
+  // the flights, the landings and the rail, a step a box
+  const put = (w, h, d, px, py, pz) => add(g, boxGeo(w, h, d, 2), conc, px, py, pz);
+  for (let k = 0; k < 10; k++) { const u = k % 2 ? 0.655 : -0.655; for (let j = 0; j < 9; j++) { const t = lF + (k + (j + 1) / 9) * r, lz = k % 2 ? -1.5 - (j + 0.5) * 0.3 : -4.2 + (j + 0.5) * 0.3; put(1.19, 0.3, 0.3, bx + u, t - 0.15, lz); } }
+  for (let m = 1; m <= 5; m++) put(2.5, 0.2, 1.15, bx, lF + 2 * m * r - 0.1, -4.775);
+  for (let m = 0; m < 5; m++) put(2.5, 0.2, 1.15, bx, lF + (2 * m + 1) * r - 0.1, -0.925);
+  put(1.19, 1.0, 0.08, bx - 0.655, lT + 0.5, -4.2);
+  // (which level a man at (wx, wz) is on, from how high he is: the highest under his feet, a step up allowed)
+  const at = (wx, wz, wy) => { const [lx, lz] = L2(wx, wz), u = lx - bx;
+    if (Math.abs(lx) < L / 2 - 0.2 && Math.abs(lz) < D / 2 - 0.2 && !(Math.abs(u) < 1.4 && lz < -0.2)) return wy > top - 1.2 ? top : null;
+    if (Math.abs(u) > 1.4 || lz < -D / 2 - 0.08 || lz > -0.2) return null;
+    let best = -1e9, low = 1e9; const k = lv => { if (lv <= wy + 0.55 && lv > best) best = lv; if (lv < low) low = lv; };
+    k(F0);
+    if (lz < -4.2) for (let m = 0; m <= 5; m++) k(F0 + 2 * m * r);
+    else if (lz > -1.5) for (let m = 0; m < 5; m++) k(F0 + (2 * m + 1) * r);
+    else { const t = (lz + 4.2) / 2.7; for (let m = 0; m < 5; m++) k(F0 + (u < 0 ? 2 * m + t : 2 * m + 2 - t) * r); }
+    return best > -1e9 ? best : low; };
+  const near = (wx, wz, m = 0) => { const [lx, lz] = L2(wx, wz); return Math.abs(lx) < L / 2 + m && Math.abs(lz) < D / 2 + m; };
+  FLIGHTS.push({ at, near, roof: (wx, wz) => near(wx, wz) ? top : null, W, x, z, ry, L, D, bx, top, F0, r });
+}
+function flats(parent, x, z, ry, ruin = 0, stairs = false) {
   const C = BLOCKF, L = C.cols * C.cw, D = 11, Hh = C.floors * C.fh + C.fh * 0.25, y = Math.min(...[[-L / 2, 0], [L / 2, 0], [0, 0]].map(([a]) => height(x + a * Math.cos(ry), z - a * Math.sin(ry)))) - 0.3;
   const key = ruin > 0.4 ? "r" : "w", face = FLAT_MATS[key] || (FLAT_MATS[key] = flatsTex(ruin > 0.4 ? 0.8 : 0.15, key === "r" ? 71 : 37));
   const endM = FLAT_MATS.end || (FLAT_MATS.end = new THREE.MeshStandardMaterial({ color: 0xb9b3a8, roughness: 0.95 })), roofM = FLAT_MATS.roof || (FLAT_MATS.roof = pbr("grey_roof_01", { color: 0x55524c }));
   const conc = pbr("white_rough_plaster", { color: 0xc9c3b6 }), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
   const plane = (w, h, mat, px, py, pz, rot) => { const p = new THREE.PlaneGeometry(w, h); p.setAttribute("uv1", p.attributes.uv.clone()); const m = add(g, p, mat, px, py, pz, rot); return m; };
-  plane(L, Hh, face, 0, Hh / 2, D / 2, 0); plane(L, Hh, face, 0, Hh / 2, -D / 2, Math.PI);
+  plane(L, Hh, face, 0, Hh / 2, D / 2, 0); if (!stairs) plane(L, Hh, face, 0, Hh / 2, -D / 2, Math.PI);
   add(g, boxGeo(0.3, Hh, D - 0.02, 3), endM, -L / 2 + 0.15, Hh / 2, 0); add(g, boxGeo(0.3, Hh, D - 0.02, 3), endM, L / 2 - 0.15, Hh / 2, 0);
-  add(g, boxGeo(L, 0.3, D, 4), roofM, 0, Hh + 0.15, 0);
+  if (!stairs) add(g, boxGeo(L, 0.3, D, 4), roofM, 0, Hh + 0.15, 0);
   for (const s of [-1, 1]) { add(g, boxGeo(L + 0.3, 0.7, 0.25, 3), endM, 0, Hh + 0.35, s * (D / 2 - 0.1)); add(g, boxGeo(0.25, 0.7, D, 3), endM, s * (L / 2 - 0.1), Hh + 0.35, 0); }
   add(g, boxGeo(L - 1, 1.2, D - 1, 3), endM, 0, -0.6 + 0.01, 0);
   // (the roof's clutter: the stair heads, aerials)
-  for (const i of [2, 6, 10]) { const bx = -L / 2 + (i + 0.5) * C.cw; add(g, boxGeo(2.6, 2.2, 2.6, 3), endM, bx, Hh + 1.1, -1.5); add(g, boxGeo(0.06, 2.4, 0.06), TRIM.metal, bx + 1.6, Hh + 1.2, 1.2); }
+  for (const i of stairs ? [2, 10] : [2, 6, 10]) { const bx = -L / 2 + (i + 0.5) * C.cw; add(g, boxGeo(2.6, 2.2, 2.6, 3), endM, bx, Hh + 1.1, -1.5); add(g, boxGeo(0.06, 2.4, 0.06), TRIM.metal, bx + 1.6, Hh + 1.2, 1.2); }
   // balconies on the front, and the stairwell canopies at the back
   for (let i = 0; i < C.cols; i++) { if (i % 3 !== 1) continue; for (let f = 1; f < C.floors; f++) { const bx = -L / 2 + (i + 0.5) * C.cw, by = f * C.fh + C.fh * 0.25;
     if (ruin > 0.4 && rng() < 0.2) continue;   // (blown off)
@@ -446,7 +510,8 @@ function flats(parent, x, z, ry, ruin = 0) {
     for (const sx of [-1, 1]) add(g, boxGeo(0.07, 1.0, 1.1, 2), conc, bx + sx * 1.27, by + 0.57, D / 2 + 0.55); } }
   for (const i of [2, 6, 10]) { const bx = -L / 2 + (i + 0.5) * C.cw; for (const s of [-1, 1]) add(g, boxGeo(2.6, 0.14, 1.5, 2), conc, bx, C.fh * 0.25 + 2.35, s * (D / 2 + 0.75)); }
   // (to the game: a solid block, its corners to take cover at)
-  aabb(COLLIDE, x, z, L / 2, D / 2 + 1.1, y - 1, y + Hh + 1, ry, "wall"); aabb(BLOCK, x, z, L / 2, D / 2, y - 1, y + Hh + 1, ry, "wall");
+  if (stairs) stairwell(g, x, y, z, ry, L, D, Hh, face, endM, roofM, conc);
+  else { aabb(COLLIDE, x, z, L / 2, D / 2 + 1.1, y - 1, y + Hh + 1, ry, "wall"); aabb(BLOCK, x, z, L / 2, D / 2, y - 1, y + Hh + 1, ry, "wall"); }
   const c = Math.cos(ry), s_ = Math.sin(ry);
   for (const [lx, lz] of [[L / 2 + 0.8, D / 2 + 1.8], [-L / 2 - 0.8, D / 2 + 1.8], [L / 2 + 0.8, -D / 2 - 0.8], [-L / 2 - 0.8, -D / 2 - 0.8]]) COVER.push({ p: new THREE.Vector3(x + lx * c + lz * s_, 0, z - lx * s_ + lz * c) });
 }
@@ -600,7 +665,7 @@ function village(stat) {
   for (const [x, z] of back) { house(stat, x, z, R(0, 2) < 1 ? 0 : Math.PI / 2, { ruined: rng() < TH.ruin }); HOUSES.push(new THREE.Vector3(x, 0, z)); }
   // (a town's edge: the blocks of flats behind the houses; one in a village, three in a town; gutted where it.s been fought over long)
   const FL = TH.dense ? [[-92, -18, Math.PI / 2], [94, 14, -Math.PI / 2], [-90, 46, Math.PI / 2]] : [[-92, 8, Math.PI / 2]];
-  for (const [fx, fz, fr] of FL) flats(stat, fx, fz, fr, TH.ruin);
+  FL.forEach(([fx, fz, fr], i) => flats(stat, fx, fz, fr, TH.ruin, i === 0));
   barn(stat, 46, 6);
   streets(stat);
   sandbags(stat, roadX(0) + 5.6, 0, 0.2, 3.2); sandbags(stat, roadX(26) - 5.8, 26, -0.1, 3.6);   // (off the road: the tank comes down it) sandbags(stat, 30, -20, 0.4, 3.2); sandbags(stat, -30, 4, -0.3, 3.2);
