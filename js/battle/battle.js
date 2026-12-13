@@ -34,6 +34,7 @@ import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, 
 import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
 import * as MI from "./missions.js";
+import * as DO from "./doors.js";
 import * as CO from "./callouts.js";
 import { coopRespawn } from "./coop.js";
 import { initCoop, sendUse, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests, radioOn, toggleRadio } from "./coop.js";
@@ -142,6 +143,7 @@ async function start() {
   initIntel({ S, units, player: () => player, camera, toast, visible, drone: dronePos });
   initDrive({ scene, units, player: () => player, hurt, kill, toast, cast, S, VIEW, IN, damageFlash, updateMoney, clearVillage, animate, VILLAGE: (Q.get("name") || "").toUpperCase() });
   CO.init({ units, VIEW, player: () => player });
+  DO.init({ units, toast, VIEW, player: () => player });
   MI.initMission({ cleared: () => { if (!S.over && S.wave2) cleared(); }, scene, units, Unit, player: () => player, toast, cast, hurt, S, VIEW, ORDER, earn, end, camera, blueT: guestT, guest: !!GUEST, drone: dronePos,
     newMark: (u, t) => { u.wantMk = t || u.name; }, sendUse });
   // (the lobby told where you are: a friend sees you're in a battle, and, hosting or in one, its room to join)
@@ -428,7 +430,7 @@ function fire(u, aimPoint, spread) { if (!u.gun || !(u.gun.quiet < 0.6)) u.shotA
     if (ph.target) ph.target.onHit(st.dmgK * fall * 0.3, u, ph.point);
   }
   if (st.pellets) { const a1 = Math.random() * Math.PI * 2, a2 = Math.sqrt(Math.random()) * st.choke; dir.addScaledVector(side, Math.cos(a1) * a2).addScaledVector(up2, Math.sin(a1) * a2).normalize(); }
-  const h = cast(m, dir, st.pellets ? 120 : 450, u);
+  const h = cast(m, dir, st.pellets ? 120 : 450, u); DO.shot(m, dir, h.point ? h.t : st.pellets ? 120 : 450);
   const end = h.point || m.clone().addScaledVector(dir, st.pellets ? 120 : 450);
   // (tracers: every other round of theirs, one in three of ours, lit from a few metres out)
   if (Math.random() < (u.team === "red" ? 0.5 : 0.33) && h.t > 12) FX.tracer(m.clone().addScaledVector(dir, u.isPlayer ? 9 : 3), end);
@@ -822,7 +824,8 @@ function controls() {
     if (e.code === "KeyQ" && !IN.aim) VIEW.side = -1; if (e.code === "KeyE" && !IN.aim) VIEW.side = 1;
     if (e.code === "Digit1") switchTo(0); if (e.code === "Digit2") switchTo(1);
     if (e.code === "KeyB") { const a = player.arm, m = a.st.modes; if (m.length > 1) { a.mode = m[(m.indexOf(a.mode) + 1) % m.length]; FX.clickSound("empty"); updateHud(); } }
-    if (e.code === "KeyF" && !e.repeat && !nearCache() && !MI.missionHere()) startHold();
+    if (e.code === "KeyF" && !e.repeat && !nearCache() && !MI.missionHere()) { if (doorFirst()) DO.use(player); else startHold(); }
+    if (e.code === "KeyG" && !e.repeat && !driving() && player.alive) DO.kick(player);
     if (e.code === "KeyU" && !driving()) callStrike();
     if (e.code === "KeyJ" && driving()) driveDrop();
     if (e.code === "KeyG" && driving()) driveSwap();
@@ -920,6 +923,8 @@ function fWhat() {
 function radioTag() { if (!COOP) return; let el = $("radioTag");
   if (!el) { el = document.createElement("div"); el.id = "radioTag"; el.style.cssText = "position:fixed;left:28px;bottom:166px;font-size:10px;letter-spacing:.22em;opacity:.75;pointer-events:none;text-shadow:0 1px 2px #000"; document.body.appendChild(el); }
   const on = radioOn(); el.innerHTML = `<b style="border:1px solid currentColor;padding:0 4px;margin-right:6px">[</b>RADIO ${on ? "ON" : "OFF · NEARBY ONLY"}`; el.style.color = on ? "#cfe3c4" : "#d6a46a"; }
+// (a door or a gate in reach, and nothing else F would do here: F is the door's)
+function doorFirst() { return !driving() && player.alive && !S.armoury && !nearArmoury() && !drivePrompt() && !!DO.prompt(player); }
 function startHold() {
   if (fHold || (player && player.healing)) return;
   const what = fWhat(); if (!what) { driveKey(); return; }
@@ -1262,9 +1267,9 @@ function frame() {
       if (u.reload > 0) { u.reload -= dt; if (u.reload <= 0) u.mag = u.gun.magSize; }
       if (u.proxy || u.remote) continue;
       if (u.captive) { animate(u, 0, 0, false, 1); continue; }
-      if (!u.aboard) think(u, dt);
+      if (!u.aboard) { think(u, dt); DO.aiNear(u); }
     }
-    threatUpdate(dt); MI.missionUpdate(dt, IN, IN.aim && VIEW.aimK > 0.5); MI.guestStep(dt);
+    threatUpdate(dt); DO.update(dt); MI.missionUpdate(dt, IN, IN.aim && VIEW.aimK > 0.5); MI.guestStep(dt);
   } else if (COOP) coopUpdate(dt);   // (before the host deploys: still in touch, each other's men where they stand)
   for (const u of units) { if (u.alive || u.isPlayer) { u.op.yaw = u.yaw; u.op.pitch = u.pitch; } if (u.alive) u.op.update(run ? dt : 0); }
   if (player) { placeCamera(dt); updateLaser(); updateLamp(dt); scopeView(dt); if (pilotActive()) { pilotCamera(camera); player.op.hideHead = false; } if (driving()) driveCamera(camera, dt, IN); }
@@ -1325,7 +1330,7 @@ function updateHud() {
   $("med").innerHTML = `<span><b>TAB</b> BANDAGE ×${MED.bandage}</span><span>DRESSING ×${MED.dressing}</span>`;
   $("bleeding").classList.toggle("on", player.bleed > 0 && player.alive);
   $("healing").classList.toggle("on", !!player.healing || !!fHold || !!(S.cache && S.cache.hold) || MI.missionHolding()); if (player.healing) $("healLabel").textContent = (player.healing.kind === "bandage" ? "APPLYING BANDAGE" : "APPLYING FIELD DRESSING") + (player.healing.who ? " · " + player.healing.who.name : "");
-  { const mh = MI.missionHere(), dp = mh ? `<b>HOLD F</b> ${mh.verb}` : nearArmoury() && !driving() ? null : drivePrompt();
+  { const mh = MI.missionHere(), dp = mh ? `<b>HOLD F</b> ${mh.verb}` : nearArmoury() && !driving() ? null : drivePrompt() || (!nearCache() && !driving() && player.alive ? DO.prompt(player) : null);
     $("prompt").classList.toggle("on", (nearArmoury() || nearCache() || !!dp) && !S.armoury && !S.paused); $("prompt").innerHTML = nearCache() ? "<b>HOLD F</b> SET THE CHARGE" : dp || "HOLD <b>F</b> ARMOURY · AMMUNITION · MEDICAL"; }
   if (player.spare + player.mag < player.gun.magSize && !S.lowWarned) { S.lowWarned = true; toast("LOW ON AMMUNITION · RESUPPLY AT THE ARMOURY"); }
   if (player.spare + player.mag >= player.gun.magSize) S.lowWarned = false;

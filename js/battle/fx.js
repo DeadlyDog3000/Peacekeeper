@@ -239,6 +239,7 @@ export async function loadSounds() {
   for (const k of ["rifle", "pistol"]) jobs.push(fetch(`sounds/guns/reload_${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { RELOAD[k] = b; }).catch(e => console.warn("sound reload", k, e)));
   for (const k of HEAL_SET) jobs.push(fetch(`sounds/heal/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["heal_" + k] = b; }).catch(e => console.warn("sound heal", k, e)));
   for (const k of RADIO_SET) jobs.push(fetch(`sounds/radio/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["rd_" + k] = b; }).catch(e => console.warn("sound radio", k, e)));
+  for (const k of DOOR_SET) jobs.push(fetch(`sounds/doors/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["dr_" + k] = b; }).catch(e => console.warn("sound door", k, e)));
   for (const k of DRIVE_SET) jobs.push(fetch(`sounds/drive/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE[k] = b; }).catch(e => console.warn("sound drive", k, e)));
   for (const [k, n] of Object.entries(STEPS)) for (let i = 0; i < n; i++) jobs.push(fetch(`sounds/steps/${k}_${i}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => (STEP[k] ||= []).push(b)).catch(e => console.warn("sound step", k, i, e)));
   await Promise.all(jobs);
@@ -287,6 +288,9 @@ export function playBuf(buf, at, vol = 1, maxD = 60) {
   if (verbIn && d > 8) { const vg = ctx.createGain(); vg.gain.value = Math.min(0.5, d / 120) * vol; lp.connect(vg); vg.connect(verbIn); }
   src.start(); return src;
 }
+// the doors, the gates, the locks and the glass (doors.js)
+const DOOR_SET = ["glass_0", "glass_1", "glass_2", "wdoor_open", "wdoor_close", "gate_open", "gate_close", "kick_0", "kick_1", "kick_break", "pick_0", "pick_set", "pick_slip", "pick_open", "locked"];
+export function doorSound(name, at, vol = 1) { driveSound("dr_" + name, at, vol); }
 export function driveSound(name, at, vol = 1) {
   if (!ctx || !DRIVE[name]) return;
   const d = at ? cam.position.distanceTo(at) : 0; if (d > 60) return;

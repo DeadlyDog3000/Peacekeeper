@@ -14,6 +14,7 @@ import * as FX from "./fx.js";
 import * as V from "./vehicles.js";
 import { height, roadX, COVER, HOUSES, BASE, COLLIDE, WATER, inCompound, INTERIORS } from "./world.js";
 import { explode, TARGETS } from "./threats.js";
+import * as DO from "./doors.js";
 import { placeHumvee } from "./drive.js";
 
 const R = Math.random, UP = new THREE.Vector3(0, 1, 0), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -312,9 +313,9 @@ function rfStep(dt) {
 
 // ---------------------------------------------------------------------------------------------------- co-op
 const f1 = v => Math.round(v * 10) / 10;
-export function net(title) { if (!MI.on) return RF.trucks.length ? { o: "", s: "", m: [], u: [], pr: MI.props.map(o => [o.id, o.type, f1(o.p.x), f1(o.p.z), Math.round(o.g.rotation.y * 100) / 100, o.gone]) } : null; return { o: title, s: missionText(), m: missionMarks().map(m => [f1(m.p.x), f1(m.p.y), f1(m.p.z), m.label, m.up]), u: MI.pts.map(q => usable(q) ? [f1(q.p.x), f1(q.p.y), f1(q.p.z), q.verb, q.secs] : 0), pr: MI.props.map(o => [o.id, o.type, f1(o.p.x), f1(o.p.z), Math.round(o.g.rotation.y * 100) / 100, o.gone]) }; }
+export function net(title) { if (!MI.on) return { o: "", s: "", m: [], u: [], pr: MI.props.map(o => [o.id, o.type, f1(o.p.x), f1(o.p.z), Math.round(o.g.rotation.y * 100) / 100, o.gone]), dr: DO.state() }; return { dr: DO.state(), o: title, s: missionText(), m: missionMarks().map(m => [f1(m.p.x), f1(m.p.y), f1(m.p.z), m.label, m.up]), u: MI.pts.map(q => usable(q) ? [f1(q.p.x), f1(q.p.y), f1(q.p.z), q.verb, q.secs] : 0), pr: MI.props.map(o => [o.id, o.type, f1(o.p.x), f1(o.p.z), Math.round(o.g.rotation.y * 100) / 100, o.gone]) }; }
 export function take(j) {
-  if (!j || !B) return; const G = MI.guest || (MI.guest = { o: "", s: "", m: [], pts: [], by: new Map() });
+  if (!j || !B) return; if (j.dr) DO.apply(j.dr); const G = MI.guest || (MI.guest = { o: "", s: "", m: [], pts: [], by: new Map() });
   G.o = String(j.o || "").slice(0, 80); G.s = String(j.s || "").slice(0, 120); G.m = (j.m || []).slice(0, 16).map(r => ({ p: V3(+r[0], +r[1], +r[2]), label: String(r[3]).slice(0, 24), up: +r[4] || 1 }));
   G.pts = (j.u || []).slice(0, 16).map(r => r ? { p: V3(+r[0], +r[1], +r[2]), verb: String(r[3]).slice(0, 30), secs: +r[4] || 3, done: false } : { p: V3(0, 999, 0), done: true });
   for (const r of (j.pr || []).slice(0, 24)) { if (!MAKE[r[1]]) continue; let o = G.by.get(r[0]); if (!o) { if (r[5] === 1) continue; o = prop(r[1], V3(+r[2], 0, +r[3]), +r[4] || 0); G.by.set(r[0], o); } if (r[5] && !o.gone) gone(o, r[5]); if (o.type === "truck" && !o.gone) o.to = [+r[2], +r[3], +r[4]]; }

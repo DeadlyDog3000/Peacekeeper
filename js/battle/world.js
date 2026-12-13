@@ -15,6 +15,7 @@ import { MeshoptSimplifier } from "../../lib/libs/meshopt_simplifier.module.js";
 import { flagCanvas } from "../flags.js";
 import { GFX } from "../gfx.js";
 import { m2Gun } from "./mg.js";
+import * as DO from "./doors.js";
 
 export const SIZE = 1200;
 // the ground the fight may cover: past LIMIT the radio calls you back, past EDGE nothing goes on (no man, tank or aircraft)
@@ -58,11 +59,18 @@ export function height(x, z) {
   // (inside a house: its floor)
   for (const F of INTERIORS) { const dx = x - F.x, dz = z - F.z; if (dx * dx + dz * dz > F.r2) continue;
     const lx = dx * F.c - dz * F.s, lz = dx * F.s + dz * F.c; if (Math.abs(lx) < F.hw && Math.abs(lz) < F.hd) return F.y; }
+  // (at a house's door: the threshold, the step outside it, and the flight down to the ground from one standing high)
+  for (const t of STAIRS) { const dx = x - t.x, dz = z - t.z; if (dx * dx + dz * dz > t.r2) continue;
+    const lx = dx * t.c - dz * t.s, lz = dx * t.s + dz * t.c; if (Math.abs(lx - t.lx) > t.hw || lz < t.z0 || lz > t.z1) continue;
+    return lz <= t.zl || t.z1 <= t.zl ? t.top : t.top + (t.foot - t.top) * (lz - t.zl) / (t.z1 - t.zl); }
   // (on a slab laid over the ground — the helipads, the motor pool's lot: its top, with a short step up at the edge)
   for (const s of SLABS) { const d = Math.max(Math.abs(x - s.x) - s.hw, Math.abs(z - s.z) - s.hd); if (d <= 0) return s.top; if (d < 0.2) { const g = ground(x, z); return s.top + (g - s.top) * d / 0.2; } }
   return ground(x, z);
 }
 export const SLABS = [];   // { x, z, hw, hd, top }: added once the ground itself is built
+// the houses' doorsteps: { x, z, c, s (the house's turn), lx, hw (across the door), z0 (the threshold, inside the wall),
+// zl (the step's edge), z1 (the stairs' foot), top (the floor), foot (the ground there), r2 }
+export const STAIRS = [];
 function ground(x, z) {
   let h = rawHeight(x, z);
   for (const F of FLATS) { const f = flatK(F, x, z); if (f > 0) h = h * (1 - f) + F.h * f; }
@@ -195,6 +203,7 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   step(0.4, "PLACING COVER");
   await props(scene, stat);
   await mergeStatic(stat, scene);
+  DO.finish(LIVE);
   scene.add(LIVE);
   step(0.5, "PLANTING TREES");
   await trees(scene);
@@ -272,7 +281,8 @@ function house(parent, x, z, ry, o = {}) {
   // the walls (20 cm, their outer faces where the old solid block's were), open at the door and the windows; the plinth
   // under them down into the ground; the floor boards, the ceiling
   const T = 0.2, nwin = Math.max(2, Math.floor(w / 3)), WIN = { y0: h * 0.55 - 0.66, y1: h * 0.55 + 0.66, w: 1.16 };
-  const wins = s => [...Array(nwin)].map((_, i) => -w / 2 + (i + 0.5) * (w / nwin)).filter(wx => !(s === 1 && Math.abs(wx) < 1));
+  // (no front window over the door — at local x 0.38 to 1.42 — nor its sill across the doorway, as the compound's had)
+  const wins = s => [...Array(nwin)].map((_, i) => -w / 2 + (i + 0.5) * (w / nwin)).filter(wx => !(s === 1 && (Math.abs(wx) < 1 || Math.abs(wx - 0.9) < 1.1)));
   const piece = (x0, x1, y0, y1, z0, z1) => { if (x1 - x0 < 0.01 || y1 - y0 < 0.01) return;
     add(g, boxGeo(x1 - x0, y1 - y0, z1 - z0), wall, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     const [cx, cz] = W2((x0 + x1) / 2, (z0 + z1) / 2); for (const L of [COLLIDE, BLOCK]) aabb(L, cx, cz, (x1 - x0) / 2, (z1 - z0) / 2, y + y0, y + y1, ry, "wall"); };
@@ -345,9 +355,25 @@ function house(parent, x, z, ry, o = {}) {
     const pr = add(g, boxGeo(2.1, 0.05, 1.5, 2), roofM, 0.9, ph + 0.12, pz); pr.rotation.x = 0.22; }
   }
   // windows on the long sides, the door at the front (standing open, against the wall inside)
-  for (const s of [-1, 1]) for (const wx of wins(s)) window_(g, wx, h * 0.55, s * (d / 2), s, fr);
-  const door = add(g, boxGeo(1.0, 2.1, 0.06), pbr("weathered_planks"), 0.42, 1.08, d / 2 - T - 0.5); door.rotation.y = Math.PI / 2 - 0.15;
-  add(g, boxGeo(1.6, 0.12, 1.2), ME ? pbr("white_rough_plaster", { color: 0x9a948a }) : pbr("red_brick_03"), 0.9, 0.06, d / 2 + 0.6);
+  PANE_RUIN = !!o.ruined; for (const s of [-1, 1]) for (const wx of wins(s)) window_(g, wx, h * 0.55, s * (d / 2), s, fr);
+  // (the door, hung in its frame: shut; some locked, more in the compound; a ruined house's kicked in long ago. Its own
+  //  dice — the house's place — so the town's are the same as ever)
+  { const k = dhash(x, z), [hx, hz] = W2(0.4, d / 2 - T / 2), [mx, mz] = W2(0.9, d / 2 - T / 2);
+    const dr = DO.addDoor({ kind: "door", style: "door", x: hx, y: y + 0.045, z: hz, ry, w: 1.0, h: 2.06, max: 1.5, c: [mx, mz], mat: k < 0.5 ? DOOR_MAT() : fr,
+      locked: (k * 7.3) % 1 < (o.lockK ?? 0.35), pins: 3 + Math.floor((k * 13.7) % 1 * 3), collide: COLLIDE, block: true, blockList: BLOCK });
+    if (o.ruined && (k * 3.1) % 1 < 0.5) DO.openNow(dr); }
+  // the step outside the door, level with the floor; a house standing high on its slope has a flight of steps down from
+  // it to the ground (each 0.18 m at most), and the feet follow them (STAIRS) — over the threshold too
+  { const stm = ME ? pbr("white_rough_plaster", { color: 0x9a948a }) : pbr("red_brick_03"), LZ = d / 2 + 1.2, TR = 0.28, fy = y + 0.06;
+    const dropAt = run => { const [fx, fz] = W2(0.9, LZ + run + 0.15); return Math.max(0, fy - height(fx, fz)); };
+    let drop = dropAt(0), n = drop > 0.25 ? Math.ceil(drop / 0.18) : 0;
+    if (n) { drop = dropAt((n - 1) * TR); n = drop > 0.25 ? Math.ceil(drop / 0.18) : 0; }
+    const L = n ? (n - 1) * TR : 0, base = -drop - 0.45;
+    add(g, boxGeo(1.6, 0.06 - base, 1.2), stm, 0.9, (0.06 + base) / 2, d / 2 + 0.6);
+    for (let k = 1; k < n; k++) { const top = 0.06 - k * drop / n; add(g, boxGeo(1.4, top - base, TR), stm, 0.9, (top + base) / 2, LZ + (k - 0.5) * TR); }
+    const [ox, oz] = W2(0.9, LZ + L + 0.7);
+    STAIRS.push({ x, z, c: Math.cos(ry), s: Math.sin(ry), lx: 0.9, hw: n ? 0.72 : 0.8, z0: d / 2 - T - 0.03, zl: LZ, z1: LZ + (n ? L + 0.14 : 0), top: fy, foot: fy - drop, r2: (Math.max(w, d) / 2 + LZ + L) ** 2 });
+    F.dout = new THREE.Vector3(ox, height(ox, oz), oz); }
   // the roof: a lid for bullets from above
   if (!ME) aabb(BLOCK, x, z, w / 2, d / 2, y + h, y + h + d * 0.42 * 0.7, ry, "wall");
   INTERIORS.push(F);
@@ -424,9 +450,15 @@ function flats(parent, x, z, ry, ruin = 0) {
   const c = Math.cos(ry), s_ = Math.sin(ry);
   for (const [lx, lz] of [[L / 2 + 0.8, D / 2 + 1.8], [-L / 2 - 0.8, D / 2 + 1.8], [L / 2 + 0.8, -D / 2 - 0.8], [-L / 2 - 0.8, -D / 2 - 0.8]]) COVER.push({ p: new THREE.Vector3(x + lx * c + lz * s_, 0, z - lx * s_ + lz * c) });
 }
+// (a value 0..1 of a place, the same each time: the doors' and the panes' dice)
+const dhash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
+const DOOR_MAT = () => pbr("weathered_planks");
+let PANE_RUIN = false;
 function window_(g, x, y, z, s, fr) {
   const W = 1.1, H = 1.25, t = 0.08;
-  add(g, boxGeo(W - 0.06, H - 0.06, 0.02), glassMat, x, y, z + s * 0.01);
+  // (the glass: a pane of its own, to break — most of a ruined house's broken already)
+  { const m = new THREE.Matrix4().compose(g.position, new THREE.Quaternion().setFromEuler(g.rotation), new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(x, y, z + s * 0.01));
+    const wp = new THREE.Vector3().setFromMatrixPosition(m); DO.addPane(m, W - 0.06, H - 0.06, glassMat, PANE_RUIN && dhash(wp.x, wp.z) < 0.7); }
   for (const [dx, dy, ww, hh] of [[0, H / 2, W + 0.1, t], [0, -H / 2, W + 0.2, t * 1.3], [-W / 2, 0, t, H], [W / 2, 0, t, H], [0, 0.18, W, t * 0.6], [0, 0, t * 0.6, H]])
     add(g, boxGeo(ww, hh, 0.07), fr, x + dx, y + dy, z + s * 0.03);
   // (the sill, and the shutters open against the wall)
@@ -440,7 +472,9 @@ function shed(parent, x, z, ry, w = 5, d = 4, h = 2.4) {
   aabb(COLLIDE, x, z, w / 2, d / 2, y - 1, y + h + 0.3, ry, "wood"); aabb(BLOCK, x, z, w / 2, d / 2, y - 1, y + h, ry, "wood");
 }
 // a plank fence from a to b (pickets), with gaps for gates; stops the feet, not bullets
-function fence(parent, ax, az, bx, bz, gate = -1) {
+function fence(parent, ax, az, bx, bz, gate = -1, into = null) {
+  // (a gate in the gap — a little one, 1.3 m: the gap the fence leaves for it the same — swinging in, toward `into`)
+  if (gate >= 0 && into) return gatedFence(parent, ax, az, bx, bz, gate, into);
   const len = Math.hypot(bx - ax, bz - az), n = Math.floor(len / 0.16), m = pbr("weathered_planks"), ang = Math.atan2(bx - ax, bz - az);
   const geos = [];
   for (let i = 0; i < n; i++) { const t = i / n; if (gate >= 0 && Math.abs(t - gate) < 1.6 / len) continue;
@@ -454,6 +488,20 @@ function fence(parent, ax, az, bx, bz, gate = -1) {
   for (let i = 0; i < segs; i++) { const t = (i + 0.5) / segs; if (gate >= 0 && Math.abs(t - gate) < 1.6 / len) continue;
     const x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = height(x, z); COLLIDE.push({ min: new THREE.Vector3(x - 0.5, y, z - 0.5).addScaledVector(new THREE.Vector3(Math.abs(Math.cos(ang)), 0, Math.abs(Math.sin(ang))), 0.38), max: new THREE.Vector3(x + 0.5, y + 1.2, z + 0.5).addScaledVector(new THREE.Vector3(Math.abs(Math.cos(ang)), 0, Math.abs(Math.sin(ang))), -0.38), kind: "wood" }); }
 }
+function gatedFence(parent, ax, az, bx, bz, gate, into) {
+  const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, gs = gate * len, GW = 0.68, ang = Math.atan2(bx - ax, bz - az);
+  // (the two runs either side of it, each a fence of its own, ending at the gate posts)
+  const P = t => [ax + ux * t, az + uz * t];
+  fence(parent, ...P(0), ...P(gs - GW)); fence(parent, ...P(gs + GW), ...P(len));
+  // its posts, and the gate: its hinge on the post that has it swinging into the garden
+  const m = ME ? pbr("white_rough_plaster", { color: 0x9a948a }) : pbr("weathered_planks");
+  for (const sg of [-1, 1]) { const [px, pz] = P(gs + sg * GW); add(parent, boxGeo(0.12, 1.45, 0.12), m, px, height(px, pz) + 0.62, pz); }
+  const nx = uz, nz = -ux, [mx, mz] = P(gs), inward = (into[0] - mx) * nx + (into[1] - mz) * nz > 0;
+  const [hx, hz] = P(inward ? gs - GW + 0.06 : gs + GW - 0.06), gy = Math.max(height(hx, hz), height(mx, mz)) + 0.06;
+  DO.addDoor({ kind: "gate", style: ME ? "metal" : "picket", x: hx, y: gy, z: hz, ry: inward ? ang - Math.PI / 2 : ang + Math.PI / 2, w: 2 * GW - 0.12, h: ME ? 1.25 : 1.1, max: 1.7,
+    c: [mx, mz], mat: ME ? GATE_MAT() : pbr("weathered_planks"), locked: false, pins: 3, collide: COLLIDE, block: false });
+}
+const GATE_MAT = () => TRIM.gate || (TRIM.gate = new THREE.MeshStandardMaterial({ color: 0x2f5a62, roughness: 0.55, metalness: 0.45 }));
 // sandbags: a wall of filled bags, two deep, laid in a running bond like brickwork with a single row along the top.
 // Each bag is its own shape (a rounded pillow, slack at its tied end, its sides bulging) in woven burlap, each a
 // little different in colour and lie
@@ -542,7 +590,7 @@ function village(stat) {
       house(stat, x, z + R(-2, 2), ry, { ruined }); HOUSES.push(new THREE.Vector3(x, 0, z));
       // the garden: a picket fence along the road with a gate, and the sides back to the shed
       const fx = rx + side * 7.5;
-      fence(stat, fx, z - 8.5, fx, z + 8.5, 0.5);
+      fence(stat, fx, z - 8.5, fx, z + 8.5, 0.5, [x, z]);
       fence(stat, fx, z - 8.5, fx + side * 22, z - 8.5);
       if (rng() < 0.75) shed(stat, x + side * 9, z + R(-4, 4), ry + R(-0.1, 0.1));
     }
@@ -684,7 +732,7 @@ function compound(stat) {
     COMPOUND.mgs.push({ p: gp, yaw, gun: mgModel(stat, gp, yaw), man: new THREE.Vector3(ex + sx * 2.3, 0, z0 + 2.4) });
   }
   // the building: long, two rooms and a hall, windows all round
-  const bz = cz + 4, b = house(stat, cx, bz, Math.PI, { w: 24, d: 11, h: 3.6, posts: 6, wall: "white_rough_plaster" });
+  const bz = cz + 4, b = house(stat, cx, bz, Math.PI, { w: 24, d: 11, h: 3.6, posts: 6, wall: "white_rough_plaster", lockK: 0.6 });
   HOUSES.push(new THREE.Vector3(cx, 0, bz));
   // the yard: sandbag positions, crates, a parked truck's worth of cover
   for (const [dx, dz, ry] of [[-12, -9, 0], [12, -9, 0], [0, -11, 0.1], [-16, 10, Math.PI / 2], [16, 10, Math.PI / 2]]) { sandbags(stat, cx + dx, cz + dz, ry, 3.2, 4); COMPOUND.posts.push(new THREE.Vector3(cx + dx, 0, cz + dz + (Math.abs(ry) < 1 ? 1.2 : 0))); }
@@ -721,14 +769,14 @@ function farm(stat) {
   // the farmhouses west of the road, the yard's buildings east: the old barn, a long cow shed, the silos
   for (const [x, z, ry, ru] of [[-24, -34, Math.PI / 2, false], [-27, -6, Math.PI / 2, rng() < 0.5], [-22, 30, Math.PI / 2, true]]) {
     house(stat, x, z, ry, { ruined: ru || rng() < TH.ruin * 0.6 }); HOUSES.push(new THREE.Vector3(x, 0, z));
-    const fx = roadX(z) - 7.5; fence(stat, fx, z - 9, fx, z + 9, 0.5); fence(stat, fx, z - 9, fx - 24, z - 9); }
+    const fx = roadX(z) - 7.5; fence(stat, fx, z - 9, fx, z + 9, 0.5, [fx - 10, z]); fence(stat, fx, z - 9, fx - 24, z - 9); }
   barn(stat, 48, 10); barn(stat, 26, -40, { hw: 5, hd: 16, h: 4.6 });
   for (const [x, z] of [[24, 34], [29.5, 37], [23.5, 41.5]]) silo(stat, x, z);
   // the yard: bales in rows and stacks, a shed or two
   bales(stat, 16, -6, 0, 4, true); bales(stat, 18, 8, 0.1, 3); bales(stat, 38, -14, Math.PI / 2, 3, true); bales(stat, 60, -32, 0.3, 4);
   shed(stat, 36, 26, 0); shed(stat, -44, 8, Math.PI / 2);
   // the paddock east of the yard, and the orchard behind the farmhouses
-  fence(stat, 62, -50, 62, -6); fence(stat, 62, -50, 88, -50); fence(stat, 62, -6, 88, -6, 0.3);
+  fence(stat, 62, -50, 62, -6); fence(stat, 62, -50, 88, -50); fence(stat, 62, -6, 88, -6, 0.3, [75, -28]);
   for (let x = -66; x <= -46; x += 5) for (let z = -40; z <= 40; z += 6) PLANT.push([x + R(-0.6, 0.6), z + R(-0.6, 0.6), rng() < 0.7 ? "oak" : "birch", R(5, 7.5)]);
   sandbags(stat, roadX(-20) + 5, -20, 0.1, 3.2); sandbags(stat, -36, 20, -0.3, 3.2); sandbags(stat, 8, 22, 0.2, 3.6);
   checkpoint(stat);
@@ -755,7 +803,7 @@ function hamlet(stat) {
     // (the shed behind the house, off to one side: the house's back is its -z)
     if (rng() < 0.7) { const lx = R(-3, 3), lz = -10.5; shed(stat, hx + lx * Math.cos(ry) + lz * Math.sin(ry), hz - lx * Math.sin(ry) + lz * Math.cos(ry), ry + R(-0.15, 0.15)); } }
   barn(stat, -58, -24, { flip: true, hw: 5, hd: 10 });
-  fence(stat, -12, -50, -12, -16, 0.4); fence(stat, 14, 14, 44, 14, 0.5); fence(stat, -50, 20, -24, 22, 0.6);
+  fence(stat, -12, -50, -12, -16, 0.4, [-4, -33]); fence(stat, 14, 14, 44, 14, 0.5, [29, 4]); fence(stat, -50, 20, -24, 22, 0.6, [-37, 12]);
   bales(stat, 12, -14, 0.4, 3); bales(stat, -10, 18, 1.2, 2);
   for (let i = 0; i < 18; i++) { const x = R(-70, 70), z = R(-50, 60); if (Math.abs(x - roadX(z)) < 8 || HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 10)) continue; PLANT.push([x, z, rng() < 0.6 ? "oak" : "birch", R(8, 13)]); }
   sandbags(stat, roadX(-10) + 5, -10, 0.1, 3.2); sandbags(stat, -26, 16, 0.3, 3.2); sandbags(stat, 30, 24, -0.2, 3.4);

@@ -1,5 +1,18 @@
 [
  {
+  "v": "0.3.46",
+  "date": "2026-12-13",
+  "title": "Doors, gates and glass",
+  "notes": [
+   "Every house's door hangs shut in its frame: F opens and shuts it, and the little gates in the garden fences too",
+   "Some doors are locked: pick the lock (set each pin as it reaches the line), or G to kick it in, which doesn't always take the first time and is heard",
+   "Windows break when a round goes through them or a blast goes off near, and the glass falls in pieces; a blast blows the doors near it in",
+   "Soldiers open doors and gates as they come to them, and yours kick in the locked ones",
+   "Houses standing high on a slope, the compound's among them, have steps up to the door, and the compound's doorway is no longer half blocked by a window",
+   "Soldiers find their way better: no routes through gaps too narrow for them, no rooms shut off, and one who's stuck walking at something tries another way"
+  ]
+ },
+ {
   "v": "0.3.45",
   "date": "2026-12-13",
   "title": "Callouts, for real this time",
