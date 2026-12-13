@@ -294,7 +294,9 @@ const canLeave = v => v.air ? (v.ground || v.m.g.position.y - height(v.m.g.posit
 function getIn(v) {
   const P = B.player();
   if (v.nest) return manGun(v);
-  if (!v.air) { const at = v.m.g.position; if (v.jeep) { FX.driveSound("door_open", at); setTimeout(() => FX.driveSound("door_close", at), 700); } else FX.driveSound("hatch", at); }
+  if (!v.air) { const at = v.m.g.position; if (v.jeep) { FX.driveSound("door_open", at); setTimeout(() => FX.driveSound("door_close", at), 700); } else FX.driveSound("hatch", at);
+    // (her engine running from the moment someone's in, with no starter heard; it runs on after he gets out)
+    v.started = true; }
   DV.in = v; P.aboard = v; show(P, v.air ? !!v.m.pilot : !!(v.jeep && GLAZED[v.kind]), false); P.crouch = false;
   B.VIEW.yaw = v.air ? yawOf(v.q) : v.yaw + v.tur; B.VIEW.pitch = v.air ? -0.15 : -0.05;
   if (v.air) {
@@ -738,7 +740,13 @@ function jeepStep(J, dt, IN) {
   J.skidT = Math.max(0, (J.skidT || 0) - dt);
   if (thr && Math.sign(thr) !== Math.sign(J.speed) && Math.abs(J.speed) > 9 && !J.skidT) { J.skidT = 2.5; FX.driveSound("skid", J.pos); }
   // (her engine runs once someone's started her; quiet on the lot before that)
-  runOver(J, J.speed); place(J); J.snd.at(J.pos, Math.abs(J.speed) * 0.6, thr ? 0.45 : 0.1, J.started && J.alive ? 1 : 0);
+  // (a Humvee's diesel heard over the fight: her real speed, the running engine soon over the idle, and loud in the cab)
+  runOver(J, J.speed); place(J); J.snd.at(J.pos, Math.abs(J.speed) * (J.tracked ? 0.6 : 1), thr ? 0.6 : 0.15, J.started && J.alive ? (J.tracked ? 1 : 1.8) : 0);
+  // (her exhaust: a thin grey breath at idle, a dark puff when she's given the throttle)
+  if (J.started && J.alive) { J.exT = (J.exT || 0) - dt;
+    if (J.exT <= 0) { const hard = thr && Math.abs(J.speed) < top - 1; J.exT = hard ? 0.07 : 0.22;
+      const [ex, ey, ez] = J.tracked ? [jx * 0.75, 2.0, jz + 0.6] : [-jx * 0.85, 0.55, -jz - 0.75], c = Math.cos(J.yaw), sn = Math.sin(J.yaw);
+      FX.exhaust(new THREE.Vector3(g.position.x + c * ex + sn * ez, g.position.y + ey, g.position.z - sn * ex + c * ez), hard ? 1 : 0.45, J.tracked); } }
   if (DV.in === J) board(J);
   seatAll(J);
   if (J.smoking) { J.smokeT = (J.smokeT || 0) - dt; if (J.smokeT <= 0) { J.smokeT = 0.2; FX.column(J.pos.clone().add(new THREE.Vector3(0, 1.2, 1.6)), 0.35, 5, 0x2a2826); } }

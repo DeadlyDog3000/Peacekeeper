@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.60",
+  "date": "2026-12-13",
+  "title": "Engines you can hear",
+  "notes": [
+   "The Humvee's, the M113's and the tank's engines run again once you're in: they had gone silent when the starter sound was taken out. No starter, just the engine running",
+   "The Humvee is louder, and its engine climbs from idle to a working run as you speed up",
+   "Exhaust smoke: a thin grey breath at idle, a dark puff on the throttle"
+  ]
+ },
+ {
   "v": "0.3.59",
   "date": "2026-12-13",
   "title": "No more shots through the stairs",
