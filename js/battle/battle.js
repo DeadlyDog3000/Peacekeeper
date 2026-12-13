@@ -1135,6 +1135,8 @@ function placeCamera(dt) {
   op.fpView = f > 0.5;
   // (first aid, through his eyes: the look goes down to his hands at work, and back up when it's done)
   if (u.healing && f > 0.05) { const p = u.healing.t / u.healing.dur, k = Math.min(1, p / 0.12) * Math.min(1, (1 - p) / 0.12); camera.position.addScaledVector(dir, 0.1 * k * f); camera.rotateX(-0.42 * k * f); }
+  if (VIEW.kickLook && f > 0.05) { const p = (performance.now() - VIEW.kickLook) / 600; if (p >= 1) VIEW.kickLook = 0;
+    else { const k = Math.sin(Math.PI * Math.min(1, p * 1.15)); camera.rotateX(-0.62 * k * f); camera.position.addScaledVector(dir, -0.06 * k * f); } }
   if (VIEW.shake) camera.rotateZ((Math.random() - 0.5) * 0.004 * VIEW.shake);
   if (VIEW.lean) camera.rotateZ(-VIEW.lean * (0.05 + f * 0.13));
   const tpFov = 62 - a * 24, fpFov = 72 + (72 / st.zoom - 72) * a;

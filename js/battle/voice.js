@@ -89,7 +89,10 @@ export async function ptt(on) {
   if (talking === on) return; talking = on; const m = await getMic(); if (!m) return;
   for (const tr of m.getAudioTracks()) tr.enabled = talking;
   // (on the radio: the click of the key, the carrier's hiss in your own handset while you hold it, the squelch after)
-  if (RADIO) { FX.radioKey(on ? "key_on" : "key_off", 0.7); FX.radioHiss("me", on ? 0.08 : 0); }
+  if (RADIO) {
+    if (on) { FX.radioKey("grab", 0.45); setTimeout(() => { if (talking) FX.radioKey("key_on", 0.7); }, 90); }
+    else { FX.radioKey("key_off", 0.6); FX.radioKey("squelch", 0.32); }
+    FX.radioHiss("me", on ? 0.08 : 0); FX.radioCrackle("me", on ? 0.05 : 0); }
   tell();
 }
 export const isTalking = () => talking && !!mic;
@@ -120,10 +123,14 @@ export function frame() {
     // (near: full to 4 m, gone by 40 m; heard from his side)
     const d = u && me ? u.pos.distanceTo(me.pos) : 999, near = Math.pow(Math.max(0, Math.min(1, (40 - d) / 36)), 1.6);
     const onAir = RADIO && st.r;
-    v.chain.set(near, onAir ? 1 : 0, u && cam ? u.pos : null);
-    // (his key: the click and the squelch on your radio, the static under his voice while he's on)
-    const k = onAir && st.k; if (k !== !!v.keyed) { v.keyed = k; FX.radioKey(k ? "key_on" : "key_off", 0.55); }
-    FX.radioHiss(v.el, k ? 0.2 : 0);
+    // (his key: the click on your radio as he keys, the squelch's burst of static as he lets go; the carrier's hiss
+    //  under his voice while he's on, crackling more the farther off he is, and now and then his voice breaking up)
+    const k = onAir && st.k; if (k !== !!v.keyed) { v.keyed = k; if (k) FX.radioKey("key_on", 0.55); else { FX.radioKey("squelch", 0.5); FX.radioKey("key_off", 0.4); } }
+    const far = Math.min(1, d / 400), now = performance.now();
+    if (k && now > (v.brkT || 0)) { v.brkT = now + 700 + Math.random() * (3500 - far * 2500); v.brkEnd = now + 50 + Math.random() * (60 + far * 140); }
+    const brk = k && now < (v.brkEnd || 0) ? 0.55 + far * 0.4 : 0;
+    v.chain.set(near, onAir ? 1 : 0, u && cam ? u.pos : null, brk);
+    FX.radioHiss(v.el, k ? 0.2 + brk * 0.25 : 0); FX.radioCrackle(v.el, k ? 0.06 + far * 0.14 : 0);
   }
 }
 function makePC(key) {
@@ -168,4 +175,4 @@ async function onSignal(j) {
 }
 let mySeat = null; export const setSeat = s => { mySeat = s; };
 export function stop() { for (const [k] of pcs) gone(k); if (mic) for (const tr of mic.getTracks()) tr.stop(); mic = null;
-  for (const v of voices.values()) { v.el.srcObject = null; if (v.chain) v.chain.stop(); FX.radioHiss(v.el, 0); } voices.clear(); FX.radioHiss("me", 0); }
+  for (const v of voices.values()) { v.el.srcObject = null; if (v.chain) v.chain.stop(); FX.radioHiss(v.el, 0); FX.radioCrackle(v.el, 0); } voices.clear(); FX.radioHiss("me", 0); FX.radioCrackle("me", 0); }

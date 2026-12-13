@@ -260,7 +260,7 @@ const HEAL_SET = ["tear", "wrap", "tape", "velcro"];
 export function healSound(name, at, vol = 1) { driveSound("heal_" + name, at, vol); }
 // the co-op voices (voice.js): each a voice heard where its man is, and the same voice through a radio handset — thin,
 // boxed, a little broken up; the handset's key and squelch; the carrier's static while someone's on
-const RADIO_SET = ["static", "key_on", "key_off"];
+const RADIO_SET = ["static", "key_on", "key_off", "squelch", "crackle", "grab"];
 let RCURVE = null;
 export function voiceChain(stream) {
   if (!ctx) return null; let src; try { src = ctx.createMediaStreamSource(stream); } catch (e) { return null; }
@@ -269,14 +269,16 @@ export function voiceChain(stream) {
   const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 480; const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2600;
   const mid = ctx.createBiquadFilter(); mid.type = "peaking"; mid.frequency.value = 1500; mid.gain.value = 6; const sh = ctx.createWaveShaper(); sh.curve = RCURVE;
   const rg = ctx.createGain(); rg.gain.value = 0; src.connect(hp); hp.connect(lp); lp.connect(mid); mid.connect(sh); sh.connect(rg); rg.connect(master);
-  return { set(near, rad, at) { const t = ctx.currentTime; nearG.gain.setTargetAtTime(near * 1.4, t, 0.06); rg.gain.setTargetAtTime(rad * 0.9, t, 0.03); if (at && cam) pan.pan.setTargetAtTime(pan3(at), t, 0.06); },
+  return { set(near, rad, at, brk = 0) { const t = ctx.currentTime; nearG.gain.setTargetAtTime(near * 1.4, t, 0.06); rg.gain.setTargetAtTime(rad * 0.9 * (1 - brk), t, brk ? 0.008 : 0.03); if (at && cam) pan.pan.setTargetAtTime(pan3(at), t, 0.06); },
     stop() { try { src.disconnect(); } catch (e) {} } };
 }
 export function radioKey(name, vol = 1) { driveSound("rd_" + name, null, vol); }
+// (the crackle and pops of a signal under the static: more of it the farther off he is)
+export function radioCrackle(key, level) { radioHiss("c:" + key, level, "crackle"); }
 const HISS = new Map();
-export function radioHiss(key, level) {
-  if (!ctx || !DRIVE.rd_static) return; let h = HISS.get(key);
-  if (!h) { if (!level) return; const s = ctx.createBufferSource(); s.buffer = DRIVE.rd_static; s.loop = true; const g = ctx.createGain(); g.gain.value = 0; s.connect(g); g.connect(master);
+export function radioHiss(key, level, buf = "static") {
+  if (!ctx || !DRIVE["rd_" + buf]) return; let h = HISS.get(key);
+  if (!h) { if (!level) return; const s = ctx.createBufferSource(); s.buffer = DRIVE["rd_" + buf]; s.loop = true; const g = ctx.createGain(); g.gain.value = 0; s.connect(g); g.connect(master);
     s.start(0, Math.random() * 4); h = { s, g, l: 0 }; HISS.set(key, h); }
   if (h.l === level) return; h.l = level; h.g.gain.setTargetAtTime(level, ctx.currentTime, 0.04); clearTimeout(h.off);
   if (!level) h.off = setTimeout(() => { if (h.l) return; try { h.s.stop(); } catch (e) {} HISS.delete(key); }, 500);

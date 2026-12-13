@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.68",
+  "date": "2026-12-13",
+  "title": "The boot and the handset",
+  "notes": [
+   "Kicking a door in (G) is now a real kick: the knee comes up, the heel goes into the door and the door gives as it lands. Through your own eyes the rifle comes down and you see your boot go in",
+   "Your squad kick locked doors the same way, and in co-op the other players see your kick and hear the door",
+   "The radio sounds like one: the handset lifted as you key it, the squelch's burst as anyone lets go, a weak signal's crackle under the voice (more of it the farther off he is), and a voice that breaks up now and then"
+  ]
+ },
+ {
   "v": "0.3.67",
   "date": "2026-12-13",
   "title": "Co-op: the whole battle, for everyone",

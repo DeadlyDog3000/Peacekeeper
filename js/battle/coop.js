@@ -261,6 +261,9 @@ function playFx(e) {
   else if (e[0] === "g") { const a = V3(1), b = V3(4), dir = b.clone().sub(a).normalize();
     F.shotSound(a, e[7] === 2 ? SND_SVD : SND_MG, false); F.flash(a, dir, e[7] === 3 ? 1.8 : 1.1, e[7] === 3 ? 1.3 : 1);
     if (Math.random() < 0.45) F.tracer(a, b); F.impact(b, dir.clone().negate(), "dirt"); }
+  else if (e[0] === "k") { const at = V3(1), me = X.player && X.player(); let best = null, bd = 1.6;
+    for (const u of X.units) { if (!u.alive || u === me) continue; const d = u.pos.distanceTo(at); if (d < bd) { bd = d; best = u; } }
+    if (best && best.op && best.op.bootKick) best.op.bootKick(); if (typeof e[4] === "string" && /^[a-z_0-9]+$/.test(e[4])) F.doorSound(e[4], V3(5), 1); }
   else if (e[0] === "c") { const a = V3(1), b = V3(4), dir = b.clone().sub(a).normalize(); F.flash(a, dir, 4, 1.4); F.boomSound(a, 1.5); F.tracer(a, b); }
 }
 // ---- the versions: both games should be the same one, or they'll differ in what they build and send

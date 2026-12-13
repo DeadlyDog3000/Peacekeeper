@@ -16,7 +16,7 @@ Peacekeeper is made by DeadlyDog Productions. Everything not listed here is its 
   Reckoning with ElevenLabs sound generation.
 - **First aid** (sounds/heal: a wrapper torn open, gauze wound on, tape, a tourniquet's strap) — made for the game
   with ElevenLabs sound generation.
-- **Radio** (sounds/radio: a handset's static, its key clicked and released) — made for the game with ElevenLabs sound
+- **Radio** (sounds/radio: a handset's static, its key clicked and released, the squelch's tail, the crackle of a weak signal, the handset lifted off the vest) — made for the game with ElevenLabs sound
   generation.
 - **Callouts** (sounds/voice: the squad's in English, the enemy's in Russian and in Arabic) — spoken for the game with
   ElevenLabs text to speech (eleven_v3, the premade voices Harry, Adam, Callum, Brian, Chris, Charlie, Eric, Roger and Will).

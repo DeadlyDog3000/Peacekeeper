@@ -375,6 +375,7 @@ export class Operator {
         if (fy > this.footRest + 0.11) this["_up" + sd] = true;
         else if (this["_up" + sd] && fy <= this.footRest + 0.05) { this["_up" + sd] = false; this.footfall = (this.footfall || 0) + 1; } } }
     this.lean();
+    this.kickPose(dt);
     this.reloadPose(dt);
     this.shoulder(dt);
     this.arms();
@@ -402,6 +403,19 @@ export class Operator {
       _q2.setFromAxisAngle(_a, -p * f - (lift[b] || 0) * pk - cl[b] * ck - fb[b] * fk).multiply(_q); _q2.premultiply(_qT.setFromAxisAngle(UP, -tw * t));
       if (roll && (b === "spine" || b === "chest")) _q2.premultiply(_qT.setFromAxisAngle(fwdAx, roll * (b === "spine" ? 0.55 : 0.45)));
       bn.parent.getWorldQuaternion(_q); bn.quaternion.copy(_q.invert().multiply(_q2)); bn.updateWorldMatrix(false, true); }
+  }
+  // a door kicked: the right knee drawn up (chambered), the heel driven out flat at the lock, the leg brought back down;
+  // his back leans away from it as the leg goes up. kickT: seconds since it started (kick(), from doors.js)
+  bootKick() { this.kickT = 0; }
+  kickPose(dt) {
+    if (this.kickT == null) return; this.kickT += dt; const t = this.kickT;
+    if (t > KICK_DUR) { this.kickT = null; return; }
+    const th = kcurve(KICK_TH, t), kn = kcurve(KICK_KN, t), bk = th / 1.55 * 0.28;
+    _a.set(1, 0, 0).applyQuaternion(this.root.quaternion);
+    const rot = (name, ang) => { const bn = this.bones[name]; if (!bn) return; bn.updateWorldMatrix(true, false); bn.getWorldQuaternion(_q);
+      _q2.setFromAxisAngle(_a, ang).multiply(_q); bn.parent.getWorldQuaternion(_q); bn.quaternion.copy(_q.invert().multiply(_q2)); bn.updateWorldMatrix(false, true); };
+    this.lower = Math.max(this.lower, Math.sin(Math.PI * Math.min(1, t / KICK_DUR)) * 0.85);   // (the rifle let down out of the way)
+    rot("spine", KICK_SG * bk); rot("thighR", KICK_SG * th); rot("shinR", -KICK_SG * kn); rot("footR", KICK_SG * kn * 0.3);
   }
   // the gun along the aim (or lowered, running): a rifle's stock in the pocket of his right shoulder, its grip a stock's
   // length ahead and the sights at his cheek; a pistol out in both hands at arm's length, in front of his chest
@@ -625,6 +639,11 @@ export class Operator {
   }
 }
 // (the ragdoll's points: the joints, and the ends past the last bones)
+// (the kick's timing: thigh lift and knee bend, radians, at seconds — up and chambered by 0.16 s, the heel out by
+//  0.25 s as the door takes it, down again by 0.6 s)
+const KICK_DUR = 0.6, KICK_SG = -1;
+const KICK_TH = [[0, 0], [0.16, 1.35], [0.25, 1.55], [0.32, 1.4], [0.6, 0]], KICK_KN = [[0, 0], [0.16, 1.6], [0.25, 0.1], [0.4, 0.55], [0.6, 0]];
+function kcurve(P, t) { for (let i = 1; i < P.length; i++) if (t <= P[i][0]) { const [t0, a] = P[i - 1], [t1, b] = P[i], k = (t - t0) / (t1 - t0); return a + (b - a) * k * k * (3 - 2 * k); } return P[P.length - 1][1]; }
 const RAG = ["hips", "spine", "chest", "neck", "head", "shoulderL", "upper_armL", "forearmL", "handL", "shoulderR", "upper_armR", "forearmR", "handR", "thighL", "shinL", "footL", "thighR", "shinR", "footR"];
 const AIM = [["spine", "chest"], ["chest", "neck"], ["neck", "head"], ["head", "headTop"],
   ...["L", "R"].flatMap(s => [["shoulder" + s, "upper_arm" + s], ["upper_arm" + s, "forearm" + s], ["forearm" + s, "hand" + s], ["hand" + s, "tip" + s], ["thigh" + s, "shin" + s], ["shin" + s, "foot" + s], ["foot" + s, "toe" + s]])];

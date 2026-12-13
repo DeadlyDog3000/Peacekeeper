@@ -162,20 +162,26 @@ export function use(u) {
 export function kick(u) {
   const d = at(u); if (!d || d.want || PK.on) return false;
   const now = performance.now(); if (now < (u.kickAt || 0)) return true; u.kickAt = now + 1100;
-  B.VIEW.shake = Math.max(B.VIEW.shake || 0, 0.5); heard(d.c, 35);
-  if (!d.locked) { FX.doorSound(d.kind === "gate" ? "gate_open" : "kick_0", d.c, 1); swing(d, true, "kick"); return true; }
-  d.known = true; d.kicks++; const p = Math.min(0.75, 0.25 + 0.14 * (d.kicks - 1));
-  if (R() < p) { FX.doorSound("kick_break", d.c, 1.1); d.locked = false; d.broken = true; swing(d, true, "kick"); B.toast("IT'S IN"); }
-  else { FX.doorSound(R() < 0.5 ? "kick_0" : "kick_1", d.c, 1); B.toast(d.kicks === 1 ? "IT HOLDS · KICK AGAIN" : "STILL HOLDING"); }
+  if (u.op && u.op.bootKick) u.op.bootKick(); if (u === B.player()) B.VIEW.kickLook = now;
+  setTimeout(() => { if (d.want) return;
+    B.VIEW.shake = Math.max(B.VIEW.shake || 0, 0.9); heard(d.c, 35);
+    if (!d.locked) { boot(u, d, d.kind === "gate" ? "gate_open" : "kick_0", 1); swing(d, true, "kick"); return; }
+    d.known = true; d.kicks++; const p = Math.min(0.75, 0.25 + 0.14 * (d.kicks - 1));
+    if (R() < p) { boot(u, d, "kick_break", 1.1); d.locked = false; d.broken = true; swing(d, true, "kick"); B.toast("IT'S IN"); }
+    else { boot(u, d, R() < 0.5 ? "kick_0" : "kick_1", 1); B.toast(d.kicks === 1 ? "IT HOLDS · KICK AGAIN" : "STILL HOLDING"); } }, KICK_LAND);
   return true;
 }
+// (the heel landing: the door's sound, and the same to the other players' games, who see the man there kick)
+const KICK_LAND = 230;
+function boot(u, d, snd, vol) { FX.doorSound(snd, d.c, vol); FX.sendFx(["k", Math.round(u.pos.x * 10) / 10, Math.round(u.pos.y * 10) / 10, Math.round(u.pos.z * 10) / 10, snd, Math.round(d.c.x * 10) / 10, Math.round(d.c.y * 10) / 10, Math.round(d.c.z * 10) / 10]); }
 // (the noise: the enemy near enough comes to look)
 function heard(p, r) { for (const o of B.units) if (o.team === "red" && o.alive && !o.isPlayer && o.pos.distanceTo(p) < r) { o.ai.alert = Math.max(o.ai.alert || 0, 10); o.ai.heard = p.clone(); } }
 // the soldiers: walking into a shut door or gate, they open it; a locked one, theirs, they have the key to — ours kick it in
 export function aiNear(u) {
   for (const d of DOORS) { if (d.want) continue; const dx = d.c.x - u.pos.x, dz = d.c.z - u.pos.z; if (dx * dx + dz * dz > 1.2) continue; if (Math.abs(d.c.y - u.pos.y) > 1.2) continue;
-    if (d.locked && u.team !== "red") { const now = performance.now(); if (now < (u.kickAt || 0)) continue; u.kickAt = now + 1300; heard(d.c, 30); d.kicks++;
-      if (R() < Math.min(0.75, 0.3 + 0.15 * (d.kicks - 1))) { FX.doorSound("kick_break", d.c, 0.9); d.locked = false; d.broken = true; swing(d, true, "kick"); } else FX.doorSound("kick_0", d.c, 0.8); continue; }
+    if (d.locked && u.team !== "red") { const now = performance.now(); if (now < (u.kickAt || 0)) continue; u.kickAt = now + 1300; if (u.op && u.op.bootKick) u.op.bootKick();
+      setTimeout(() => { if (d.want || !d.locked) return; heard(d.c, 30); d.kicks++;
+        if (R() < Math.min(0.75, 0.3 + 0.15 * (d.kicks - 1))) { boot(u, d, "kick_break", 0.9); d.locked = false; d.broken = true; swing(d, true, "kick"); } else boot(u, d, "kick_0", 0.8); }, KICK_LAND); continue; }
     d.locked = false; swing(d, true, "ai"); }
 }
 
