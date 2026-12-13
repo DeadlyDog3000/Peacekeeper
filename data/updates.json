@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.55",
+  "date": "2026-12-13",
+  "title": "Squad into the helicopter, the M113's tracks, driving sounds",
+  "notes": [
+   "Set a helicopter down with the squad on follow and they run to her doors and climb in, as they already did with the Humvee",
+   "The M113's tracks run round as she drives: each side at its own speed, opposite ways when she turns on the spot",
+   "The M113 has its own diesel now, and every vehicle is heard on the ground it drives over: the tracks clattering under the M113 and the tank, the tyres on the dirt under the Humvee and the pickup, louder the faster you go"
+  ]
+ },
+ {
   "v": "0.3.54",
   "date": "2026-12-13",
   "title": "Every block of flats held, the HUD while driving",

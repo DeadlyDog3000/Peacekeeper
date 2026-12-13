@@ -578,6 +578,9 @@ function think(u, dt) {
       dest = A.slot.clone().applyAxisAngle(UP, squadHeading()).add(player.pos);
       // (him at a Humvee's wheel and stopped: to her side, to climb in — drive.js board())
       const car = player.aboard; if (car && car.jeep && Math.abs(car.speed) < 1.5) dest = new THREE.Vector3(u.idx % 2 ? -2.3 : 2.3, 0, -0.6).applyAxisAngle(UP, car.yaw).add(car.m.g.position);
+      // (him at a helicopter's controls, set down: to her doors, to climb in)
+      if (car && car.air && car.vel && Math.hypot(car.vel.x, car.vel.z) < 2.5 && car.m.g.position.y - height(car.m.g.position.x, car.m.g.position.z) < 1.2)
+        { dest = new THREE.Vector3((u.idx % 2 ? -1 : 1) * (car.kind === "bird" ? 2.2 : 3), 0, 1).applyQuaternion(car.m.g.quaternion).add(car.m.g.position); dest.y = height(dest.x, dest.z); }
       A.coverT = (A.coverT || 0) - dt;
       if (T && A.coverT <= 0) { A.coverT = 2; const c = freeCover(u, dest, 5); A.fcover = c; }
       if (!T) A.fcover = null;

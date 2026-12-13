@@ -249,7 +249,7 @@ export async function loadSounds() {
 const STEPS = { grass: 7, dirt: 8, wood: 8, stone: 8 }, STEP = {}, DRY = { mud: "dirt", water: "stone" };
 // the vehicles' recordings (sounds/drive, made with ElevenLabs sound generation): each engine's idle and its run under
 // load as loops, crossfaded by speed and pitched by the throttle; and the doors, the roof hatch, the starter, a skid
-const DRIVE = {}, DRIVE_SET = ["hmv_idle", "hmv_drive", "tank_idle", "tank_drive", "door_open", "door_close", "hatch", "skid"];
+const DRIVE = {}, DRIVE_SET = ["hmv_idle", "hmv_drive", "tank_idle", "tank_drive", "m113_idle", "m113_drive", "track", "tyre", "door_open", "door_close", "hatch", "skid"];
 // first aid heard: the wrapper torn, the gauze wound on, the tape or the strap (sounds/heal, made with ElevenLabs)
 const HEAL_SET = ["tear", "wrap", "tape", "velcro"];
 export function healSound(name, at, vol = 1) { driveSound("heal_" + name, at, vol); }
@@ -299,12 +299,12 @@ export function driveSound(name, at, vol = 1) {
   const g = ctx.createGain(); g.gain.value = vol * 0.8 / (1 + d * 0.12); const p = ctx.createStereoPanner(); if (at) p.pan.value = pan3(at);
   src.connect(g); g.connect(p); p.connect(master); src.start();
 }
-function recordedEngine(pre) {
+function recordedEngine(pre, roll = null) {
   const out = ctx.createGain(); out.gain.value = 0; const p = ctx.createStereoPanner(); out.connect(p); p.connect(master);
   const send = ctx.createGain(); send.gain.value = 0.15; p.connect(send); send.connect(verbIn);
   let L = null;
   const make = () => { if (L || !DRIVE[pre + "_idle"] || !DRIVE[pre + "_drive"]) return L;
-    L = ["idle", "drive"].map((k, i) => { const s = ctx.createBufferSource(); s.buffer = DRIVE[pre + "_" + k]; s.loop = true; const g = ctx.createGain(); g.gain.value = 0;
+    L = [pre + "_idle", pre + "_drive", roll].filter(k => k && DRIVE[k]).map(k => { const s = ctx.createBufferSource(); s.buffer = DRIVE[k]; s.loop = true; const g = ctx.createGain(); g.gain.value = 0;
       s.connect(g); g.connect(out); s.start(0, Math.random() * 6); return { s, g }; }); return L; };
   return {
     at(pos, speed = 0, load = 0, k = 1, far = 1) {
@@ -314,6 +314,8 @@ function recordedEngine(pre) {
       const run = Math.min(1, speed / 9 + load * 0.5);
       L[0].g.gain.setTargetAtTime(Math.cos(run * Math.PI / 2), t, 0.25); L[1].g.gain.setTargetAtTime(Math.sin(run * Math.PI / 2), t, 0.25);
       L[0].s.playbackRate.setTargetAtTime(1 + load * 0.15, t, 0.2); L[1].s.playbackRate.setTargetAtTime(0.85 + Math.min(1, speed / 16) * 0.3 + load * 0.08, t, 0.2);
+      // (the ground: still, nothing; rolling, the tracks' clatter or the tyres' rumble, faster as she goes faster)
+      if (L[2]) { L[2].g.gain.setTargetAtTime(Math.min(1, speed / 7) * 0.9, t, 0.2); L[2].s.playbackRate.setTargetAtTime(0.8 + Math.min(1, speed / 14) * 0.45, t, 0.2); }
     },
     stop() { const t = ctx.currentTime; out.gain.setTargetAtTime(0, t, 0.3); setTimeout(() => { if (L) for (const n of L) try { n.s.stop(); } catch {} out.disconnect(); }, 1500); },
   };
@@ -448,7 +450,8 @@ export function radioSound() {
 // and track clatter). Returns { at(pos, speed), stop() }
 export function engineLoop(kind) {
   if (!ctx) return { at() {}, stop() {} };
-  if (kind === "tank" || kind === "humvee") return recordedEngine(kind === "tank" ? "tank" : "hmv");
+  const REC = { tank: ["tank", "track"], m113: ["m113", "track"], humvee: ["hmv", "tyre"] };
+  if (REC[kind]) return recordedEngine(...REC[kind]);
   const out = ctx.createGain(); out.gain.value = 0; const p = ctx.createStereoPanner(); out.connect(p); p.connect(master);
   const send = ctx.createGain(); send.gain.value = 0.2; p.connect(send); send.connect(verbIn);
   const nodes = [];

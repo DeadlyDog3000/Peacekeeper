@@ -42,7 +42,7 @@ const HP = { jeep: 200, pickup: 150, m113: 320, bird: 220, heli: 300, tank: 320 
 const CAR = {
   jeep: { name: "HUMVEE", corn: [0.9, 1.65], hit: [1.05, 2.3], snd: "humvee" },
   pickup: { name: "PICKUP", corn: [0.79, 1.55], hit: [0.95, 2.65], snd: "humvee" },
-  m113: { name: "M113", corn: [1.17, 1.8], hit: [1.35, 2.45], snd: "tank" },
+  m113: { name: "M113", corn: [1.17, 1.8], hit: [1.35, 2.45], snd: "m113" },
 };
 const CARS = Object.keys(CAR);
 const hpPart = v => Math.max(0, v.hp / v.max);
@@ -315,6 +315,17 @@ function getIn(v) {
   } else B.toast("TANK · W/S DRIVE · A/D TURN · MOUSE TURRET · LEFT BUTTON GUN · SPACE MG");
   hud();
 }
+function boardHeli(v, dt) {
+  v.boardT = (v.boardT || 0) - dt; if (v.boardT > 0) return; v.boardT = 0.3;
+  v.aboard = v.aboard || []; const at = v.m.g.position, got = [];
+  for (const u of B.units) {
+    if (v.aboard.length >= SPEC[v.kind].seats) break;
+    if (!u.alive || u.team !== "blue" || u.isPlayer || u.crew || u.captive || u.aboard || u.drop || u.escort || u.remote || u.proxy) continue;
+    if (Math.hypot(u.pos.x - at.x, u.pos.z - at.z) > 6.5 || Math.abs(u.pos.y - at.y) > 4) continue;
+    v.aboard.push(u); u.aboard = v; show(u, !!v.m.seats, v.kind === "bird"); u.crouch = !!v.m.seats; got.push(u);
+  }
+  if (got.length) B.toast(got.length === 1 ? `${got[0].name} IS ABOARD` : `${got.length} MORE ABOARD`);
+}
 function getOut(dead = false) {
   const v = DV.in, P = B.player(); if (!v) return;
   if (v.nest) return offGun(v, dead);
@@ -360,6 +371,7 @@ export function driveUpdate(dt, IN) {
   for (const n of nests()) nestStep(n, dt, DV.in === n ? IN : null);
   // (whoever's aboard goes where it goes)
   const v = DV.in;
+  if (v && v.air && v.alive && B.S.sq && B.S.sq.mode === "follow" && canLeave(v)) boardHeli(v, dt);
   // (behind glass you're seen in your seat: at the wheel (seatAll), or at a helicopter's controls; elsewhere you're the vehicle)
   if (v && P) { const sat = !v.nest && (v.air ? !!v.m.pilot : !!(v.jeep && GLAZED[v.kind] && !v.playerGun));
     if (sat && v.air) { v.m.g.updateMatrixWorld(true); P.pos.copy(v.m.pilot).applyMatrix4(v.m.g.matrixWorld); P.pos.y -= 0.45; P.yaw = yawOf(v.q); P.pitch = -0.05; P.crouch = true; if (B.animate) B.animate(P, 0, 0, false); }
@@ -709,6 +721,8 @@ function jeepStep(J, dt, IN) {
   // (the wheels: rolling with the ground, the front ones turned)
   J.roll = (J.roll || 0) + J.speed / (J.m.wheelR || 0.465) * dt;
   for (const w of J.m.wheels) { w.w.rotation.x = J.roll; w.k.rotation.y = w.front && !J.tracked ? J.steer : 0; }
+  // (her tracks: each side's speed, the inside one slower in a turn, back the other way pivoting on the spot)
+  if (J.m.tracks) { const om = dt > 0 ? (J.yaw - (J.lastYaw ?? J.yaw)) / dt : 0; J.lastYaw = J.yaw; for (const t of J.m.tracks) t.move((J.speed - t.x * om) * dt); }
   // (a hard stop at speed: the tyres skid on the dirt)
   J.skidT = Math.max(0, (J.skidT || 0) - dt);
   if (thr && Math.sign(thr) !== Math.sign(J.speed) && Math.abs(J.speed) > 9 && !J.skidT) { J.skidT = 2.5; FX.driveSound("skid", J.pos); }

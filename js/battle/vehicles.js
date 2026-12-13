@@ -186,10 +186,37 @@ export function car(k, fit, flag = OURS) {
     if (typeof navLight === "function") { navLight(g, C0.head[0] * sx, C0.head[1], C0.head[2], NAV.head, 0.055); navLight(g, C0.tail[0] * sx, C0.tail[1], C0.tail[2], NAV.red, 0.045); }
   }
   seeThrough(g); shadows(g);
+  // (an M113's tracks: the links of each side drawn one by one, so they can run round the sprocket, the road wheels and
+  //  the idler as she goes — each side at its own speed, the two running opposite ways when she turns on the spot)
+  const tracks = k === "m113" ? ["TrackL", "TrackR"].map(nm => movingTrack(find(nm))).filter(Boolean) : null;
   // (the gunner up through the hatch or in the bed: his chest at the gun, so his head and shoulders are over it)
   const gp = at("Gunner"), ge = at("Gun_Elev"); gp.y = Math.max(gp.y, ge.y - 1.32);
   return { g, kind: k, fit: f, wheels: W, wheelR: C0.r, mount: find("Gun_Mount"), elev: find("Gun_Elev"), muzzle: find(kn.muzzle) || find("Muzzle"), gunner: gp,
-    seats: C0.seats.map(n => at("Seat_" + n)), armoured: f.gun === "m2s" || f.gun === "mk19", hasGun: f.gun !== "none" };
+    seats: C0.seats.map(n => at("Seat_" + n)), armoured: f.gun === "m2s" || f.gun === "mk19", hasGun: f.gun !== "none", tracks };
+}
+// the path the track runs round (m113.py's links(): (y, z) in Blender, its -y the nose), a link every 15 cm of it
+const TRACK_PATH = [[-1.65, 0.02], [1.75, 0.02], [2.42, 0.42], [2.2, 0.76], [-2.1, 0.88], [-2.4, 0.6]];
+function movingTrack(o) {
+  if (!o || !o.isMesh) return null;
+  o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox, x = (bb.min.x + bb.max.x) / 2;
+  const P = TRACK_PATH.map(([by, bz]) => new THREE.Vector3(x, bz, -by));
+  // (only if the model is laid out the way the path says: else she keeps her still tracks)
+  if (P.some(p => p.y < bb.min.y - 0.1 || p.y > bb.max.y + 0.1 || p.z < bb.min.z - 0.1 || p.z > bb.max.z + 0.1)) return null;
+  const n = P.length, len = P.map((p, i) => p.distanceTo(P[(i + 1) % n])), cum = [0]; for (const l of len) cum.push(cum[cum.length - 1] + l);
+  const L = cum[n], N = Math.round(L / 0.15), sp = L / N;
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.38, 0.05, sp * 0.92), o.material, N);
+  mesh.position.copy(o.position); mesh.quaternion.copy(o.quaternion); mesh.scale.copy(o.scale); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
+  o.parent.add(mesh); o.visible = false;
+  const d = new THREE.Object3D();
+  const T = { mesh, x, s: 0, move(ds) {
+    T.s = ((T.s + ds) % L + L) % L;
+    for (let i = 0, j = 0; i < N; i++) {
+      const u = (i * sp + T.s) % L; j = 0; while (j < n - 1 && cum[j + 1] <= u) j++;
+      const a = P[j], b = P[(j + 1) % n], f = (u - cum[j]) / len[j];
+      d.position.lerpVectors(a, b, f); d.rotation.set(Math.atan2(-(b.y - a.y), b.z - a.z), 0, 0); d.updateMatrix(); mesh.setMatrixAt(i, d.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true; } };
+  T.move(0); return T;
 }
 export const jeep = (fit, flag = OURS) => car("jeep", fit, flag);
 

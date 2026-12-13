@@ -10,7 +10,7 @@ Peacekeeper is made by DeadlyDog Productions. Everything not listed here is its 
 - **Gunshots** — The Free Firearm Sound Library, CC0 (https://opengameart.org/content/the-free-firearm-sound-library).
 - **Reloads** — "Gun reload sounds" by SpringySpringo, CC0 (https://opengameart.org/content/gun-reload-sounds), and
   "Handgun reload sound effect" by zer0_sol, CC0 (https://opengameart.org/content/handgun-reload-sound-effect).
-- **Vehicles** (sounds/drive: the Humvee's and the tank's engines, doors, the roof hatch, a skid) — made for
+- **Vehicles** (sounds/drive: the Humvee's, the M113's and the tank's engines, the tracks' clatter, the tyres on the road, doors, the roof hatch, a skid) — made for
   the game with ElevenLabs sound generation.
 - **Footsteps** (sounds/steps: grass, dirt, boards, concrete) — the studio's own, made for Forester:
   Reckoning with ElevenLabs sound generation.
