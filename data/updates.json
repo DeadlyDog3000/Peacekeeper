@@ -1,5 +1,18 @@
 [
  {
+  "v": "0.3.73",
+  "date": "2026-12-13",
+  "title": "One look per front, one press to battle",
+  "notes": [
+   "NEXT BATTLE on the menu's front page: the fight that most needs you (a town of ours they're in first, then an attack already under way), one press away. The war map is still there to choose another",
+   "The menu is lit as its front's battles are. In the east, a Ukrainian town at dusk under the overcast: panel blocks mostly blacked out, an onion dome, a mast, smoke going up from the fires. In Yemen, a highland town in the dust at sundown: tower houses, minarets, the mountains behind",
+   "Yemen's battles have their own sky: clear and bleached by the dust, pale blue overhead and a warm haze at the horizon. No more Ukrainian overcast",
+   "Yemen's yards are walled in rendered block, head-high, the way they are there. They stop rounds. The picket fences stay in Ukraine, and the blocks of flats are washed sand-coloured",
+   "The briefing shows the ten controls you need to start; the full list is a click away",
+   "The menu's panels sit below the tabs on every screen size"
+  ]
+ },
+ {
   "v": "0.3.72",
   "date": "2026-12-13",
   "title": "No more twitching soldiers",

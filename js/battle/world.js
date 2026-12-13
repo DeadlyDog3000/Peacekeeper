@@ -176,19 +176,43 @@ async function loadHDR(url) {
   return t;
 }
 
+// the Middle East's sky: not the Ukrainian overcast, but a clear sky bleached by the dust: pale blue at the top, warm
+// white haze at the horizon, a bright smudge where the sun is. Painted to the same brightness as the overcast it stands
+// in for (its upper half's average), so the exposure, the fog and the night all work the same
+function desertSky(ref) {
+  const half = v => THREE.DataUtils.fromHalfFloat(v);
+  let sum = 0, n = 0; { const d = ref.image.data, W = ref.image.width, H = ref.image.height;
+    for (let y = H >> 1; y < H; y += 4) for (let x = 0; x < W; x += 8) { const o = (y * W + x) * 4; sum += 0.2126 * half(d[o]) + 0.7152 * half(d[o + 1]) + 0.0722 * half(d[o + 2]); n++; } }
+  const W = 512, H = 256, data = new Uint16Array(W * H * 4), px = new Float32Array(W * H * 3), sun = new THREE.Vector3(-60, 90, -50).normalize();
+  const zen = [0.13, 0.3, 0.7], hz = [0.98, 0.88, 0.72], gnd = [0.52, 0.42, 0.31], dir = new THREE.Vector3();
+  let mine = 0, m = 0;
+  for (let j = 0; j < H; j++) { const th = (j / (H - 1) - 0.5) * Math.PI, y = Math.sin(th), cy = Math.cos(th);
+    for (let i = 0; i < W; i++) { const ph = (i / W - 0.5) * Math.PI * 2; dir.set(Math.cos(ph) * cy, y, Math.sin(ph) * cy);
+      const up = Math.max(0, y), k = Math.pow(up, 0.32), cs = Math.max(0, dir.dot(sun)), glow = Math.pow(cs, 8) * 0.9 + Math.pow(cs, 120) * 4 + Math.pow(cs, 900) * 30;
+      const o = (j * W + i) * 3;
+      for (let c = 0; c < 3; c++) px[o + c] = y >= 0 ? hz[c] + (zen[c] - hz[c]) * k + glow * [1, 0.93, 0.8][c] : gnd[c] + (hz[c] - gnd[c]) * Math.exp(y * 14);
+      if (j >= H >> 1 && !(j % 4) && !(i % 8)) { mine += 0.2126 * px[o] + 0.7152 * px[o + 1] + 0.0722 * px[o + 2]; m++; } } }
+  const s = (sum / n) / (mine / m) * 0.95;
+  for (let p = 0; p < W * H; p++) { for (let c = 0; c < 3; c++) data[p * 4 + c] = THREE.DataUtils.toHalfFloat(px[p * 3 + c] * s); data[p * 4 + 3] = 15360; }
+  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace; t.flipY = false;
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
+  return t;
+}
+
 // ---------------------------------------------------------------------------------------------------- build
 export async function buildWorld(scene, renderer, step = () => {}) {
   rng = mulberry(TH.seed);
   COLLIDE.length = BLOCK.length = COVER.length = 0; PLANT.length = BELTS.length = 0;
   step(0.1, "SURVEYING TERRAIN");
-  const sky = await loadHDR("models/tex/sky.hdr");
+  const sky = ME ? desertSky(await loadHDR("models/tex/sky.hdr")) : await loadHDR("models/tex/sky.hdr");
   scene.background = sky; scene.backgroundIntensity = TH.sky * 0.85; scene.backgroundBlurriness = 0.0;
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(sky).texture; scene.environmentIntensity = 0.75; pm.dispose();
   scene.fog = new THREE.FogExp2(TH.fog[0], TH.fog[1]);
   // the haze at the horizon: a shell round the eye in the fog's own colour, solid below the skyline and thinning up
   // into the sky, so the land never ends in a line against it (the sky itself takes no fog); and above, the overcast
   // darkening toward the top of the sky, as cloud does, so the sky is bright only low down and never one white sheet
-  { const hz = new THREE.Mesh(new THREE.SphereGeometry(860, 48, 24), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(TH.fog[0]) }, dome: { value: new THREE.Color(0x3e4a57).lerp(new THREE.Color(TH.fog[0]), 0.25) }, domeK: { value: TH.domeK ?? 0.55 } }, transparent: true, depthWrite: false, fog: false, side: THREE.BackSide,
+  { const hz = new THREE.Mesh(new THREE.SphereGeometry(860, 48, 24), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(TH.fog[0]) }, dome: { value: new THREE.Color(ME ? 0x7d9cc2 : 0x3e4a57).lerp(new THREE.Color(TH.fog[0]), 0.25) }, domeK: { value: TH.domeK ?? (ME ? 0.3 : 0.55) } }, transparent: true, depthWrite: false, fog: false, side: THREE.BackSide,
       vertexShader: "varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: "uniform vec3 c, dome; uniform float domeK; varying vec3 vD; void main() { float e = normalize(vD).y; float h = 1.0 - smoothstep(-0.005, 0.14, e), d = smoothstep(0.06, 0.85, e) * domeK; gl_FragColor = vec4(mix(dome, c, h), max(h, d));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
     hz.name = "haze"; hz.frustumCulled = false; hz.renderOrder = -1; hz.onBeforeRender = (r, s, cam) => { hz.position.copy(cam.position); hz.updateMatrixWorld(); }; scene.add(hz); }
@@ -197,7 +221,8 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   sun.castShadow = GFX.shadows; sun.shadow.mapSize.set(GFX.shadowMap || 1, GFX.shadowMap || 1); const sc = sun.shadow.camera; sc.left = sc.bottom = -55; sc.right = sc.top = 55; sc.near = 1; sc.far = 260;
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
-  scene.add(new THREE.HemisphereLight(0xb9c4cc, 0x4a4434, 0.55));
+  // (in the Middle East the sky's light warm and blue, the ground's the sand's, thrown back up)
+  scene.add(ME ? new THREE.HemisphereLight(0xc6d2de, 0x8a7050, 0.55) : new THREE.HemisphereLight(0xb9c4cc, 0x4a4434, 0.55));
   terrain(scene); water(scene); roads(scene);
   step(0.25, { farm: "BUILDING THE FARM", fields: "DIGGING THE TRENCHES", hamlet: "BUILDING THE HAMLET" }[TH.layout] || "BUILDING VILLAGE");
   const stat = new THREE.Group(); ({ farm, fields, hamlet }[TH.layout] || village)(stat);
@@ -498,7 +523,9 @@ function stairwell(g, x, y, z, ry, L, D, Hh, face, endM, roofM, conc) {
 function flats(parent, x, z, ry, ruin = 0, stairs = false) {
   const C = BLOCKF, L = C.cols * C.cw, D = 11, Hh = C.floors * C.fh + C.fh * 0.25, y = Math.min(...[[-L / 2, 0], [L / 2, 0], [0, 0]].map(([a]) => height(x + a * Math.cos(ry), z - a * Math.sin(ry)))) - 0.3;
   const key = ruin > 0.4 ? "r" : "w", face = FLAT_MATS[key] || (FLAT_MATS[key] = flatsTex(ruin > 0.4 ? 0.8 : 0.15, key === "r" ? 71 : 37));
-  const endM = FLAT_MATS.end || (FLAT_MATS.end = new THREE.MeshStandardMaterial({ color: 0xb9b3a8, roughness: 0.95 })), roofM = FLAT_MATS.roof || (FLAT_MATS.roof = pbr("grey_roof_01", { color: 0x55524c }));
+  // (in the Middle East its concrete washed the sand's colour, as the dust leaves everything there)
+  if (ME && !face.userData.warm) { face.userData.warm = true; face.color.setHex(0xe8d6b6); }
+  const endM = FLAT_MATS.end || (FLAT_MATS.end = new THREE.MeshStandardMaterial({ color: ME ? 0xcdb594 : 0xb9b3a8, roughness: 0.95 })), roofM = FLAT_MATS.roof || (FLAT_MATS.roof = pbr("grey_roof_01", { color: 0x55524c }));
   const conc = pbr("white_rough_plaster", { color: 0xc9c3b6 }), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
   const plane = (w, h, mat, px, py, pz, rot) => { const p = new THREE.PlaneGeometry(w, h); p.setAttribute("uv1", p.attributes.uv.clone()); const m = add(g, p, mat, px, py, pz, rot); return m; };
   plane(L, Hh, face, 0, Hh / 2, D / 2, 0); if (!stairs) plane(L, Hh, face, 0, Hh / 2, -D / 2, Math.PI);
@@ -545,6 +572,7 @@ function shed(parent, x, z, ry, w = 5, d = 4, h = 2.4) {
 function fence(parent, ax, az, bx, bz, gate = -1, into = null) {
   // (a gate in the gap — a little one, 1.3 m: the gap the fence leaves for it the same — swinging in, toward `into`)
   if (gate >= 0 && into) return gatedFence(parent, ax, az, bx, bz, gate, into);
+  if (ME) return yardWall(parent, ax, az, bx, bz, gate);
   const len = Math.hypot(bx - ax, bz - az), n = Math.floor(len / 0.16), m = pbr("weathered_planks"), ang = Math.atan2(bx - ax, bz - az);
   const geos = [];
   for (let i = 0; i < n; i++) { const t = i / n; if (gate >= 0 && Math.abs(t - gate) < 1.6 / len) continue;
@@ -570,6 +598,25 @@ function gatedFence(parent, ax, az, bx, bz, gate, into) {
   const [hx, hz] = P(inward ? gs - GW + 0.06 : gs + GW - 0.06), gy = Math.max(height(hx, hz), height(mx, mz)) + 0.06;
   DO.addDoor({ kind: "gate", style: ME ? "metal" : "picket", x: hx, y: gy, z: hz, ry: inward ? ang - Math.PI / 2 : ang + Math.PI / 2, w: 2 * GW - 0.12, h: ME ? 1.25 : 1.1, max: 1.7,
     c: [mx, mz], mat: ME ? GATE_MAT() : pbr("weathered_planks"), locked: false, pins: 3, collide: COLLIDE, block: false });
+}
+// in the Middle East a yard isn't fenced with pickets but walled: cement blocks rendered over and washed in the sand's
+// colours, head-high, a coping along the top, stepping down the slope in lengths. It stops rounds, and a man behind it
+const YARD_TINTS = [0xd8c4a2, 0xcdb48e, 0xe0d2b8, 0xc9a983];
+function yardWall(parent, ax, az, bx, bz, gate = -1) {
+  const len = Math.hypot(bx - ax, bz - az); if (len < 0.3) return;
+  const ux = (bx - ax) / len, uz = (bz - az) / len, ang = Math.atan2(bx - ax, bz - az), T = 0.22, H = R(1.65, 1.9);
+  const m = pbr("white_rough_plaster", { color: YARD_TINTS[Math.floor(rng() * YARD_TINTS.length)] }), cap = pbr("white_rough_plaster", { color: 0xa89c88 });
+  const geos = [], caps = [], n = Math.max(1, Math.round(len / 2.4));
+  for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, tm = (t0 + t1) / 2; if (gate >= 0 && Math.abs(tm - gate) < 1.6 / len) continue;
+    const L = (t1 - t0) * len, x = ax + (bx - ax) * tm, z = az + (bz - az) * tm, y = Math.min(height(ax + (bx - ax) * t0, az + (bz - az) * t0), height(ax + (bx - ax) * t1, az + (bz - az) * t1)) - 0.35, h = H + 0.35 + R(-0.03, 0.03);
+    const b = boxGeo(T, h, L + 0.01, 2); b.rotateY(ang); b.translate(x, y + h / 2, z); geos.push(b);
+    const c = boxGeo(T + 0.07, 0.07, L + 0.04, 2); c.rotateY(ang); c.translate(x, y + h + 0.035, z); caps.push(c);
+    // (as boxes to walk into and that stop rounds, a metre at a time)
+    for (let k = 0, kn = Math.ceil(L); k < kn; k++) { const a = (k / kn - 0.5) * L, e = ((k + 1) / kn - 0.5) * L, p0 = [x + ux * a, z + uz * a], p1 = [x + ux * e, z + uz * e], ex = Math.abs(uz) * T / 2 + 0.02, ez = Math.abs(ux) * T / 2 + 0.02;
+      const box = { min: new THREE.Vector3(Math.min(p0[0], p1[0]) - ex, y, Math.min(p0[1], p1[1]) - ez), max: new THREE.Vector3(Math.max(p0[0], p1[0]) + ex, y + h, Math.max(p0[1], p1[1]) + ez), kind: "wall" };
+      COLLIDE.push(box); BLOCK.push({ min: box.min.clone(), max: box.max.clone(), kind: "wall" }); } }
+  if (!geos.length) return;
+  for (const [gs, mat] of [[geos, m], [caps, cap]]) { const w = new THREE.Mesh(mergeGeometries(gs), mat); w.castShadow = w.receiveShadow = true; parent.add(w); }
 }
 const GATE_MAT = () => TRIM.gate || (TRIM.gate = new THREE.MeshStandardMaterial({ color: 0x2f5a62, roughness: 0.55, metalness: 0.45 }));
 // sandbags: a wall of filled bags, two deep, laid in a running bond like brickwork with a single row along the top.

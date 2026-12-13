@@ -184,6 +184,10 @@ body.driving #drive.air ~ #cross, body.driving:has(#drive.air) #cross { visibili
 #pause .pin h1 { margin: 12px 0 6px; font-size: 34px; letter-spacing: .1em; }
 #pause .pin p { font-size: 11px; letter-spacing: .2em; line-height: 1.6; }
 #pause .keys { justify-content: flex-start; gap: 5px 14px; margin: 18px 0 4px; font-size: 10px; letter-spacing: .14em; }
+/* (the few you need to start with; the rest a press away) */
+#pause .keys:not(.all) > span:not(.k1) { display: none; }
+#pause .keysMore { background: none; border: 0; padding: 0; font: inherit; letter-spacing: inherit; color: rgba(240,242,246,.85); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#pause .keys.all .keysMore { opacity: .6; }
 #pause .btns { justify-content: flex-start; margin-top: 20px; }
 /* (the objective and the news off the top left while the briefing or the pause card is up) */
 body:has(#pause.on) :is(#objective, #feed) { opacity: 0; pointer-events: none; transition: opacity .2s; }

@@ -27,7 +27,7 @@ document.documentElement.dataset.nation = NATION;
 // again on the one picked
 { const sub = document.querySelector("#brand .sub"), flag = k => flagCanvas(NATIONS[k].flag, "patch", 54, 36).toDataURL();
   sub.classList.add("nation-pick"); sub.tabIndex = 0; sub.setAttribute("role", "button"); sub.title = "Choose your nation";
-  sub.innerHTML = `<img src="${flag(NATION)}" alt="">${ME.name} · ${FRONT.name}<i>▾</i>`;
+  sub.innerHTML = `<img src="${flag(NATION)}" alt="">${ME.name === FRONT.name ? ME.name : ME.name + " · " + FRONT.name}<i>▾</i>`;
   const box = document.createElement("div"); box.id = "nationBox"; box.hidden = true;
   box.innerHTML = `<b>CHOOSE YOUR NATION</b><p>Each nation fights on its own front, with its own career: its own money, guns, squad and war. What you earn for one stays with it.</p>` +
     Object.entries(NATIONS).map(([k, n]) => `<button data-n="${k}" class="${k === NATION ? "on" : ""}"><img src="${flag(k)}" alt=""><span>${n.name}<small>${n.army}</small></span><em>${FRONTS[n.front].name}<small>${k === NATION ? "PLAYING NOW" : played(k) ? "CAREER UNDER WAY" : "NEW CAREER"}</small></em></button>`).join("");
@@ -41,7 +41,7 @@ if (!localStorage.getItem(SAVE) && localStorage.getItem("peacemaker.kit")) local
 try { Object.assign(S.kit, JSON.parse(localStorage.getItem(SAVE) || "{}")); } catch {}
 const save = () => localStorage.setItem(SAVE, JSON.stringify(S.kit));
 
-paintCity($("city"));
+paintCity($("city"), FRONT_ID); document.body.classList.add("front-" + FRONT_ID);
 // ---- the loading screen: the soldier's steps (pk-load events), the map's, then a fade
 const LD = { p: 0, tips: [
   "Co-op: the front is held together. Stay within reach of your squad.",
@@ -117,6 +117,7 @@ function redraw(force) {
   $("stSectors").textContent = Object.keys(S.ops).length; $("stOnline").textContent = mode === "global" ? (GLOBAL && typeof GLOBAL.online === "number" ? GLOBAL.online.toLocaleString() : "—") : "1";
   $("wmHeld").textContent = `${ours} OF ${W.POINTS.length} TOWNS HELD` + (mode === "global" && !testing && Date.now() - LIVE.at > 40e3 ? (STALE ? " · APP TOO OLD" : " · OFFLINE, AS LAST SEEN") : "");
   if (!$("miniSector").matches(":hover")) $("miniSector").textContent = warLine();
+  quick(S, now);
   if (chosen) pick(chosen, true);
   alerts(); battles();
 }
@@ -257,6 +258,25 @@ async function deployAt(p, m = mode) {
   joinRoom(j.room, { point: p.id, war: "global", kind: j.kind }, `JOINING THE BATTLE AT ${p.name}…`);
 }
 $("deploy").addEventListener("click", () => chosen && deployAt(chosen));
+// the next battle, on the menu's front page: a town of ours they're in (defend it) first, then one of our attacks with
+// the most men already in it, then the town of theirs on the line most worth taking. One press and you're on your way
+var quickP = null;
+function quick(S = war(), now = clock()) {
+  let best = null, bs = -1;
+  for (const p of W.POINTS) { const a = W.action(S, p.id); if (!a || a === "holding") continue; const op = S.ops[p.id];
+    const sc = a === "defend" ? 300 - (op ? (op.end - now) / 1e4 : 0) : a === "join" ? 200 + (op && op.players || 0) * 10 : 100 + (W.intensity(S, p.id) || 0);
+    if (sc > bs) { bs = sc; best = p; } }
+  quickP = best; const el = $("quickGo"); if (!el) return;
+  el.disabled = !best; el.classList.toggle("def", !!best && W.action(S, best.id) === "defend");
+  if (!best) { $("qgHead").textContent = "NEXT BATTLE"; $("qgName").textContent = "NOTHING TO FIGHT FOR"; $("qgSub").textContent = ""; return; }
+  const a = W.action(S, best.id), op = S.ops[best.id], sec = sectorOf(best.sector).name;
+  $("qgHead").textContent = a === "defend" ? "THEY'RE IN THE TOWN · DEFEND IT" : a === "join" ? "OUR ATTACK · UNDER WAY" : "NEXT BATTLE";
+  $("qgName").textContent = (a === "attack" ? "ATTACK " : a === "defend" ? "DEFEND " : "JOIN · ") + best.name;
+  $("qgSub").textContent = [sec !== best.name ? sec + " SECTOR" : "", mode === "global" ? (op ? `${op.players || 0}/${op.slots || 4} IN` : "CO-OP") : "SOLO", op ? ((t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`)(Math.max(0, Math.round((op.end - now) / 1000)))) + " LEFT" : ""].filter(Boolean).join(" · ");
+}
+$("quickGo").addEventListener("click", () => { if (!quickP) return; pick(quickP); $("quickGo").disabled = true; $("qgName").textContent = "CALLING IT IN…"; deployAt(quickP).finally(() => quick()); });
+// (the panels below the bar of tabs: its height, as it is on this screen)
+{ const fit = () => document.documentElement.style.setProperty("--topH", Math.ceil($("top").getBoundingClientRect().bottom) + "px"); fit(); addEventListener("resize", fit); document.fonts && document.fonts.ready.then(fit); }
 
 // ---- the calls for reinforcements: a card for each town of ours the enemy is in (both wars), with its time left
 const gone = new Set();

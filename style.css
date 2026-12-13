@@ -22,7 +22,9 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 #backdrop { position: fixed; inset: 0; }
 #city { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); filter: blur(5px) saturate(1.2) brightness(1.35); }
 #glow { position: absolute; left: 50%; top: -18vh; width: 70vw; height: 46vh; transform: translateX(-50%);
-  background: radial-gradient(closest-side, rgba(70, 70, 210, .42), rgba(40, 30, 120, .16) 55%, transparent); pointer-events: none; }
+  background: radial-gradient(closest-side, rgba(120, 136, 160, .3), rgba(60, 70, 90, .12) 55%, transparent); pointer-events: none; }
+/* (Yemen: the dust's amber over the roof, not the east's grey) */
+.front-yemen #glow { background: radial-gradient(closest-side, rgba(210, 130, 60, .34), rgba(120, 60, 30, .14) 55%, transparent); }
 #stage { position: fixed; inset: 0; cursor: grab; }
 #stage:active { cursor: grabbing; }
 #stage canvas { display: block; }
@@ -70,7 +72,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 .tab.on::before { background-image: radial-gradient(rgba(240,242,246,.28) 1px, transparent 1.2px); }
 
 /* ---- the left-hand panels ---- */
-.panel { position: fixed; left: 2.6vw; top: 140px; bottom: 26px; width: min(400px, 30vw); display: flex; flex-direction: column; gap: 8px;
+.panel { position: fixed; left: 2.6vw; top: calc(var(--topH, 128px) + 12px); bottom: 26px; width: min(400px, 30vw); display: flex; flex-direction: column; gap: 8px;
   z-index: 4; opacity: 0; transform: translateX(-16px); pointer-events: none; transition: opacity .25s, transform .25s; }
 .panel.on { opacity: 1; transform: none; pointer-events: auto; }
 .card { padding: 0; }
@@ -95,6 +97,17 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 .stats b { font-size: 19px; font-weight: 500; }
 .stats span { font-size: 9px; color: var(--dim); letter-spacing: .2em; }
 
+/* the next battle: the menu's one big way in */
+.quick { position: relative; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto; text-align: left; padding: 14px 16px 13px; cursor: pointer;
+  border-color: rgba(240,242,246,.55); transition: border-color .15s, background .15s, transform .15s; }
+.quick:hover:not(:disabled) { border-color: #fff; background: linear-gradient(180deg, rgba(90,70,28,.72), rgba(30,24,10,.88)); }
+.quick:active:not(:disabled) { transform: translateY(1px); }
+.quick:disabled { opacity: .45; cursor: default; }
+.quick span { grid-column: 1 / -1; font-size: 10px; letter-spacing: .3em; color: var(--dim); }
+.quick b { font-size: 22px; font-weight: 600; letter-spacing: .1em; margin-top: 3px; line-height: 1.1; }
+.quick em { grid-column: 1; font-style: normal; font-size: 11px; letter-spacing: .14em; color: var(--dim); margin-top: 4px; }
+.quick i { grid-column: 2; grid-row: 2 / 4; align-self: center; font-style: normal; font-size: 15px; font-weight: 600; letter-spacing: .18em; padding: 9px 14px; border: 1px solid rgba(240,242,246,.7); }
+.quick.def { border-color: rgba(255,107,91,.75); } .quick.def span { color: #ff8a78; animation: blink 2.4s infinite; } .quick.def i { border-color: #ff6b5b; color: #ffb0a4; }
 .list { padding-bottom: 10px; }
 .group { font-size: 10px; letter-spacing: .3em; color: var(--dim); padding: 14px 14px 6px; }
 .opts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px; }

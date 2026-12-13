@@ -1,6 +1,7 @@
 // PEACEKEEPER — the soldier on the main menu: a Reckoning MakeHuman rig re-dressed in modern kit (camouflage, a high-cut
 // helmet with headset, a plate carrier with its pouches, a carbine held at the low ready), on a rooftop at night.
 import * as THREE from "three";
+import { FRONT_ID } from "./nation.js";
 import { GLTFLoader } from "../lib/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "../lib/libs/meshopt_decoder.module.js";
 import { camoTexture } from "./camo.js";
@@ -122,9 +123,11 @@ function lights() {
   key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0002; key.shadow.normalBias = 0.02; key.shadow.radius = 4;
   scene.add(key, key.target);
   // fill: the city's cold blue from his left
-  const fill = new THREE.DirectionalLight(0x7f95c8, 1.4); fill.position.set(3, 1.6, 2.4); scene.add(fill);
-  // rim: the violet glow behind and above
-  const rim = new THREE.SpotLight(0x8a7dff, 90, 10, 0.6, 0.8, 1.4); rim.position.set(1.2, 3.2, -2.6); rim.target.position.set(0, 1.3, 0); scene.add(rim, rim.target);
+  // (each front in its own light, as its battles are: the east's cold overcast going dark; Yemen's dust lit by the sundown)
+  const YE = FRONT_ID === "yemen";
+  const fill = new THREE.DirectionalLight(YE ? 0xb89a80 : 0x8a9ab4, 1.4); fill.position.set(3, 1.6, 2.4); scene.add(fill);
+  // rim: the sky's last light behind and above him
+  const rim = new THREE.SpotLight(YE ? 0xffb070 : 0xa9b8d2, 90, 10, 0.6, 0.8, 1.4); rim.position.set(1.2, 3.2, -2.6); rim.target.position.set(0, 1.3, 0); scene.add(rim, rim.target);
   const rim2 = new THREE.SpotLight(0xff9a5a, 35, 10, 0.6, 0.8, 1.4); rim2.position.set(-2.4, 2.2, -2.2); rim2.target.position.set(0, 1.2, 0); scene.add(rim2, rim2.target);
   scene.add(new THREE.HemisphereLight(0x22283a, 0x0a0806, 0.6));
 }

@@ -899,6 +899,9 @@ function leave() { location.href = "index.html" + (Q.has("mute") ? "?mute" : "")
 function pause(on, first = false, quiet = false) {
   S.paused = on; $("pause").classList.toggle("on", on); if (on) { IN.keys = {}; IN.fire = IN.aim = false; }
   $("pauseTitle").textContent = first ? VILLAGE : "PAUSED"; $("resume").textContent = first ? "DEPLOY" : "RESUME";
+  { const k = $("pauseKeys"), b = $("keysMore"); if (k && b && !b.onclick) { let all = false; try { all = localStorage.getItem("peacekeeper.allkeys") === "1"; } catch {}
+      const set = v => { all = v; k.classList.toggle("all", v); b.textContent = v ? "FEWER ‹" : "ALL CONTROLS ›"; try { localStorage.setItem("peacekeeper.allkeys", v ? "1" : "0"); } catch {} };
+      set(all); b.onclick = e => { e.stopPropagation(); set(!all); }; } }
   $("pauseSub").textContent = first ? `${SECTOR} SECTOR · ${MISSION.name} · ${MISSION.text.toUpperCase()}` : "";
   if (!on) { FX.startAudio(); if (!quiet) renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); watchSpeed(renderer); } }
   else { IN.fire = IN.aim = false; if (document.pointerLockElement) document.exitPointerLock(); }
