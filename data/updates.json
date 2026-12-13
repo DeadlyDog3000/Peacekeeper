@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.58",
+  "date": "2026-12-13",
+  "title": "Land on the roofs",
+  "notes": [
+   "Set a helicopter down on the flat roof of a block of flats: she sits on it, and you and the squad get out onto the roof, not dropped to the street"
+  ]
+ },
+ {
   "v": "0.3.57",
   "date": "2026-12-13",
   "title": "Smooth co-op soldiers, no shots through walls, one man on the stairs",

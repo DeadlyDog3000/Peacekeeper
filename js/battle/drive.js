@@ -290,7 +290,7 @@ export function driveKey() {
 }
 // (a helicopter: sat on her wheels, near enough still. Not only the frame she touched down: with the collective at idle
 //  she can rest a hair above the ground, lifting and settling, and "put her down first" came up while she sat there)
-const canLeave = v => v.air ? (v.ground || v.m.g.position.y - height(v.m.g.position.x, v.m.g.position.z) < 0.4) && Math.hypot(v.vel.x, v.vel.z) < 2.5 && Math.abs(v.vel.y) < 2 : Math.abs(v.speed) < 1.5;
+const canLeave = v => v.air ? (v.ground || v.m.g.position.y - height(v.m.g.position.x, v.m.g.position.z, v.m.g.position.y + 0.6) < 0.4) && Math.hypot(v.vel.x, v.vel.z) < 2.5 && Math.abs(v.vel.y) < 2 : Math.abs(v.speed) < 1.5;
 function getIn(v) {
   const P = B.player();
   if (v.nest) return manGun(v);
@@ -333,9 +333,9 @@ function getOut(dead = false) {
   if (!v.air && !dead) FX.driveSound(v.jeep ? "door_open" : "hatch", v.m.g.position);
   // (out of the door, or off the back deck)
   const side = new THREE.Vector3(v.air ? 3.4 : 2.9, 0, v.air ? 3 : 0).applyQuaternion(v.m.g.quaternion), at = v.m.g.position.clone().add(side);
-  if (!dead) { P.pos.set(at.x, height(at.x, at.z), at.z); P.vel.set(0, 0, 0); }
+  if (!dead) { P.pos.set(at.x, height(at.x, at.z, v.m.g.position.y + 0.6), at.z); P.vel.set(0, 0, 0); }
   if (v.air && v.aboard && !dead) { v.aboard.forEach((u, i) => { u.aboard = null; show(u, true);
-      const a = new THREE.Vector3((v.kind === "bird" ? 2.2 : 4) + (i % 3) * 1.2, 0, 2 - Math.floor(i / 3) * 1.6).applyQuaternion(v.m.g.quaternion).add(v.m.g.position); u.pos.set(a.x, height(a.x, a.z), a.z); u.crouch = false; });
+      const a = new THREE.Vector3((v.kind === "bird" ? 2.2 : 4) + (i % 3) * 1.2, 0, 2 - Math.floor(i / 3) * 1.6).applyQuaternion(v.m.g.quaternion).add(v.m.g.position); u.pos.set(a.x, height(a.x, a.z, v.m.g.position.y + 0.6), a.z); u.crouch = false; });
     if (v.aboard.length) B.toast("THE SQUAD IS OUT"); v.aboard = []; }
   // (out of the Humvee: the gunner down off the roof, the rest out of the doors)
   if (v.jeep && !dead) { const out = [v.gunner, ...v.riders].filter(Boolean);
@@ -475,7 +475,7 @@ function heliStep(H, dt, IN) {
   // move, then the ground and what's standing on it
   g.position.addScaledVector(H.vel, dt); fence(g.position, H.vel);
   // (her wheels on the ground, or on the pad's slab)
-  const gy = height(g.position.x, g.position.z);
+  const gy = height(g.position.x, g.position.z, g.position.y + 0.6);
   H.ground0 = H.ground; H.ground = false;
   if (g.position.y <= gy) {
     const vy = -H.vel.y, level = _u.y; H.ground = true;
