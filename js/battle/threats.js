@@ -16,7 +16,7 @@
 //
 // B, from battle.js: { scene, units, player(), hurt, toast, cast, S, VIEW, ORDER, earn, spawnRed(at, yaw, opts), COVER }
 import * as THREE from "three";
-import { height, roadX, WATER, COMPOUND, inCompound, DEFENDING } from "./world.js";
+import { height, roadX, WATER, COMPOUND, inCompound, DEFENDING, BASE, inCamp } from "./world.js";
 import * as FX from "./fx.js";
 import * as DO from "./doors.js";
 import { ROOF, initRoof, initFlats, roofFiring, roofShot, roofUpdate, onRoof } from "./rooftop.js";
@@ -327,7 +327,7 @@ function tankModel() {
 }
 function tank() {
   const m = V.tank(FRONT.enemy.flag) || tankModel(), z = 230; m.g.position.set(roadX(z), height(roadX(z), z), z); m.g.rotation.y = Math.PI; B.scene.add(m.g);
-  const T = { ...m, pos: m.g.position, z, hp: 100, alive: true, air: false, armour: true, r: 3.2, speed: 0, stopZ: -45 + R() * 15, reload: 6, coax: 0, coaxN: 0, aim: null, seen: false,
+  const T = { ...m, pos: m.g.position, z, hp: 100, alive: true, air: false, armour: true, r: 3.2, speed: 0, stopZ: DEFENDING ? BASE.z + BASE.hd + 70 + R() * 20 : -45 + R() * 15, reload: 6, coax: 0, coaxN: 0, aim: null, seen: false,
     snd: FX.engineLoop("tank"), team: "red", name: "TANK", get chest() { return this.pos.clone().add(new THREE.Vector3(0, 1.6, 0)); }, crouch: false };
   T.top = () => T.tur.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.1, 0));
   T.onHit = () => {};   // (rifle rounds spark off it)
@@ -371,7 +371,7 @@ function tankUpdate(T, dt) {
   if (T.look <= 0) { T.look = 0.6; T.aim = null; let bd = 420;
     const eye = T.top(); for (const u0 of B.units) { if (!u0.alive || u0.team !== "blue") continue;
       // (a man inside a vehicle: the vehicle, where he is, if it's yours you're driving; the others hidden in one, not at all — their bodies aren't where they're drawn)
-      const u = u0.aboard && u0.isPlayer ? u0.aboard : u0; if (u !== u0 && (!u.alive || u.air)) continue; if (u === u0 && u0.op && u0.op.root && u0.op.root.visible === false) continue; const d = u.pos.distanceTo(T.pos); if (d > bd) continue;
+      const u = u0.aboard && u0.isPlayer ? u0.aboard : u0; if (u !== u0 && (!u.alive || u.air)) continue; if (u === u0 && u0.op && u0.op.root && u0.op.root.visible === false) continue; if (inCamp(u.pos.x, u.pos.z, 2)) continue; const d = u.pos.distanceTo(T.pos); if (d > bd) continue;
       const dir = u.chest.sub(eye), L = dir.length(); dir.normalize(); const h = B.cast(eye, dir, L, null, false); if (h.point && h.t < L - 0.6 && h.target !== u) continue;
       // (and its guns, lower than the commander's hatch, must have him too: not a wall or a rise between, that he'd only fire into)
       if (!fireLine(T, u)) continue; bd = d; T.aim = u; }

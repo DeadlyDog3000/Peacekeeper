@@ -1019,7 +1019,7 @@ function tent(parent, x, z, ry, w, d, open, cloth) {
   g.add(new THREE.Mesh(mergeGeometries(rp), rope));
   // walls to walk into (and to stop bullets, a little: canvas doesn't, but the crates inside do)
   const c = Math.cos(ry), sn = Math.sin(ry), W = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
-  const wall = (lx, lz, hw, hd) => { const [wx, wz] = W(lx, lz); aabb(COLLIDE, wx, wz, hw, hd, y - 0.2, y + eave, ry, "wood"); };
+  const wall = (lx, lz, hw, hd) => { const [wx, wz] = W(lx, lz); aabb(COLLIDE, wx, wz, hw, hd, y - 0.2, y + eave, ry, "wood"); aabb(BLOCK, wx, wz, hw, hd, y - 0.2, y + eave, ry, "wood"); };
   wall(0, -d / 2, w / 2, 0.08); wall(-w / 2, 0, 0.08, d / 2); wall(w / 2, 0, 0.08, d / 2);
   if (open) { wall(-(w / 2 - w * 0.11), d / 2, w * 0.11, 0.08); wall(w / 2 - w * 0.11, d / 2, w * 0.11, 0.08); } else wall(0, d / 2, w / 2, 0.08);
   return { g, W };
@@ -1028,10 +1028,16 @@ async function base(stat, place) {
   const B = BASE, M2 = hescoMats(), y0 = height(B.x, B.z);
   // the wall: baskets a metre and a bit square, two gaps
   const sideGeos = [], topGeos = [], S = 1.1, H = 1.45;
-  const basket = (x, z) => { const y = height(x, z) - 0.05; const b = new THREE.BoxGeometry(S, H, S); b.translate(x, y + H / 2, z); sideGeos.push(b);
-    const t = new THREE.BoxGeometry(S * 0.96, 0.06, S * 0.96); t.translate(x, y + H - 0.01, z); topGeos.push(t);
-    COLLIDE.push({ min: new THREE.Vector3(x - S / 2, y - 0.2, z - S / 2), max: new THREE.Vector3(x + S / 2, y + H, z + S / 2), kind: "dirt" });
-    BLOCK.push({ min: new THREE.Vector3(x - S / 2, y - 0.2, z - S / 2), max: new THREE.Vector3(x + S / 2, y + H, z + S / 2), kind: "dirt" }); };
+  // (two tiers, the upper set a little in on the lower as they're stacked: 2.9 m, over a man's head and a tank's gun
+  //  out in the fields, so no one is shot over the wall in the base)
+  const TIERS = 2;
+  const basket = (x, z) => { const y = height(x, z) - 0.05;
+    for (let k = 0; k < TIERS; k++) { const s = k ? S * 0.97 : S, yb = y + k * (H - 0.02);
+      const b = new THREE.BoxGeometry(s, H, s); b.translate(x, yb + H / 2, z); sideGeos.push(b);
+      const t = new THREE.BoxGeometry(s * 0.96, 0.06, s * 0.96); t.translate(x, yb + H - 0.01, z); topGeos.push(t); }
+    const top = y + TIERS * (H - 0.02) + 0.02;
+    COLLIDE.push({ min: new THREE.Vector3(x - S / 2, y - 0.2, z - S / 2), max: new THREE.Vector3(x + S / 2, top, z + S / 2), kind: "dirt" });
+    BLOCK.push({ min: new THREE.Vector3(x - S / 2, y - 0.2, z - S / 2), max: new THREE.Vector3(x + S / 2, top, z + S / 2), kind: "dirt" }); };
   const nx = Math.round(B.hw * 2 / S), nz = Math.round(B.hd * 2 / S);
   for (let i = 0; i <= nx; i++) { const x = B.x - B.hw + i * S;
     if (Math.abs(x - B.x) > 2.3) basket(x, B.z + B.hd);       // the north gate

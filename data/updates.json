@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.70",
+  "date": "2026-12-13",
+  "title": "Safe at the base",
+  "notes": [
+   "The base's walls are twice as high now, two tiers of baskets: the enemy can no longer shoot you over them the moment you spawn, in a defence or an attack",
+   "The base's tents stop rounds and block the enemy's view: no more being shot through the canvas",
+   "The enemy tank no longer fires at anyone inside the base or its yards, and when you're defending a town it stops well short of the base instead of parking on the road beside it"
+  ]
+ },
+ {
   "v": "0.3.69",
   "date": "2026-12-13",
   "title": "A light in the dark",
