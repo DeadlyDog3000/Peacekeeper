@@ -465,7 +465,9 @@ function stairwell(g, x, y, z, ry, L, D, Hh, face, endM, roofM, conc) {
     p.setAttribute("uv1", uv.clone()); add(g, p, face, -cx, cy, -D / 2, Math.PI); };
   const dT = lF + 2.1; seg(-L / 2, -bx - 0.6, 0, Hh); seg(-bx + 0.6, L / 2, 0, Hh); seg(-bx - 0.6, -bx + 0.6, dT, Hh);
   for (const sx of [-1, 1]) add(g, boxGeo(0.12, 2.2, 0.2, 2), TRIM.metal, bx + sx * 0.66, lF + 1.05, -D / 2 - 0.04); add(g, boxGeo(1.44, 0.12, 0.2, 2), TRIM.metal, bx, dT + 0.06, -D / 2 - 0.04);
-  { const leaf = add(g, boxGeo(1.15, 2.05, 0.05, 2), TRIM.metal, bx + 0.6, lF + 1.03, -D / 2 - 0.62, Math.PI / 2); void leaf; }
+  { const [hx, hz] = W(bx + 0.575, -D / 2 + 0.08), [mx, mz] = W(bx, -D / 2 + 0.08);
+    DO.addDoor({ kind: "door", style: "door", x: hx, y: F0, z: hz, ry: ry + Math.PI, w: 1.15, h: 2.05, max: 1.5, c: [mx, mz], mat: TRIM.metal,
+      locked: true, pins: 5, collide: COLLIDE, block: true, blockList: BLOCK }); }
   const hT = lT + 2.4, h0 = lF - 0.2, wall = (w, d, px, pz, y0, y1, m = endM) => add(g, boxGeo(w, y1 - y0, d, 3), m, px, (y0 + y1) / 2, pz);
   wall(0.15, 5.25, bx - 1.325, -2.85, h0, hT); wall(0.15, 5.25, bx + 1.325, -2.85, h0, lT); wall(0.15, 3.95, bx + 1.325, -2.25, lT, hT); wall(0.15, 0.2, bx + 1.325, -5.38, lT, hT); wall(0.15, 1.1, bx + 1.325, -4.75, lT + 2.1, hT);
   wall(2.5, 0.15, bx, -0.275, h0, hT); wall(0.65, 0.12, bx - 0.925, -5.41, h0, hT); wall(0.65, 0.12, bx + 0.925, -5.41, h0, hT); wall(1.2, 0.12, bx, -5.41, dT, hT);
@@ -665,7 +667,7 @@ function village(stat) {
   for (const [x, z] of back) { house(stat, x, z, R(0, 2) < 1 ? 0 : Math.PI / 2, { ruined: rng() < TH.ruin }); HOUSES.push(new THREE.Vector3(x, 0, z)); }
   // (a town's edge: the blocks of flats behind the houses; one in a village, three in a town; gutted where it.s been fought over long)
   const FL = TH.dense ? [[-92, -18, Math.PI / 2], [94, 14, -Math.PI / 2], [-90, 46, Math.PI / 2]] : [[-92, 8, Math.PI / 2]];
-  FL.forEach(([fx, fz, fr], i) => flats(stat, fx, fz, fr, TH.ruin, i === 0));
+  FL.forEach(([fx, fz, fr]) => flats(stat, fx, fz, fr, TH.ruin, true));
   barn(stat, 46, 6);
   streets(stat);
   sandbags(stat, roadX(0) + 5.6, 0, 0.2, 3.2); sandbags(stat, roadX(26) - 5.8, 26, -0.1, 3.6);   // (off the road: the tank comes down it) sandbags(stat, 30, -20, 0.4, 3.2); sandbags(stat, -30, 4, -0.3, 3.2);

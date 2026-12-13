@@ -19,7 +19,7 @@ import * as THREE from "three";
 import { height, roadX, WATER, COMPOUND, inCompound, DEFENDING } from "./world.js";
 import * as FX from "./fx.js";
 import * as DO from "./doors.js";
-import { ROOF, initRoof, roofFiring, roofShot, roofUpdate, onRoof } from "./rooftop.js";
+import { ROOF, initRoof, initFlats, roofFiring, roofShot, roofUpdate, onRoof } from "./rooftop.js";
 import * as CO from "./callouts.js";
 import * as C from "../campaign.js";
 import * as V from "./vehicles.js";
@@ -46,6 +46,8 @@ export function initThreats(ctx) {
   if (ST.list.includes("mines") && !DEFENDING) layMines();   // (not behind your own lines, in a town you hold)
   // (the mortars, where the town has its open block of flats: on its roof, up the stairs — rooftop.js)
   if (ST.list.includes("mortars") && B.ORDER.kind !== "silence" && !B.guest) ST.roofT = true;
+  // (every block of flats in a town of theirs held, up its stairs and on its roof)
+  ST.flatsT = !B.guest && !DEFENDING;
   if (ST.list.includes("snipers")) for (let i = 0, n = 1 + (R() < 0.5 ? 1 : 0); i < n; i++) sniper(i);
   ST.fpvLeft = 2 + B.ORDER.diff;
   B.S.threats = ST;
@@ -63,6 +65,7 @@ export function threatUpdate(dt) {
   if (tk >= 0 && ST.heli && !ST.heli.alive && !ST.heli.restT) { ST.heli.restT = true; ST.at.heli = Math.max(ST.at.heli, tk + 100 + R() * 80); }
   if (has("mortars") && tk >= 0 && tk > ST.at.mortars) mortars(dt);
   if (ST.roofT) { ST.roofT = false; initRoof(B); }
+  if (ST.flatsT) { ST.flatsT = false; initFlats(B); }
   roofUpdate();
   if (has("drones") && tk >= 0 && tk > ST.at.drones) drones(dt);
   // (deeper into the war, more of them: each comes when the last is dead or gone, the wrecks still burning)

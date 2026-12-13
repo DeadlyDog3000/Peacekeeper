@@ -154,7 +154,7 @@ body.flying :is(#hudTop, #objective, #feed, #squad, #money, #radio, #orderMark, 
 #drive .warn { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font-size: 20px; color: #ffb347; letter-spacing: .24em; }
 #drive .pip { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid rgba(255,255,255,.8); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
 #drive .pip::after { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; background: #fff; border-radius: 50%; }
-body.driving :is(#hudTop, #objective, #feed, #squad, #radio, #orderMark, #weapon, #hitmark, #dot, #scope, #reloadHint, #marks) { visibility: hidden; }
+body.driving :is(#weapon, #hitmark, #dot, #scope, #reloadHint) { visibility: hidden; }
 body.driving #drive.air ~ #cross, body.driving:has(#drive.air) #cross { visibility: hidden; }
 
 /* the radio over the head of an enemy calling you in (intel.js): the handset in a ring that fills, white to red */

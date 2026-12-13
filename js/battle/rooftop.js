@@ -32,6 +32,21 @@ export function initRoof(B) {
   // a sentry at the door, outside
   const g = at(2.6, -s.D / 2 - 2.5, 0); const u = B.spawnRed(g, s.ry + Math.PI); u.ai.post = u.pos.clone();
 }
+// the blocks' garrisons: every block of flats held, its door locked; men at the foot of the stairs, on the landings,
+// and on the roof at the parapet (the mortar block's roof has its own team, above)
+export function initFlats(B) {
+  const d = B.ORDER.diff || 0;
+  for (const s of FLIGHTS) {
+    const at = (lx, lz, y) => { const [x, z] = s.W(s.bx + lx, lz); return new THREE.Vector3(x, y, z); };
+    const man = (p, yaw) => { const u = B.spawnRed(p, yaw); u.pos.y = p.y; u.ai.post = u.pos.clone(); u.ai.perch = true; return u; };
+    // (the front landings, facing down the flight you come up; the back ones the other way)
+    for (let m = 0; m < 5; m++) if (m % 2 === 0 || R() < 0.45 + d * 0.15) man(at(R() * 0.8 - 0.4, -0.9, s.F0 + (2 * m + 1) * s.r), s.ry + Math.PI);
+    for (let m = 1; m < 5; m++) if (R() < 0.5 + d * 0.1) man(at(R() * 0.8 - 0.4, -4.75, s.F0 + 2 * m * s.r), s.ry);
+    if (s === ROOF.s) continue;
+    const spots = [[-14, 4.3, 0], [12, 4.3, 0], [-2, 4.4, 0], [15, -4.2, Math.PI], [-12, -4.2, Math.PI]];
+    for (const [lx, lz, f] of spots.slice(0, 2 + Math.min(3, d))) man(at(lx, lz, s.top), s.ry + f);
+  }
+}
 // a tube fires while it's in one piece and its crew is alive
 const live = T => !T.gone && T.crew && T.crew.alive;
 export const roofFiring = () => ROOF.tubes.filter(live);

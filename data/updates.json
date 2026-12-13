@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.54",
+  "date": "2026-12-13",
+  "title": "Every block of flats held, the HUD while driving",
+  "notes": [
+   "Every block of flats in a town can be entered now, up its stairwell to the roof",
+   "Their steel doors are locked: kick them in, pick the lock or blow them",
+   "Each block is held, men at the foot of the stairs, on the landings and up on the roof",
+   "Driving keeps the objective, your squad, the radio and the map markers on screen; only your own gun's sight and ammo go"
+  ]
+ },
+ {
   "v": "0.3.53",
   "date": "2026-12-13",
   "title": "The Black Hawk's tail rotor",
