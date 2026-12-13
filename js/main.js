@@ -244,6 +244,7 @@ async function deployAt(p, m = mode) {
   if (m !== mode) setMode(m);
   const S = war(), a = W.action(S, p.id); if (!a || a === "holding") return;
   const q = new URLSearchParams({ sector: p.sector, name: p.name, point: p.id, war: m, int: W.intensity(S, p.id) });
+  if (S.own[p.id] === "ru" && (W.NB[p.id] || []).length && W.NB[p.id].every(n => S.own[n] === "ua")) q.set("cut", "1");
   if (townJob) q.set("mission", C.townMission(p.id));
   if (order && (!order.sector || order.sector === sectorOf(p.sector).name)) q.set("order", order.id);
   carry(q);

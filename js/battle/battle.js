@@ -71,6 +71,11 @@ if (!GUEST && INTENSITY > 1) {
   ORDER.tanks = 1 + Math.floor((INTENSITY - 1) / 2); ORDER.helis = Math.max(1, INTENSITY - 2);
   if (ORDER.hostiles) ORDER.hostiles = Math.round(ORDER.hostiles * (1 + (INTENSITY - 1) * 0.12));
 }
+// (cut off: every town round it is ours, so nothing gets through to them — no lorries, no tank, no helicopter)
+const CUT = Q.get("cut") === "1" && !GUEST && Q.get("kind") !== "defend";
+if (CUT) { ORDER.threats = (ORDER.threats || []).filter(t => t !== "armour" && t !== "heli" && t !== "reinforced"); ORDER.tanks = 0; ORDER.helis = 0;
+  setTimeout(() => toast("THEY'RE CUT OFF · NO REINFORCEMENTS, ARMOUR OR HELICOPTERS CAN REACH THEM"), 4000);
+}
 // (a town you hold: the base is in its streets, and there's no taking it first)
 const MISSION = DEFENDING && ORDER.kind === "defend" ? { ...C.KINDS.defend, name: "HOLD THE TOWN", text: "The town is ours, the base in its streets. Hold it: they're coming from the north and round the sides, and more behind them." } : C.KINDS[ORDER.kind];
 // first aid: what's in the pack
@@ -485,9 +490,9 @@ function kill(v, by, head = false) {
   if (GUEST) { updateHud(); return; }
   if (v === S.hvt) { toast("THE COMMANDER IS DOWN"); setTimeout(() => end(true), 2200); }
   const left = units.filter(o => o.team === "red" && o.alive && !o.captive).length;
-  if (!S.wave2 && left <= 3 && !S.noWave) wave2();
+  if (!S.wave2 && left <= 3 && !S.noWave && !CUT) wave2();
   else if (left === 0 && MI.missionClear()) {}
-  else if (S.wave2 && left === 0 && !MI.reinforcing()) cleared();
+  else if ((S.wave2 || CUT) && left === 0 && !MI.reinforcing()) cleared();
   updateHud();
 }
 // killed, and the battle goes on: what's been done stays done (the dead stay dead, the objectives met, the pay earned),
