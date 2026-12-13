@@ -1204,7 +1204,7 @@ function fuelStation(stat, x, z, ry, ruined) {
   add(g, new THREE.PlaneGeometry(ME ? 3.4 : 2.4, 0.42), signMat(ME ? "سوق" : "МАГАЗИН", ME ? "#1f7a4a" : "#c0302a", "#f4f1ea", ME ? 520 : 480, 84), 0, kh + 0.22, kz + kd / 2 + 0.17);
   if (ruined) for (let i = 0; i < 3; i++) add(g, boxGeo(R(1.5, 3), R(0.8, 1.6), 0.02), soot, R(-2.5, 2.5), R(2, 3), kz + kd / 2 + 0.03);
   // (inside: the counter by the door, shelves along the back, the drinks fridge; burnt black where it burnt)
-  lmFur(L, ruined ? soot : white, 1.8, 1.0, 0.6, 1.6, kz + 0.3); lmShelves(L, -1.4, kz - kd / 2 + 0.42, 3.8, false, ruined ? [0x2a2622, 0x3a3430] : GOODS);
+  lmFur(L, ruined ? soot : pbr("weathered_planks", { color: 0x8a6a4a }), 1.8, 1.0, 0.6, 1.6, kz + 0.3); lmShelves(L, -1.4, kz - kd / 2 + 0.42, 3.8, false, ruined ? [0x2a2622, 0x3a3430] : GOODS);
   lmFur(L, ruined ? soot : lmMat("fridge", { color: 0xe6e6e2, roughness: 0.35 }), 0.8, 1.9, 0.7, -kw / 2 + 0.65, kz + 0.6);
   solid(0, kz, kw / 2, kd / 2, kh, kh + 0.5); lmIn(L, KF, -1.0, kf - 0.8);
   // (the price board on its pole by the road)
@@ -2223,7 +2223,7 @@ async function trees(scene) {
   const KB = [treeGeo(5, true), treeGeo(9, true)];
   const L = [], S = [];
   const TRUNK = { oak: 0.4, birch: 0.16, pine: 0.28, spruce: 0.3, palm: 0.22, acacia: 0.24, scrub: 0.12, jungle: 0.35 };   // (the Middle East's too)
-  const tree = (x, z, kind, h) => { if (blocked(x, z, 1.5)) return; const y = height(x, z), r = TRUNK[kind] * (h / 12);
+  const tree = (x, z, kind, h) => { if (blocked(x, z, 1.5)) return; const y = height(x, z), r = TRUNK[kind] * (h / 12); if (WATER && y < WATER.y + 0.25) return;
     L.push({ x, y, z, h, kind, rot: R(0, 6.28) });
     BLOCK.push({ min: new THREE.Vector3(x - r, y, z - r), max: new THREE.Vector3(x + r, y + h * 0.55, z + r), kind: "wood" });
     COLLIDE.push({ min: new THREE.Vector3(x - r, y, z - r), max: new THREE.Vector3(x + r, y + 3, z + r), kind: "wood" }); };
@@ -2248,7 +2248,7 @@ async function trees(scene) {
   const group = (list, far) => forestInstances(list.map(t => ({ ...t, slots: undefined })), far).map(m => { m.computeBoundingSphere(); m.boundingSphere.radius += 1.5; m.frustumCulled = true; scene.add(m); return m; });
   for (const list of sq.values()) { const T = { x: 0, z: 0, on: false, near: group(list, false), far: group(list, true) }; for (const t of list) { T.x += t.x / list.length; T.z += t.z / list.length; } for (const m of T.near) m.visible = false; LOD.trees.push(T); }
   // bushes along the belts, the fences and the gardens
-  for (let i = 0; i < 2400 && S.length < 420; i++) { const x = R(-110, 110), z = R(-170, 110); if (blocked(x, z, 0.8)) continue;
+  for (let i = 0; i < 2400 && S.length < 420; i++) { const x = R(-110, 110), z = R(-170, 110); if (blocked(x, z, 0.8) || (WATER && height(x, z) < WATER.y + 0.25)) continue;
     const near = Math.abs(Math.abs(x) - 94) < 7 || Math.abs(z + 149) < 6 || HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 16); if (!near) continue;
     S.push({ k: Math.floor(rng() * KB.length), m: new THREE.Matrix4().compose(new THREE.Vector3(x, height(x, z) - 0.1, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), R(0, 6.28)), new THREE.Vector3(R(0.9, 1.6), R(0.7, 1.3), R(0.9, 1.6))) }); }
   plant(scene, KB, S, false);

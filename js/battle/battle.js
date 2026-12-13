@@ -1108,6 +1108,7 @@ function updateLamp(dt) {
   if (!LAMP.l) { if (!on) return; LAMP.l = new THREE.SpotLight(0xf2f6ff, 0, 60, 0.3, 0.55, 1.4); LAMP.l.castShadow = false; scene.add(LAMP.l, LAMP.l.target); }
   LAMP.l.intensity = on ? 130 * st.light : 0; LAMP.l.distance = 34 * st.light; LAMP.l.angle = st.light > 1 ? 0.24 : 0.32; if (!on) return;
   info.lamp.getWorldPosition(LAMP.o); u.op.aimDir(LAMP.d); LAMP.l.position.copy(LAMP.o).addScaledVector(LAMP.d, 0.06); LAMP.l.target.position.copy(LAMP.o).addScaledVector(LAMP.d, 10); LAMP.l.target.updateMatrixWorld();
+  { const hw = cast(LAMP.o, LAMP.d, 7, u, false), nd = hw.point ? hw.t : 7, k = Math.min(1, 0.07 + Math.pow(nd / 7, 1.6)); LAMP.k = (LAMP.k ?? k) + (k - (LAMP.k ?? k)) * Math.min(1, dt * 12); LAMP.l.intensity = 130 * st.light * LAMP.k; }
   LAMP.t = (LAMP.t || 0) - dt; if (LAMP.t > 0) return; LAMP.t = 0.2;
   for (const v of units) if (v.team !== u.team && v.alive) { const to = v.chest.sub(LAMP.o), d = to.length(); if (d < 16 * st.light && to.normalize().dot(LAMP.d) > 0.93 && v.ai.target === u) { const h = cast(LAMP.o, to, d, u); if (h.unit === v) v.ai.blind = S.time + 0.6; } }
 }
@@ -1121,7 +1122,7 @@ const SUN_L = new THREE.Vector3(-60, 90, -50).normalize(), SUN_R = new THREE.Vec
 function placeCamera(dt) {
   const u = player, a = VIEW.aimK, st = u.gun;
   // first person: chosen with the wheel, or forced while looking through a magnifying scope
-  const fpWant = VIEW.fp || (st.scope && IN.aim);
+  const fpWant = VIEW.fp || (st.scope && IN.aim) || VIEW.squeeze;
   VIEW.fpK += ((fpWant ? 1 : 0) - VIEW.fpK) * Math.min(1, dt * 10); const f = VIEW.fpK;
   const dir = new THREE.Vector3(Math.sin(VIEW.yaw) * Math.cos(VIEW.pitch), Math.sin(VIEW.pitch), Math.cos(VIEW.yaw) * Math.cos(VIEW.pitch));
   const right = new THREE.Vector3(-Math.cos(VIEW.yaw), 0, Math.sin(VIEW.yaw));
@@ -1133,7 +1134,15 @@ function placeCamera(dt) {
   if (!u.alive) _tp.copy(pivot).addScaledVector(dir, -4).addScaledVector(UP, 1.5);
   // (pulled in where a wall would come between him and the camera)
   const off = _tp.clone().sub(pivot), dl = off.length(); off.normalize();
-  const h = cast(pivot, off, dl + 0.3, u, false); if (h.point) _tp.copy(pivot).addScaledVector(off, Math.max(0.3, h.t - 0.3));
+  const h = cast(pivot, off, dl + 0.3, u, false); let ct = h.point ? h.t : dl + 0.3;
+  if (!u.aboard && u.alive) { _ray.set(pivot, off); const y0 = Math.min(pivot.y, _tp.y) - 0.3, y1 = Math.max(pivot.y, _tp.y) + 0.3;
+    // (everything solid to walk into, not only what stops a round: tents, fences, sheds, the doors)
+    for (const b of COLLIDE) { if (b.max.y < y0 || b.min.y > y1) continue; _box.min.copy(b.min); _box.max.copy(b.max);
+      if (_box.containsPoint(pivot)) { _hit.copy(pivot).addScaledVector(off, 0.05); if (_box.containsPoint(_hit)) ct = 0; continue; }
+      const p = _ray.intersectBox(_box, _hit); if (p) { const t = p.distanceTo(pivot) - 0.12; if (t < ct) ct = Math.max(0, t); } }
+    for (const o of units) { if (o === u || !o.alive || o.aboard || o.team !== u.team) continue; const t = rayCapsule(pivot, off, o.pos.x, o.pos.z, o.pos.y, o.pos.y + (o.prone ? 0.5 : 1.85), 0.4); if (t !== null && t < ct) ct = Math.max(0, t); } }
+  if (ct < dl + 0.3) _tp.copy(pivot).addScaledVector(off, Math.max(0.3, ct - 0.3));
+  VIEW.squeeze = !u.alive || u.aboard ? false : ct < 1.0 ? true : ct > 1.5 ? false : !!VIEW.squeeze;
   _tp.y = Math.max(_tp.y, height(_tp.x, _tp.z) + 0.3);
   // through his eyes: down the sights when aiming, just over and left of them from the hip
   const op = u.op;
@@ -1378,7 +1387,7 @@ function updateHud() {
   if (player.spare + player.mag < player.gun.magSize && !S.lowWarned) { S.lowWarned = true; toast("LOW ON AMMUNITION · RESUPPLY AT THE ARMOURY"); }
   if (player.spare + player.mag >= player.gun.magSize) S.lowWarned = false;
   // the squad
-  $("squad").innerHTML = units.filter(u => u.team === "blue" && !u.isPlayer && !u.wasPlayer && !u.crew && !u.captive).map(u => `<div class="sq${u.alive ? "" : " kia"}"><b>${u.name}</b><i style="width:${Math.max(0, u.hp)}%"></i><span>${u.alive ? (u.unarmed ? "WITH YOU" : u.ai.target ? "ENGAGING" : { follow: "ON YOU", move: "MOVING", assault: "ASSAULT", hold: "HOLDING" }[S.sq.mode]) : "KIA"}</span></div>`).join("");
+  $("squad").innerHTML = units.filter(u => u.team === "blue" && !u.isPlayer && !u.wasPlayer && !u.crew && !u.captive).map(u => `<div class="sq${u.alive ? "" : " kia"}"><b>${u.name}</b><i style="width:${Math.max(0, u.hp)}%"></i><span>${u.alive ? (u.unarmed ? "WITH YOU" : u.ai.target ? "ENGAGING" : ({ follow: "ON YOU", move: "MOVING", assault: "ASSAULT", hold: "HOLDING", clear: "CLEARING" }[S.sq.mode] || "ON YOU")) : "KIA"}</span></div>`).join("");
   // compass
   const deg = ((-VIEW.yaw * 180 / Math.PI) % 360 + 360) % 360;
   $("compass").style.backgroundPositionX = `${-deg * 4 + 200}px`; $("heading").textContent = String(Math.round(deg)).padStart(3, "0");

@@ -1,5 +1,17 @@
 [
  {
+  "v": "0.3.79",
+  "date": "2026-12-13",
+  "title": "Fixes from a playthrough",
+  "notes": [
+   "The camera no longer goes through tents, fences, sheds or your own squad. In tight spots (a stairwell, inside a tent, your back to a wall) it moves into your eyes, and goes back over your shoulder once there's room",
+   "Your weapon light no longer blows out into a white disc on a wall right in front of you. It dims as the wall gets closer",
+   "The squad list said \"undefined\" while your men were clearing houses. Now it says CLEARING",
+   "No more trees standing in the river on the flooded banks",
+   "The fuel station kiosk's counter is wood"
+  ]
+ },
+ {
   "v": "0.3.78",
   "date": "2026-12-13",
   "title": "Go inside everything, and real roads",
