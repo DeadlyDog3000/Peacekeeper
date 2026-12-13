@@ -36,8 +36,11 @@ export const VEHICLE_LEVEL = { jeep: 2, jeepA: 4, bird: 6, heli: 8, tank: 12 };
 export const shortBy = need => Math.max(0, (need || 1) - level());
 export const markUp = need => Math.min(2.5, 1 + 0.25 * shortBy(need));
 const round50 = v => Math.round(v / 50) * 50;
-export const gunPrice = k => round50((PRICE.gun[k] || 0) * markUp(GUN_LEVEL[k]));
-export const manGunPrice = k => round50((MAN_GUN[k] || 0) * markUp(GUN_LEVEL[k]));
+// (guns and vehicles dear: three times the list price to buy — a gun or a machine is something worked for over many
+//  battles, not bought after one. Repairs stay at the list price)
+export const DEAR = 3;
+export const gunPrice = k => round50((PRICE.gun[k] || 0) * DEAR * markUp(GUN_LEVEL[k]));
+export const manGunPrice = k => round50((MAN_GUN[k] || 0) * DEAR * markUp(GUN_LEVEL[k]));
 export const TOWN_PRIZE = 2500;
 export const PAY = { kill: 25, head: 15, survivor: 150, squad: 15 };   // (a kill $25: the contract and the men brought home are the pay; killing is the job, not a bounty)
 export const SQUAD_MAX = 6;
@@ -243,7 +246,7 @@ function vehicleBook() { const p = load(); p.vehicles = p.vehicles || {}; p.wrec
   return p; }
 export const ownsVehicle = k => !!vehicleBook().vehicles[k];
 export const vehicleWrecked = k => !!vehicleBook().wrecked[k];
-export const vehiclePrice = k => round50(VEHICLES[k].price * markUp(VEHICLE_LEVEL[k]));
+export const vehiclePrice = k => round50(VEHICLES[k].price * DEAR * markUp(VEHICLE_LEVEL[k]));
 export const wreckRepairPrice = k => Math.round(VEHICLES[k].price * 0.3 / 50) * 50;
 export function buyVehicle(k) { const p = vehicleBook(), c = vehiclePrice(k); if (p.money < c) return false; p.money -= c; p.vehicles[k] = true; delete p.wrecked[k]; save(); return true; }
 export function repairWreck(k) { const p = vehicleBook(), c = wreckRepairPrice(k); if (!p.wrecked[k] || p.money < c) return false; p.money -= c; delete p.wrecked[k]; save(); return true; }

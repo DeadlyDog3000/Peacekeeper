@@ -454,6 +454,19 @@ export function blast(at, size = 1, earth = true) {
   }
   for (let i = 0; i < 4 * size; i++) column(at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2 * size, 0.5 + Math.random(), (Math.random() - 0.5) * 2 * size)), size, 6 + Math.random() * 5);
 }
+// a helicopter's downwash on the ground under her: dust and dry grass blown out in a ring from under the rotor, thick
+// as she comes down to land and settles, rolling outward and hanging a moment (k 0..1: how hard it blows; r her rotor)
+const DUST = [0xa49276, 0x8f7f66, 0xb3a387];
+export function rotorDust(at, k = 1, r = 7) {
+  if (!scene || k <= 0.02) return;
+  for (let i = 0, n = 2 + Math.round(k * 6); i < n; i++) {
+    const a = Math.random() * Math.PI * 2, d = r * (0.35 + Math.random() * 0.6), o = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+    const m = new THREE.SpriteMaterial({ map: smokeTex, color: DUST[i % 3], transparent: true, opacity: 0, depthWrite: false });
+    const s = new THREE.Sprite(m); s.position.set(at.x + o.x * d, at.y + 0.4 + Math.random() * 0.6, at.z + o.z * d); s.material.rotation = Math.random() * 6; scene.add(s);
+    const v = o.multiplyScalar((7 + Math.random() * 9) * (0.4 + k * 0.6)); v.y = 0.4 + Math.random() * 1.4;
+    live.push({ o: s, t: 0, life: 2.2 + Math.random() * 2, kind: "smoke", v, a: 0.85 * Math.min(1, 0.4 + k), grow: (6 + Math.random() * 6) * (0.6 + k * 0.6) });
+  }
+}
 // a puff of thick smoke that climbs and spreads (burning wrecks put these out every few frames)
 export function column(at, size = 1, life = 8, col = 0x3a3733) {
   const m = new THREE.SpriteMaterial({ map: smokeTex, color: col, transparent: true, opacity: 0, depthWrite: false });

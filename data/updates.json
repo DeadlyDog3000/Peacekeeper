@@ -1,5 +1,17 @@
 [
  {
+  "v": "0.3.35",
+  "date": "2026-12-13",
+  "title": "Safe landings, dust, and dearer guns and machines",
+  "notes": [
+   "Helicopters no longer blow up when you land them coming in with speed: low over the ground the flight computer brakes and holds her just off it until she's slow enough to set down. A rough touchdown now costs her some health and says HARD LANDING; only a real crash wrecks her",
+   "Her downwash throws up a cloud of dust under her as she comes down, lands and sits with the rotor turning",
+   "Flying, the crosshair stays still in the middle of the screen, and the gun pods fire at what's under it",
+   "Guns and vehicles cost three times as much to buy (repairs cost what they did)",
+   "The ASSAULT and MOVE marker over where you sent the squad goes away once they're there, or you are, instead of staying up for the rest of the battle"
+  ]
+ },
+ {
   "v": "0.3.34",
   "date": "2026-12-12",
   "title": "Towns with streets, a clearer map, and your gun set up as you left it",

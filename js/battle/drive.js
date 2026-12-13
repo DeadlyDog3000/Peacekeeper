@@ -26,7 +26,7 @@
 import * as THREE from "three";
 import * as FX from "./fx.js";
 import * as V from "./vehicles.js";
-import { height, SLABS, MOTOR, BLOCK, COLLIDE, LIMIT, EDGE, roadX, BASE, BELTS } from "./world.js";
+import { height, SLABS, MOTOR, BLOCK, COLLIDE, LIMIT, EDGE, roadX, BASE, BELTS, WATER } from "./world.js";
 import { explode, TARGETS } from "./threats.js";
 import * as C from "../campaign.js";
 
@@ -368,7 +368,11 @@ function assisted(H, dt, IN, SP) {
   // (climb and sink at a pace she can take, slower near the ground so she settles rather than lands hard)
   let wy = cl > 0 ? 8 : cl < 0 ? (agl < 8 ? -2.2 : -7) : 0;
   if (!lift) { want.set(0, 0, 0); wy = H.ground ? 0 : -3; }
-  const acc = Math.min(1, dt * 0.75), accY = Math.min(1, dt * 1.6);
+  // (coming down to land with way on her: low over the ground she brakes hard, and holds just off it until she's slowed
+  //  enough to set down — flying her down onto the field at speed had her touch down at 90 km/h and blow up)
+  const hs0 = Math.hypot(H.vel.x, H.vel.z), flare = agl < 7 && lift;
+  if (flare && wy < 0 && hs0 > 6 && agl < 2.5) wy = Math.max(wy, (2.5 - agl) * 1.5 - 0.6);
+  const acc = Math.min(1, dt * (flare && hs0 > want.length() ? 2.6 : 0.75)), accY = Math.min(1, dt * 1.6);
   const dvx = (want.x - H.vel.x) * acc, dvz = (want.z - H.vel.z) * acc;
   H.vel.x += dvx; H.vel.z += dvz; H.vel.y += (wy - H.vel.y) * accY;
   H.coll = THREE.MathUtils.clamp(0.55 + H.vel.y * 0.05 + Math.hypot(dvx, dvz) / Math.max(dt, 1e-3) * 0.01, 0, 1);
@@ -428,11 +432,13 @@ function heliStep(H, dt, IN) {
   g.position.addScaledVector(H.vel, dt); fence(g.position, H.vel);
   // (her wheels on the ground, or on the pad's slab)
   const gy = height(g.position.x, g.position.z);
-  H.ground = false;
+  H.ground0 = H.ground; H.ground = false;
   if (g.position.y <= gy) {
     const vy = -H.vel.y, level = _u.y; H.ground = true;
-    if (H.falling || vy > 7.5 || level < 0.86 || hs > 16) { g.position.y = gy; wreck(H, null); return; }
-    if (vy > 4.5) { hurtV(H, (vy - 4.5) * 14, null); if (DV.in === H) B.toast("HARD LANDING"); if (!H.alive) return; }
+    // (a crash: falling, dropped in, on her side, or flown into the ground fast; a rough landing short of that hurts her)
+    if (H.falling || vy > 9 || level < 0.72 || hs > 24) { g.position.y = gy; wreck(H, null); return; }
+    const rough = Math.max(0, vy - 4.5) * 14 + Math.max(0, hs - 9) * 9 + Math.max(0, 0.86 - level) * 600;
+    if (rough > 0 && !H.ground0) { hurtV(H, rough, null); if (DV.in === H) B.toast("HARD LANDING"); if (!H.alive) return; }
     g.position.y = gy; if (H.vel.y < 0) H.vel.y = 0;
     // (on her wheels: rolling to a stop, settled level, yaw held by the tyres)
     H.vel.x *= 1 - Math.min(1, dt * 2.2); H.vel.z *= 1 - Math.min(1, dt * 2.2); H.w.x *= 0.5; H.w.z *= 0.5; H.w.y *= 1 - Math.min(1, dt * 3);
@@ -444,13 +450,19 @@ function heliStep(H, dt, IN) {
       for (const b of BLOCK) if (wp.x > b.min.x && wp.x < b.max.x && wp.z > b.min.z && wp.z < b.max.z && wp.y > b.min.y && wp.y < b.max.y) { if (DV.in === H) B.toast("ROTOR STRIKE"); wreck(H, null); if (H.alive) { H.hp = 0; H.falling = true; } return; }
       if (lp.y > 5 && wp.y < height(wp.x, wp.z) + 0.1 && !H.ground) { if (DV.in === H) B.toast("ROTOR STRIKE"); H.falling = true; } } }
   if (!H.alive) return;
+  // (her downwash raising the dust under her, near the ground: thickest as she settles and sits with the rotor turning)
+  { const agl = g.position.y - gy; if (H.rpm > 0.4 && agl < 16 && !H.falling && !(WATER && Math.abs(g.position.z - WATER.z) < WATER.w)) { H.dustT = (H.dustT || 0) - dt;
+    if (H.dustT <= 0) { H.dustT = 0.08; FX.rotorDust(new THREE.Vector3(g.position.x, gy, g.position.z), (1 - agl / 16) * H.rpm * H.rpm, H.kind === "bird" ? 5 : 8); } } }
   // the rotors turning, her sound
   H.spin = (H.spin || 0) + H.rpm * dt * 27; H.m.rotor.rotation.y = H.spin; if (!H.falling) H.m.tail.rotateOnAxis(H.m.tailAxis, dt * 90 * H.rpm);
   place(H); H.snd.at(H.pos, 0, Math.max(0, H.coll - 0.4) * H.rpm, Math.max(0.05, H.rpm));
   if (H.smoking || H.falling) { H.smokeT = (H.smokeT || 0) - dt; if (H.smokeT <= 0) { H.smokeT = 0.14; FX.column(H.pos.clone().add(new THREE.Vector3(0, 2.4, -1.4)), 0.35, 5, 0x2a2826); } }
   // the gun pods under the nose: yours; the door guns: the crew's
   if (SP.pods && IN && IN.fire && H.rpm > 0.9) { H.gunT -= dt; if (H.gunT <= 0) { H.gunT = 0.075;
-      for (const sx of [0.9, -0.9]) { const m = new THREE.Vector3(sx, 0.9, 5.2).applyMatrix4(g.matrixWorld); shoot(m, _f.clone(), 0.006, 75, H, true); } } }
+      for (const sx of [0.9, -0.9]) { const m = new THREE.Vector3(sx, 0.9, 5.2).applyMatrix4(g.matrixWorld);
+        // (laid on the crosshair's point, as far as the pods can swing: about forty degrees off her nose)
+        let d = DV.aimP ? DV.aimP.clone().sub(m).normalize() : _f.clone(); if (d.dot(_f) < 0.76) d = _f.clone();
+        shoot(m, d, 0.006, 75, H, true); } } }
   else H.gunT = 0;
   if (SP.doors && H.rpm > 0.9) doorGuns(H, dt);
 }
@@ -891,7 +903,12 @@ export function driveCamera(cam, dt, IN) {
   const pip = DV.el && DV.el.querySelector(".pip");
   if (pip) { if (v.jeep) pip.style.display = "none"; else if (!v.air) { const mz = v.m.muzzle.getWorldPosition(new THREE.Vector3()), gd = new THREE.Vector3(0, 0, 1).transformDirection(v.m.mant.matrixWorld);
       const s = mz.addScaledVector(gd, 300).project(cam); pip.style.display = s.z < 1 ? "" : "none"; pip.style.left = ((s.x + 1) / 2 * 100) + "%"; pip.style.top = ((1 - s.y) / 2 * 100) + "%"; }
-    else { const s = g.position.clone().add(new THREE.Vector3(0, 1, 0)).addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(v.q), 250).project(cam); pip.style.display = s.z < 1 ? "" : "none"; pip.style.left = ((s.x + 1) / 2 * 100) + "%"; pip.style.top = ((1 - s.y) / 2 * 100) + "%"; } }
+    else { pip.style.display = ""; pip.style.left = "50%"; pip.style.top = "50%"; } }
+  // (flying: the crosshair stays still in the middle of the screen, and the gun pods are laid on what's under it — the
+  //  ground or the first thing the middle of the view meets, out to four hundred metres)
+  if (v.air) { const d = cam.getWorldDirection(new THREE.Vector3()), p = cam.position.clone(); let t = 0;
+    for (; t < 400; t += 6) { p.addScaledVector(d, 6); if (p.y < height(p.x, p.z)) break; }
+    DV.aimP = (DV.aimP || new THREE.Vector3()).copy(p); }
 }
 
 // ---------------------------------------------------------------------------------------------------- the instruments
