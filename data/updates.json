@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.57",
+  "date": "2026-12-13",
+  "title": "Smooth co-op soldiers, no shots through walls, one man on the stairs",
+  "notes": [
+   "In co-op, the other players and (for a guest) every soldier move smoothly at their own pace instead of lurching and twitching ten times a second",
+   "An enemy pressed against a wall can't fire with his barrel poking through it, and one who loses sight of you stops shooting at once instead of a moment later",
+   "Each block of flats has one man on its stairs now; the roof is still held"
+  ]
+ },
+ {
   "v": "0.3.56",
   "date": "2026-12-13",
   "title": "Run them down",

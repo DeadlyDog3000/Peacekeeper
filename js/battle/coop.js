@@ -76,7 +76,13 @@ export function initCoop(ctx) {
 const id = u => u.nid || (u.nid = ++nid, byId.set(u.nid, u), u.nid);
 function drop(i) { const u = remotes[i]; if (!u) return; remotes[i] = null; byId.delete(u.nid); u.op.root.parent && u.op.root.parent.remove(u.op.root); const k = X.units.indexOf(u); if (k >= 0) X.units.splice(k, 1); }
 // a man's place as sent: where he's going to, eased there each frame
-function take(u, j) { u.net = u.net || {}; u.net.p = new THREE.Vector3(j.p[0], j.p[1], j.p[2]); u.net.yaw = j.y; u.net.pitch = j.pi; u.crouch = j.po === 1; u.prone = j.po === 2; u.net.run = !!j.r;
+function take(u, j) { u.net = u.net || {};
+  // (how fast he's going, from where he was last time to where he is now: so between the news he keeps walking at
+  //  that pace, not dashing to the last place and standing there — the stop-start that made everyone twitch)
+  const now = performance.now(), np = new THREE.Vector3(j.p[0], j.p[1], j.p[2]);
+  if (u.net.p && u.net.t) { const dn = Math.min(0.5, Math.max(0.05, (now - u.net.t) / 1000)), v = np.clone().sub(u.net.p).divideScalar(dn); v.y = 0; u.net.v = v.length() < 12 ? v : new THREE.Vector3(); }
+  else u.net.v = new THREE.Vector3();
+  u.net.p = np; u.net.t = now; u.net.yaw = j.y; u.net.pitch = j.pi; u.crouch = j.po === 1; u.prone = j.po === 2; u.net.run = !!j.r;
   if (j.g && u.arm && u.arm.key !== j.g && u.netGun !== j.g) { u.netGun = j.g; try { u.op.setWeapon(j.g, defaultAtt(j.g)); } catch {} } }
 function fx(u, e) { const m = u.op.muzzle(new THREE.Vector3()), end = new THREE.Vector3(e[0], e[1], e[2]), dir = end.clone().sub(m).normalize();
   u.op.kick = 1; X.FX.flash(m, u.op.aimDir(new THREE.Vector3()), 1, u.gun.flashK); X.FX.shotSound(m, u.gun, false);
@@ -115,9 +121,13 @@ export function coopUpdate(dt) {
   if (!role) return; V.frame();
   const k = 1 - Math.exp(-dt * 12);
   for (const u of X.units) { if (!u.net || !u.alive || !(u.proxy || u.remote)) continue;
-    const before = u.pos.clone(); u.pos.lerp(u.net.p, k); if (u.pos.distanceTo(u.net.p) > 12) u.pos.copy(u.net.p);
+    // (where he is now: the last place sent, carried on at his pace for the little while since — not past it)
+    const ahead = u.net.t ? Math.min(0.12, (performance.now() - u.net.t) / 1000) : 0, goal = u.net.v ? u.net.p.clone().addScaledVector(u.net.v, ahead) : u.net.p;
+    u.pos.lerp(goal, 1 - Math.exp(-dt * 8)); if (u.pos.distanceTo(goal) > 12) u.pos.copy(goal);
     u.yaw += Math.atan2(Math.sin(u.net.yaw - u.yaw), Math.cos(u.net.yaw - u.yaw)) * k; u.pitch += ((u.net.pitch || 0) - u.pitch) * k;
-    const v = u.pos.clone().sub(before).divideScalar(Math.max(dt, 1e-3)), fw = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw)), rt = new THREE.Vector3(-Math.cos(u.yaw), 0, Math.sin(u.yaw));
+    // (his legs from his pace, eased: not from how far he happened to move this frame)
+    u.net.vs = (u.net.vs || new THREE.Vector3()).lerp(u.net.v || new THREE.Vector3(), 1 - Math.exp(-dt * 6));
+    const v = u.net.vs.clone(), fw = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw)), rt = new THREE.Vector3(-Math.cos(u.yaw), 0, Math.sin(u.yaw));
     u.speed += (Math.hypot(v.x, v.z) - u.speed) * k; X.animate(u, v.dot(fw), v.dot(rt), u.net.run, false); }
   drawTags(); drawDrones(dt);
   sendT -= dt; if (sendT > 0) return; sendT = 0.1;
