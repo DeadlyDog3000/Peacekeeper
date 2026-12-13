@@ -108,7 +108,7 @@ function rawHeight(x, z) {
 }
 for (const F of FLATS) F.h = rawHeight(...(F.at || [F.x, F.z])) + 0.05;
 const splatAt = (x, z) => {
-  const road = Math.max(1 - smooth(1.5, 3.0, Math.abs(x - roadX(z))), LANES.length ? 1 - smooth(-0.7, 0.5, laneD(x, z)) : 0);
+  const road = Math.max(1 - smooth(3.4, 5.4, Math.abs(x - roadX(z))), LANES.length ? 1 - smooth(-0.2, 1.0, laneD(x, z)) : 0);
   let mud = Math.min(1, smooth(0.58, 0.72, fbm(x * 0.03 + 9, z * 0.03)) * 0.8 * TH.mud);
   for (const [cx, cz, r] of CRATERS) { const d = Math.hypot(x - cx, z - cz) / r; if (d < 1.9) mud = Math.max(mud, 1 - smooth(1.0, 1.9, d)); }
   if (WATER) mud = Math.max(mud, 1 - smooth(WATER.w, WATER.w + 8, Math.abs(z - WATER.z)));
@@ -122,6 +122,7 @@ export function groundAt(x, z) {
   const F = houseAt({ x, z }); if (F) return F.earth ? "dirt" : "wood";
   if (SLABS.some(s => Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd)) return "stone";
   if (WATER && Math.abs(z - WATER.z) < WATER.w + 12 && height(x, z) < WATER.y) return "water";
+  { const dr = Math.abs(x - roadX(z)); if (dr < ROAD_HW || (dr < PAVE_HW && inTown(z)) || (LANES.length && laneD(x, z) < -0.1)) return "stone"; }
   const [road, mud, , slag] = splatAt(x, z);
   return slag > 0.5 ? "stone" : road > 0.5 ? "dirt" : mud > 0.45 ? "mud" : "grass";
 }
@@ -197,7 +198,7 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
   scene.add(new THREE.HemisphereLight(0xb9c4cc, 0x4a4434, 0.55));
-  terrain(scene); water(scene);
+  terrain(scene); water(scene); roads(scene);
   step(0.25, { farm: "BUILDING THE FARM", fields: "DIGGING THE TRENCHES", hamlet: "BUILDING THE HAMLET" }[TH.layout] || "BUILDING VILLAGE");
   const stat = new THREE.Group(); ({ farm, fields, hamlet }[TH.layout] || village)(stat);
   if (DEFENDING) clearCamp(stat);
@@ -672,6 +673,7 @@ function village(stat) {
   FL.forEach(([fx, fz, fr]) => flats(stat, fx, fz, fr, TH.ruin, true));
   barn(stat, 46, 6);
   streets(stat);
+  townEdges(stat); garages(stat);
   sandbags(stat, roadX(0) + 5.6, 0, 0.2, 3.2); sandbags(stat, roadX(26) - 5.8, 26, -0.1, 3.6);   // (off the road: the tank comes down it) sandbags(stat, 30, -20, 0.4, 3.2); sandbags(stat, -30, 4, -0.3, 3.2);
   checkpoint(stat);
 }
@@ -711,6 +713,195 @@ function streets(stat) {
     for (const k of [0, 1]) add(g, boxGeo(1.7, 0.05, 0.14), wood, 0, 0.46, -0.1 + k * 0.17);
     add(g, boxGeo(1.7, 0.05, 0.12), wood, 0, 0.75, 0.16).rotation.x = -0.25;
     for (const s of [-1, 1]) add(g, boxGeo(0.07, 0.46, 0.4), conc, s * 0.75, 0.23, 0); }
+}
+// ---------------------------------------------------------------------------------------------------- the roads
+// The main road laid in old asphalt the length of the map, and the lane across the town in a worse one: patched,
+// cracked and sealed with tar, the wheels' two tracks worn smoother and paler, potholes, the centre line faded to
+// stubs, the edges broken off into the dirt shoulder. Drawn here (a picture and its bumps), not a photograph tiled.
+const ROAD_HW = 3.35, PAVE_HW = 5.2, TOWN_Z0 = -60, TOWN_Z1 = 62;
+const TOWNY = () => !{ farm: 1, fields: 1, hamlet: 1 }[TH.layout];
+const inTown = z => TOWNY() && z > TOWN_Z0 && z < TOWN_Z1;
+function asphaltTex(o = {}) {
+  const W = 256, H = 512, r = mulberry((TH.seed || 1) * 31 + (o.lane ? 7 : 3)), hgt = new Float32Array(W * H), col = new Float32Array(W * H * 3), al = new Uint8ClampedArray(W * H).fill(255);
+  const base = o.lane ? 82 : 74;
+  // (the aggregate: a fine speckle, and the slow blotches of wear and repair)
+  for (let i = 0; i < W * H; i++) { const v = base + (r() - 0.5) * 26; col[i * 3] = v; col[i * 3 + 1] = v; col[i * 3 + 2] = v * 0.97; hgt[i] = r() * 0.35; }
+  const blob = (cx, cy, rad, dv, dh = 0) => { for (let y = Math.max(0, cy - rad | 0); y < Math.min(H, cy + rad); y++) for (let x = Math.max(0, cx - rad | 0); x < Math.min(W, cx + rad); x++) {
+    const k = 1 - Math.hypot(x - cx, y - cy) / rad; if (k <= 0) continue; const i = y * W + x, e = k * k; for (let c = 0; c < 3; c++) col[i * 3 + c] += dv * e; hgt[i] += dh * e; } };
+  for (let n = 0; n < 40; n++) blob(r() * W, r() * H, 20 + r() * 60, (r() - 0.5) * 16);
+  // (the two wheel tracks: paler, smoother; on the lane, one track in the middle)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = x / W, t = o.lane ? Math.exp(-(((u - 0.5) / 0.16) ** 2)) : Math.exp(-(((u - 0.27) / 0.07) ** 2)) + Math.exp(-(((u - 0.73) / 0.07) ** 2));
+    const i = y * W + x; for (let c = 0; c < 3; c++) col[i * 3 + c] += t * 14; hgt[i] *= 1 - t * 0.6; }
+  // (patches: squares cut out and filled again, darker and a little proud)
+  for (let n = 0; n < (o.lane ? 5 : 3); n++) { const pw = 22 + r() * 45, ph = 30 + r() * 80, px = r() * (W - pw), py = r() * (H - ph), dv = -4 - r() * 6;
+    for (let y = py | 0; y < py + ph; y++) for (let x = px | 0; x < px + pw; x++) { const i = y * W + x, e = Math.min(x - px, px + pw - x, y - py, py + ph - y), edge = e < 1.2, k = Math.min(1, e / 6);
+      for (let c = 0; c < 3; c++) col[i * 3 + c] = edge ? col[i * 3 + c] * 0.72 : col[i * 3 + c] + dv * k; hgt[i] = edge ? 0.1 : 0.45 + r() * 0.15; } }
+  // (cracks: wandering lines; and the tar poured along the old ones, wider and black)
+  const walk = (x, y, len, w, v, dh) => { let a = r() * Math.PI * 2; for (let s = 0; s < len; s++) { a += (r() - 0.5) * 0.7; x += Math.cos(a); y += Math.sin(a);
+    for (let dy = -w; dy <= w; dy++) for (let dx = -w; dx <= w; dx++) { const X = Math.round(x + dx), Y = ((Math.round(y + dy) % H) + H) % H; if (X < 0 || X >= W) continue; const i = Y * W + X; for (let c = 0; c < 3; c++) col[i * 3 + c] = v; hgt[i] = dh; } } };
+  for (let n = 0; n < (o.lane ? 26 : 16); n++) walk(r() * W, r() * H, 40 + r() * 140, 0, 34, -0.4);
+  for (let n = 0; n < 5; n++) walk(r() * W, r() * H, 80 + r() * 200, 1, 26, 0.6);
+  // (potholes: a dark bowl with a broken rim, rain-dark at the bottom)
+  for (let n = 0; n < (o.lane ? 5 : 3); n++) { const cx = (o.lane ? 0.2 + r() * 0.6 : (r() < 0.5 ? 0.12 + r() * 0.2 : 0.68 + r() * 0.2)) * W, cy = r() * H, rad = 7 + r() * 12;
+    for (let y = Math.max(0, cy - rad * 1.4 | 0); y < Math.min(H, cy + rad * 1.4); y++) for (let x = Math.max(0, cx - rad * 1.4 | 0); x < Math.min(W, cx + rad * 1.4); x++) {
+      const d = Math.hypot((x - cx) * (0.9 + 0.2 * Math.sin(y)), y - cy) / rad + (r() - 0.5) * 0.15, i = y * W + x;
+      if (d < 1) { for (let c = 0; c < 3; c++) col[i * 3 + c] = 30 + d * 18; hgt[i] = -1.6 * (1 - d * d); } else if (d < 1.3) { for (let c = 0; c < 3; c++) col[i * 3 + c] -= 10; hgt[i] -= 0.2; } } }
+  // (the centre line, faded and broken: three metres painted, six bare)
+  if (!o.lane) { const px = W / 2, len = H * 3 / 13.4, per = H * 9 / 13.4;
+    for (let y = 0; y < H; y++) { if ((y % per) > len) continue; for (let x = px - 3; x <= px + 3; x++) { if (r() < 0.45) continue; const i = y * W + (x | 0), k = 0.55 + r() * 0.2; col[i * 3] = col[i * 3] * (1 - k) + 206 * k; col[i * 3 + 1] = col[i * 3 + 1] * (1 - k) + 202 * k; col[i * 3 + 2] = col[i * 3 + 2] * (1 - k) + 186 * k; } } }
+  // (the edges: dust blown onto them, and the asphalt broken away into the shoulder in bites)
+  for (let y = 0; y < H; y++) { const bite = (s) => 0.035 + 0.05 * Math.max(0, Math.sin(y * 0.031 + s * 4) * 0.7 + Math.sin(y * 0.113 + s) * 0.5) + r() * 0.02;
+    const b0 = bite(1), b1 = bite(2);
+    for (let x = 0; x < W; x++) { const u = x / W, i = y * W + x, e = Math.min(u, 1 - u);
+      const dust = Math.max(0, 1 - e / 0.14); col[i * 3] += dust * 26; col[i * 3 + 1] += dust * 18; col[i * 3 + 2] += dust * 6;
+      if (u < b0 || 1 - u < b1) al[i] = 0; } }
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const cx2 = cv.getContext("2d"), im = cx2.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) { im.data[i * 4] = col[i * 3]; im.data[i * 4 + 1] = col[i * 3 + 1]; im.data[i * 4 + 2] = col[i * 3 + 2]; im.data[i * 4 + 3] = al[i]; }
+  cx2.putImageData(im, 0, 0);
+  const nv = document.createElement("canvas"); nv.width = W; nv.height = H; const nx2 = nv.getContext("2d"), nm = nx2.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const h = (X, Y) => hgt[((Y + H) % H) * W + Math.min(W - 1, Math.max(0, X))];
+    let ax = (h(x - 1, y) - h(x + 1, y)) * 1.4, ay = (h(x, y - 1) - h(x, y + 1)) * 1.4; const L = Math.hypot(ax, ay, 1), i = (y * W + x) * 4;
+    nm.data[i] = (ax / L * 0.5 + 0.5) * 255; nm.data[i + 1] = (ay / L * 0.5 + 0.5) * 255; nm.data[i + 2] = (1 / L * 0.5 + 0.5) * 255; nm.data[i + 3] = 255; }
+  nx2.putImageData(nm, 0, 0);
+  const t = new THREE.CanvasTexture(cv), n = new THREE.CanvasTexture(nv); t.colorSpace = THREE.SRGBColorSpace;
+  for (const k of [t, n]) { k.wrapS = THREE.ClampToEdgeWrapping; k.wrapT = THREE.RepeatWrapping; k.anisotropy = 8; }
+  return new THREE.MeshStandardMaterial({ map: t, normalMap: n, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.93, metalness: 0, alphaTest: 0.5,
+    color: ME ? 0xd9ccb6 : 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+}
+// a strip laid over the ground along a line: at each step `at(t)` gives the line's point and its way across; across it,
+// the profile's points [offset across, height over the ground, u]; v runs along it every `vLen` metres
+function strip(steps, at, prof, vLen, lift = 0.03) {
+  const P = [], UV = [], I = [], np = prof.length; let along = 0, last = null;
+  for (let s = 0; s < steps; s++) { const [x, z, ax, az] = at(s); if (last) along += Math.hypot(x - last[0], z - last[1]); last = [x, z];
+    for (const [o, dy, u] of prof) { const px = x + ax * o, pz = z + az * o; P.push(px, height(px, pz) + lift + dy, pz); UV.push(u, along / vLen); } }
+  for (let s = 0; s < steps - 1; s++) for (let k = 0; k < np - 1; k++) { const a = s * np + k, b = a + 1, c = a + np, d = c + 1; I.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
+}
+const roadAt = (z0, dz) => s => { const z = z0 + s * dz, x = roadX(z), dx = (roadX(z + 0.5) - roadX(z - 0.5)), L = Math.hypot(dx, 1); return [x, z, 1 / L, -dx / L]; };
+function roads(scene) {
+  // the main road, end to end, in pieces (each its own few hundred metres, so the far ones are left out of view)
+  const m = asphaltTex(), prof = [-ROAD_HW, -2.2, -1, 0, 1, 2.2, ROAD_HW].map(o => [o, 0, (o + ROAD_HW) / (2 * ROAD_HW)]);
+  for (let z0 = -SIZE / 2; z0 < SIZE / 2; z0 += 100) {
+    const steps = 51, mesh = new THREE.Mesh(strip(steps, roadAt(z0, 2), prof, 13.4, 0.035), m);
+    // (not under the river: the ford takes the road there)
+    if (WATER && Math.abs(z0 + 50 - WATER.z) < 50 + WATER.w) { const keep = []; const g = mesh.geometry, p = g.attributes.position, I = g.index.array;
+      for (let i = 0; i < I.length; i += 3) { const zc = (p.getZ(I[i]) + p.getZ(I[i + 1]) + p.getZ(I[i + 2])) / 3; if (Math.abs(zc - WATER.z) > WATER.w + 3) keep.push(I[i], I[i + 1], I[i + 2]); } g.setIndex(keep); }
+    mesh.receiveShadow = true; mesh.name = "road"; scene.add(mesh); }
+  // the lane across the town, either side of the road
+  for (const L of LANES) { const lm = asphaltTex({ lane: true }), lp = [-L.hw - 0.2, 0, L.hw + 0.2].map((o, i) => [o, 0, i / 2]), rx = roadX(L.z);
+    for (const [a, b] of [[L.x0, rx - ROAD_HW + 0.3], [rx + ROAD_HW - 0.3, L.x1]]) { if (b - a < 2) continue; const n = Math.ceil((b - a) / 2) + 1, dx = (b - a) / (n - 1);
+      const mesh = new THREE.Mesh(strip(n, s => { const x = a + s * dx, z = laneZ(L, x), dz = laneZ(L, x + 0.5) - laneZ(L, x - 0.5), Ln = Math.hypot(1, dz); return [x, z, -dz / Ln, 1 / Ln]; }, lp, 2 * (L.hw + 0.2) * 2, 0.03), lm); mesh.receiveShadow = true; mesh.name = "lane"; scene.add(mesh); } }
+}
+// the pavements through the town: concrete slabs half a metre square, some cracked, a few gone to earth, and a kerb of
+// precast concrete at the road's edge; broken off where the lane comes in. In ten-metre lengths (the base, defending, clears its own)
+function slabTex() {
+  const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d"), r = mulberry((TH.seed || 1) * 17 + 5), n = 4, q = S / n;
+  c.fillStyle = "#56544f"; c.fillRect(0, 0, S, S);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const g = 140 + (r() - 0.5) * 30, x = i * q + 2, y = j * q + 2, w = q - 4;
+    if (r() < 0.07) { c.fillStyle = "#5b4b39"; c.fillRect(x - 1, y - 1, w + 2, w + 2); continue; }
+    c.fillStyle = `rgb(${g},${g - 2},${g - 8})`; c.fillRect(x, y, w, w);
+    for (let k = 0; k < 140; k++) { const v = g + (r() - 0.5) * 40; c.fillStyle = `rgba(${v},${v},${v - 6},0.5)`; c.fillRect(x + r() * w, y + r() * w, 1.5, 1.5); }
+    if (r() < 0.3) { c.strokeStyle = "rgba(40,40,38,0.8)"; c.lineWidth = 1.2; c.beginPath(); let px = x + r() * w, py = y; c.moveTo(px, py); for (let s = 0; s < 6; s++) { px += (r() - 0.5) * 14; py += w / 6; c.lineTo(px, py); } c.stroke(); } }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+function townEdges(stat) {
+  if (!TOWNY()) return;
+  const slab = new THREE.MeshStandardMaterial({ map: slabTex(), roughness: 0.95, color: ME ? 0xe6d9c2 : 0xffffff, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    kerbM = pbr("white_rough_plaster", { color: ME ? 0xbfb3a0 : 0x9d9a93 });
+  const gap = z => LANES.some(L => Math.abs(z - laneZ(L, roadX(z))) < L.hw + 1.2);
+  for (const sd of [-1, 1]) for (let z0 = TOWN_Z0; z0 < TOWN_Z1; z0 += 10) {
+    // (each length runs till the lane's mouth breaks it)
+    const zs = []; for (let z = z0; z <= Math.min(TOWN_Z1, z0 + 10) + 1e-6; z += 1) if (!gap(z)) zs.push(z);
+    if (zs.length < 2) continue;
+    const runs = [[zs[0]]]; for (let i = 1; i < zs.length; i++) { if (zs[i] - zs[i - 1] > 1.01) runs.push([]); runs[runs.length - 1].push(zs[i]); }
+    for (const run of runs) { if (run.length < 2) continue; const at = s => roadAt(run[0], 1)(s);
+      const kerb = [[ROAD_HW - 0.02, 0, 0], [ROAD_HW, 0.15, 0.3], [ROAD_HW + 0.16, 0.15, 0.6], [ROAD_HW + 0.18, 0.13, 1]].map(([o, dy, u]) => [sd * o, dy, u]);
+      const pave = [[ROAD_HW + 0.17, 0.13, 0], [PAVE_HW, 0.11, 1], [PAVE_HW + 0.05, -0.12, 1]].map(([o, dy, u]) => [sd * o, dy, (o - ROAD_HW) / 2]);
+      if (sd > 0) { kerb.reverse(); pave.reverse(); }
+      const g = new THREE.Group(); stat.add(g);
+      const km = new THREE.Mesh(strip(run.length, at, kerb, 1.0, 0), kerbM); km.receiveShadow = true; g.add(km);
+      const pg = strip(run.length, at, pave, 2, 0); const uv = pg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) / 1);   // (two metres of slabs a picture)
+      const pm = new THREE.Mesh(pg, slab); pm.receiveShadow = true; g.add(pm); } }
+  if (!ME) gasPipe(stat);
+  if (!ME) yards(stat);
+}
+// the gas main: the yellow pipe on its posts along the gardens' fronts, two metres up, and over the lane in an arch
+// high enough for a lorry, as every village in the country has it
+function gasPipe(stat) {
+  const yel = new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.55, metalness: 0.25 }), post = new THREE.MeshStandardMaterial({ color: 0x6b6a64, roughness: 0.7, metalness: 0.5 });
+  const off = -8.15, H0 = 2.05, ARCH = 4.9, L = LANES[0];
+  const yAt = z => { if (!L) return H0; const d = Math.abs(z - L.z); return d < L.hw + 2.2 ? ARCH : H0; };
+  for (let z0 = TOWN_Z0 + 2; z0 < TOWN_Z1 - 2; z0 += 10) {
+    const g = new THREE.Group(); stat.add(g); const pts = [];
+    for (let z = z0; z <= Math.min(z0 + 10, TOWN_Z1 - 2); z += 0.5) { const x = roadX(z) + off; pts.push(new THREE.Vector3(x, height(x, z) + yAt(z), z)); }
+    // (the risers at the arch: straight up and down, as the welders made them)
+    const P = []; for (let i = 0; i < pts.length; i++) { const p = pts[i]; if (i && Math.abs(p.y - pts[i - 1].y) > 1) { const q = pts[i - 1]; P.push(new THREE.Vector3(p.x, q.y, (p.z + q.z) / 2), new THREE.Vector3(p.x, p.y, (p.z + q.z) / 2)); } P.push(p); }
+    const geos = []; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], d = a.distanceTo(b); if (d < 1e-3) continue;
+      const cg = new THREE.CylinderGeometry(0.055, 0.055, d, 8); cg.translate(0, d / 2, 0); cg.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())); cg.translate(a.x, a.y, a.z); geos.push(cg); }
+    if (geos.length) { const m = new THREE.Mesh(mergeGeometries(geos), yel); m.castShadow = m.receiveShadow = true; g.add(m); }
+    // (posts every five metres: a steel tube to the pipe and a saddle under it)
+    for (let z = z0 + 2.5; z < z0 + 10; z += 5) { if (L && Math.abs(z - L.z) < L.hw + 0.6) continue; const x = roadX(z) + off, y = height(x, z), h = yAt(z);
+      add(g, new THREE.CylinderGeometry(0.04, 0.045, h, 6), post, x, y + h / 2 - 0.06, z); add(g, boxGeo(0.16, 0.05, 0.12), post, x, y + h - 0.08, z);
+      COLLIDE.push({ min: new THREE.Vector3(x - 0.06, y, z - 0.06), max: new THREE.Vector3(x + 0.06, y + h, z + 0.06), kind: "metal" }); } }
+}
+// is there room here: nothing in the way, a box round (x, z) clear of every wall and fence put down already
+const roomFor = (x, z, hw, hd) => !COLLIDE.some(b => b.max.x > x - hw && b.min.x < x + hw && b.max.z > z - hd && b.min.z < z + hd && b.max.y > height(x, z) + 0.2 && b.min.y < height(x, z) + 2);
+// the gardens: a well in some (a concrete ring under a little gabled roof, the windlass and its bucket), a woodpile in others
+function yards(stat) {
+  const wood = pbr("weathered_planks", { color: 0x8a7458 }), roofM = pbr("rusty_corrugated_iron", { side: THREE.DoubleSide }), conc = pbr("white_rough_plaster", { color: 0x8f8c86 }),
+    logM = new THREE.MeshStandardMaterial({ color: 0x9a7650, roughness: 0.9, map: tex("weathered_planks", "diff") }), steel = new THREE.MeshStandardMaterial({ color: 0x55585a, roughness: 0.6, metalness: 0.5 });
+  const r = mulberry((TH.seed || 1) * 7 + 11);
+  for (const H of HOUSES) { const rx = roadX(H.z), sd = Math.sign(H.x - rx); if (Math.abs(H.x - rx) > 22 || Math.abs(H.x - rx) < 12) continue;
+    // a well, toward the gate's far side
+    if (r() < 0.4) { const x = rx + sd * 9.6, z = H.z + 5.4; if (roomFor(x, z, 0.9, 0.9)) { const y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = r() * 0.4; stat.add(g);
+      const ring = add(g, new THREE.CylinderGeometry(0.62, 0.62, 0.85, 18, 1, true), conc, 0, 0.42, 0); ring.material = conc;
+      add(g, new THREE.CylinderGeometry(0.62, 0.62, 0.06, 18), new THREE.MeshStandardMaterial({ color: 0x14181a, roughness: 0.2 }), 0, 0.5, 0);
+      for (const s of [-1, 1]) add(g, boxGeo(0.09, 1.9, 0.09), wood, s * 0.72, 0.95, 0);
+      const ax = add(g, new THREE.CylinderGeometry(0.09, 0.09, 1.45, 8), logM, 0, 1.15, 0); ax.rotation.z = Math.PI / 2;
+      add(g, boxGeo(0.05, 0.3, 0.05), steel, 0.78, 1.0, 0.12);
+      for (const s of [-1, 1]) { const p = add(g, boxGeo(1.7, 0.03, 0.75), roofM, 0, 2.02, s * 0.3); p.rotation.x = s * 0.62; }
+      add(g, new THREE.CylinderGeometry(0.13, 0.1, 0.25, 10), steel, 0.35, 0.98, 0.45);
+      aabb(COLLIDE, x, z, 0.7, 0.7, y, y + 0.85, 0, "wall"); aabb(BLOCK, x, z, 0.62, 0.62, y, y + 0.85, 0, "wall"); COVER.push({ p: new THREE.Vector3(x - sd * 0.95, 0, z), low: true }); } }
+    // a woodpile along the side fence: logs cut to length, their ends out, stacked between posts
+    if (r() < 0.55) { const x = rx + sd * 10.2, z = H.z - 7.7; if (roomFor(x, z, 1.4, 0.35)) { const y = height(x, z), geos = [], n = 11, rows = 6;
+      for (let k = 0; k < rows; k++) for (let i = 0; i < n - (k % 2); i++) { const lg = new THREE.CylinderGeometry(0.085 + r() * 0.03, 0.09 + r() * 0.03, 0.5, 7); lg.rotateX(Math.PI / 2); lg.rotateZ(r() * 6);
+        lg.translate(x - 1.15 + i * 0.22 + (k % 2) * 0.11 + (r() - 0.5) * 0.03, y + 0.1 + k * 0.18, z + (r() - 0.5) * 0.06); geos.push(lg); }
+      const m = new THREE.Mesh(mergeGeometries(geos), logM); m.castShadow = m.receiveShadow = true; const g = new THREE.Group(); g.add(m); stat.add(g);
+      for (const s of [-1, 1]) add(g, boxGeo(0.08, 1.3, 0.08), wood, x + s * 1.3, y + 0.65, z);
+      add(g, boxGeo(2.8, 0.03, 0.8), roofM, x, y + 1.32, z).rotation.x = 0.12;
+      aabb(COLLIDE, x, z, 1.3, 0.3, y, y + 1.2, 0, "wood"); aabb(BLOCK, x, z, 1.3, 0.3, y, y + 1.15, 0, "wood"); COVER.push({ p: new THREE.Vector3(x, 0, z + 0.7), low: true }); } }
+  }
+}
+// a row of tin lock-up garages at the town's edge, by the flats: each its own box of rusted iron, a sloping roof, the
+// double doors painted once (one or two left open on an empty garage)
+function garages(stat) {
+  if (!TOWNY()) return;
+  const tin = pbr("rusty_corrugated_iron"), paints = [0x3f5f48, 0x3b5a73, 0x6b4a30, 0x5f6164].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0.4 })), dark = new THREE.MeshStandardMaterial({ color: 0x15130f, roughness: 1 });
+  const r = mulberry((TH.seed || 1) * 5 + 2), x0 = -77;
+  for (let i = 0; i < 6; i++) { const z = 26 + i * 3.25, x = x0, y = height(x, z) - 0.05; if (!roomFor(x, z, 3.2, 1.6)) continue;
+    const g = new THREE.Group(); g.position.set(x, y, z); stat.add(g); const open = r() < 0.25;
+    for (const s of [-1, 1]) add(g, boxGeo(6, 2.4, 0.06), tin, 0, 1.2, s * 1.55);
+    add(g, boxGeo(0.06, 2.5, 3.1), tin, -3, 1.25, 0);
+    add(g, boxGeo(6.3, 0.06, 3.3), tin, 0, 2.5, 0).rotation.z = 0.06;
+    add(g, boxGeo(0.05, 0.3, 3.1), tin, 3, 2.32, 0);
+    if (open) { add(g, boxGeo(5.9, 0.02, 3.05), dark, 0, 0.02, 0); const d1 = add(g, boxGeo(0.05, 2.15, 1.5), paints[i % 4], 3.55, 1.08, 1.5); d1.rotation.y = -1.3; }
+    else for (const s of [-1, 1]) add(g, boxGeo(0.05, 2.15, 1.5), paints[(i + (r() * 4 | 0)) % 4], 3.0, 1.08, s * 0.76);
+    for (const L of [COLLIDE, BLOCK]) { aabb(L, x, z + 1.55, 3, 0.05, y, y + 2.4, 0, "metal"); aabb(L, x, z - 1.55, 3, 0.05, y, y + 2.4, 0, "metal"); aabb(L, x - 3, z, 0.05, 1.55, y, y + 2.5, 0, "metal"); if (!open) aabb(L, x + 3, z, 0.05, 1.5, y, y + 2.2, 0, "metal"); }
+    if (i === 0 || i === 5) COVER.push({ p: new THREE.Vector3(x + 3.4, 0, z + (i ? 1.9 : -1.9)), low: false }); }
+}
+// a pickup burnt out where it was hit: black and rust, its glass gone, on its rims — cover, and what the road has seen
+async function wrecks(stat, place) {
+  const char = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.95, metalness: 0.35 }), rust = new THREE.MeshStandardMaterial({ color: 0x4a3a2e, roughness: 1, metalness: 0.2 });
+  for (const [z, sd, ry] of [[-104, 1, 0.35], [24, 1, 0.22], [86, -1, Math.PI - 0.5]]) { const x = roadX(z) + sd * 4.7; if (!roomFor(x, z, 1.2, 2.8)) continue;
+    const o = await place("../vehicles/pickup", x, z, ry, 1, { dy: -0.22, box: [1.0, 2.7, 1.5], kind: "metal", cover: 0 });
+    // (taken off, not hidden: the static merge keeps whatever is still there)
+    const off = [];
+    o.traverse(m => { if (!m.isMesh) return; let p = m, kit = false; while (p && p !== o) { if (/^Kit_|^Gun|Gunner|Jerrycan|Muzzle/.test(p.name || "")) kit = true; p = p.parent; }
+      const mn = (Array.isArray(m.material) ? m.material[0] : m.material)?.name || "";
+      if (kit || /Glass|Lamp|Taillight|Chrome/.test(mn) || /Glass(?!house)|Lamp|Flag|Mirror/.test(m.name)) { off.push(m); return; }
+      m.material = /Inside|Dark/.test(mn) ? char : /Paint/.test(mn) && rng() < 0.5 ? rust : char; });
+    for (const m of off) m.parent.remove(m);
+    if (o.children.length) COVER.push({ p: new THREE.Vector3(x - sd * 1.6, 0, z), low: false }); }
 }
 // the checkpoint at the southern edge, sandbags either side of the road; and on the attackers' side a low wall of
 // them by the trees where the squad comes in (every layout has both)
@@ -972,6 +1163,7 @@ async function props(scene, stat) {
     wires.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.009, 4));
   }
   scene.add(new THREE.Mesh(mergeGeometries(wires), wm));
+  await wrecks(stat, place);
   camping = true; await base(stat, place); camping = false;
 }
 
