@@ -14,7 +14,7 @@ import { EXTRA_PRICE } from "./parts.js";
 
 const KEY = "peacekeeper.profile";
 export const PRICE = {
-  gun: { m4: 0, pistol: 0, akm: 700, ak12: 1300, vityaz: 900, l85: 1100, g3: 1600, mp133: 800, saiga: 1500, mosin: 600, svd: 2600, rpg7: 3500 },
+  gun: { m4: 0, pistol: 0, makarov: 200, glock: 400, grach: 550, deagle: 1200, akm: 700, ak12: 1300, vityaz: 900, l85: 1100, g3: 1600, mp133: 800, saiga: 1500, mosin: 600, svd: 2600, rpg7: 3500 },
   att: { muzzle: { flash: 0, none: 0, comp: 250, supp: 600, supp2: 1100 }, optic: { iron: 0, pso: 0, dot: 300, holo: 450, rmr: 350, acog: 900, scope: 1400 },
     laser: { none: 0, peq: 350 }, mag: { std: 0, ext: 400 } },
   // (and the rest: parts.js)
@@ -31,7 +31,7 @@ export const xpFor = n => 250 * (n - 1) * n;                  // (the experience
 export const levelOf = xp => { let n = 1; while (n < LEVEL_MAX && xp >= xpFor(n + 1)) n++; return n; };
 export const xpNow = (p = load()) => p.xp || 0;
 export const level = (p = load()) => levelOf(xpNow(p));
-export const GUN_LEVEL = { m4: 1, pistol: 1, mosin: 1, akm: 2, mp133: 2, vityaz: 3, l85: 4, ak12: 5, saiga: 6, g3: 7, svd: 9, rpg7: 10 };
+export const GUN_LEVEL = { m4: 1, pistol: 1, makarov: 1, glock: 2, grach: 3, deagle: 5, mosin: 1, akm: 2, mp133: 2, vityaz: 3, l85: 4, ak12: 5, saiga: 6, g3: 7, svd: 9, rpg7: 10 };
 export const VEHICLE_LEVEL = { jeep: 2, jeepA: 4, bird: 6, heli: 8, tank: 12 };
 export const shortBy = need => Math.max(0, (need || 1) - level());
 export const markUp = need => Math.min(2.5, 1 + 0.25 * shortBy(need));
@@ -53,14 +53,14 @@ export let PACK_W = 10, PACK_H = 5;
 const sizeUp = () => { [PACK_W, PACK_H] = packSize(); };
 // the room a thing takes, in cells (w across, h down)
 // (a gun is the biggest thing in the pack, as it is in life: a rifle three rows deep and most of the pack long)
-const GUN_CELLS = { m4: 8, akm: 8, ak12: 8, vityaz: 6, mp133: 9, saiga: 9, mosin: 10, rpg7: 10, g3: 9, l85: 7, svd: 10, pistol: 3 };
-export const MAG_TYPE = { m4: "stanag", l85: "stanag", akm: "ak", g3: "g3", svd: "svd", pistol: "m1911", ak12: "ak545", vityaz: "9mm", mp133: "shells", saiga: "saiga", mosin: "clip", rpg7: "pg7" };
-export const MAG_NAME = { stanag: "5.56 MAG", ak: "7.62×39 MAG", g3: "7.62×51 MAG", svd: "7.62×54R MAG", m1911: ".45 MAG", ak545: "5.45×39 MAG", "9mm": "9MM MAG", shells: "12 GA SHELLS ×6", saiga: "12 GA BOX MAG", clip: "7.62×54R STRIPPER CLIP", pg7: "PG-7V ROCKET" };
+const GUN_CELLS = { m4: 8, akm: 8, ak12: 8, vityaz: 6, mp133: 9, saiga: 9, mosin: 10, rpg7: 10, g3: 9, l85: 7, svd: 10, pistol: 3, makarov: 2, glock: 3, grach: 3, deagle: 4 };
+export const MAG_TYPE = { m4: "stanag", l85: "stanag", akm: "ak", g3: "g3", svd: "svd", pistol: "m1911", makarov: "pm", glock: "g17", grach: "grach", deagle: "ae50", ak12: "ak545", vityaz: "9mm", mp133: "shells", saiga: "saiga", mosin: "clip", rpg7: "pg7" };
+export const MAG_NAME = { stanag: "5.56 MAG", ak: "7.62×39 MAG", g3: "7.62×51 MAG", svd: "7.62×54R MAG", m1911: ".45 MAG", pm: "9×18 MAG", g17: "GLOCK 9MM MAG", grach: "GRACH 9MM MAG", ae50: ".50 AE MAG", ak545: "5.45×39 MAG", "9mm": "9MM MAG", shells: "12 GA SHELLS ×6", saiga: "12 GA BOX MAG", clip: "7.62×54R STRIPPER CLIP", pg7: "PG-7V ROCKET" };
 // (what costs money to take: rockets)
 export const MAG_PRICE = { pg7: 150 };
 export function itemSize(it) {
-  if (it.kind === "gun") return it.gun === "pistol" ? [3, 2] : [GUN_CELLS[it.gun] || 8, 3];
-  if (it.kind === "mag") return it.type === "m1911" || it.type === "clip" ? [1, 1] : it.type === "pg7" ? [4, 1] : it.type === "shells" ? [2, 1] : [1, 2];
+  if (it.kind === "gun") return SECONDARIES.includes(it.gun) ? [GUN_CELLS[it.gun] || 3, 2] : [GUN_CELLS[it.gun] || 8, 3];
+  if (it.kind === "mag") return ["m1911", "pm", "g17", "grach", "ae50", "clip"].includes(it.type) ? [1, 1] : it.type === "pg7" ? [4, 1] : it.type === "shells" ? [2, 1] : [1, 2];
   if (it.kind === "bandage") return [1, 1];
   if (it.kind === "dressing") return [2, 1];
   if (it.kind === "fpv") return [3, 2];
@@ -299,6 +299,19 @@ export const KINDS = {
   raid: { name: "RAID", text: "Find the weapons cache in the village and destroy it. Then get out.", pay: 3000 },
   hvt: { name: "HIGH-VALUE TARGET", text: "A hostile commander is in the village. Kill him; the rest may run.", pay: 3300 },
   defend: { name: "HOLD THE CROSSROADS", text: "Take the village, then hold it against the counter-attack.", pay: 3800 },
+  // (the rest are laid out and run by battle/missions.js)
+  demolition: { name: "DEMOLITION", text: "Three dumps of shells and fuel are hidden round the town. Put a charge on each.", pay: 3400 },
+  silence: { name: "SILENCE THE GUNS", text: "Three mortars behind the town are shelling our line, and will shell you. Blow all three.", pay: 3800 },
+  comms: { name: "CUT THE WIRE", text: "Bring down their radio mast, then get back to the base. Until it falls they can call for more men.", pay: 3000 },
+  documents: { name: "DOCUMENTS", text: "Their plans are in one of four houses. Search them, find the papers and bring them home.", pay: 3300 },
+  rescue: { name: "RESCUE", text: "One of ours is held in the town. Find the house, free him and bring him home alive.", pay: 3900 },
+  snatch: { name: "TAKE HIM ALIVE", text: "We want their officer talking. Wound or corner him, take him, and bring him back. Dead, he's worth nothing.", pay: 4200 },
+  pilot: { name: "DOWNED PILOT", text: "A helicopter is down near the town. Reach the pilot before he bleeds out of luck, and hold until the medevac comes.", pay: 4000 },
+  hold3: { name: "TAKE THREE POSITIONS", text: "Take the three marked positions one by one: clear each, and stand on it until it's ours.", pay: 3600 },
+  convoy: { name: "CONVOY AMBUSH", text: "Three lorries are coming down the north road. Be waiting. Stop them before they unload in the town.", pay: 3700 },
+  recon: { name: "RECONNAISSANCE", text: "Put your sights, or a drone, on three things in the town and report them, then get home. Unseen pays more.", pay: 2900 },
+  defuse: { name: "BOMB DISPOSAL", text: "They've wired the town to blow. Find the four charges and cut the leads before the clock runs out.", pay: 4000 },
+  recover: { name: "RECOVER THE HUMVEE", text: "They took one of our Humvees. Get to it, get in and drive it home in one piece.", pay: 3300 },
 };
 // What's waiting is never known for certain. Each contract has its truth — how many hostiles, and what else is there —
 // and the intel on it, which may be good, fair or poor: a count to within one, to within a few, or none at all; the
@@ -329,14 +342,16 @@ function brief(diff) {
 export function orders(sectors = []) {
   const p = load();
   if (!p.orders || !p.orders.length || p.orders.some(o => !o.intel)) {
-    const kinds = Object.keys(KINDS), out = [];
-    for (let i = 0; i < 3; i++) { const k = kinds[Math.floor(Math.random() * kinds.length)], diff = 1 + Math.floor(Math.random() * 3);
+    const kinds = pickN(Object.keys(KINDS), 3), out = [];
+    for (let i = 0; i < 3; i++) { const k = kinds[i], diff = 1 + Math.floor(Math.random() * 3);
       const sec = sectors.length ? sectors[Math.floor(Math.random() * sectors.length)] : null;
       out.push({ id: Math.random().toString(36).slice(2, 8), kind: k, diff, sector: sec, pay: Math.round(KINDS[k].pay * (0.7 + diff * 0.3) / 50) * 50, ...brief(diff) }); }
     p.orders = out; save();
   }
   return p.orders;
 }
+// the mission at a town attacked with no contract: each town's its own, and another the next day
+export function townMission(id, day = Math.floor(Date.now() / 864e5)) { const K = Object.keys(KINDS).filter(k => k !== "defend"); let h = 2166136261 ^ day * 7919; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; return K[(h >>> 0) % K.length]; }
 // a battle with no contract: still not what it seems
 export function freeBattle(kind = "secure") { const diff = 1 + Math.floor(Math.random() * 2); return { id: null, kind, diff, pay: KINDS[kind].pay, ...brief(diff) }; }
 // the battle's end: pay, the dead struck off, the orders renewed

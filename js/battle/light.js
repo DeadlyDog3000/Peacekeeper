@@ -175,6 +175,7 @@ export function bakeLight(scene, renderer, { height, sun, vis, ground, box, boun
   u.giOrg.value.set(box.min.x, box.min.z); u.giSize.value.set(W * CELL, H * CELL);
   // the ground's light thrown back: its colour, by the sun's strength on it
   u.giBounce.value.setRGB(...bounce).multiply(sun.color).multiplyScalar(sun.intensity * Math.max(0.2, sd.y));
+  B0.copy(u.giBounce.value); u.giBounce.value.multiplyScalar(BK);
   u.giK.value = 1; GI.on = true;
   GI.ms = Math.round(performance.now() - t0); GI.dims = [W, H, LAYERS];
   return GI;
@@ -235,3 +236,6 @@ export function lightScene(root) {
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && !seen.has(m)) { seen.add(m); lightMaterial(m); n++; } });
   return n;
 }
+// (the sun's bounced light as the sun goes down: daylight.js)
+const B0 = new THREE.Color(); let BK = 1;
+export function giBounceScale(k) { BK = k; if (GI.on) GI.u.giBounce.value.copy(B0).multiplyScalar(k); }

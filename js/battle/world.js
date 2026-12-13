@@ -42,10 +42,9 @@ export const BASE = { x: roadX(BASE_Z) - 18, z: BASE_Z, hw: 14, hd: 11 };
 // the camp round it: one HESCO perimeter, the walled square its keep; the helipads in the west yard, the motor pool in
 // the south yard with a vehicle gate onto the road, a gate north out of the west yard; all of it levelled
 export const CAMP = { x0: BASE.x - 62, x1: BASE.x + BASE.hw, z0: BASE.z - 46, z1: BASE.z + BASE.hd };
-// the base's motor pool, on the fronts that have one (TH.motor, or ?motor to test): the big pad and the Little Bird's in
+// the base's motor pool, on every front and with every vehicle: the big pad and the Little Bird's in
 // the west yard, the lot (a tank bay, two Humvee bays) in the south yard
-export const MOTOR = { tank: !!(TH.motor && TH.motor.tank) || /[?&]motor/.test(typeof location !== "undefined" ? location.search : ""),
-  heli: !!(TH.motor && TH.motor.heli) || /[?&]motor/.test(typeof location !== "undefined" ? location.search : ""),
+export const MOTOR = { tank: true, heli: true,
   pad: { x: BASE.x - 38, z: BASE.z - 6 }, small: { x: BASE.x - 38, z: BASE.z - 30 }, lot: { x: BASE.x, z: BASE.z - 28 } };
 export const inCamp = (x, z, m = 0) => x > CAMP.x0 - m && x < CAMP.x1 + m && z > CAMP.z0 - m && z < CAMP.z1 + m;
 const FLATS = [{ x: (CAMP.x0 + CAMP.x1) / 2, z: (CAMP.z0 + CAMP.z1) / 2, hw: (CAMP.x1 - CAMP.x0) / 2 + 2, hd: (CAMP.z1 - CAMP.z0) / 2 + 2, at: [BASE.x, BASE.z] },
@@ -98,6 +97,15 @@ const splatAt = (x, z) => {
   let slag = 0; if (TH.slag) for (const [sx, sz, , rr] of TH.slag) slag = Math.max(slag, 1 - smooth(0.9, 1.25, Math.hypot(x - sx, z - sz) / rr));
   return [road, mud, dry, slag];
 };
+// what's underfoot, as it's drawn: boards in a house, earth in a barn, concrete on the pads and the lot, the river, the
+// road's packed dirt, mud and spoil heaps, grass (fx.js stepSound)
+export function groundAt(x, z) {
+  const F = houseAt({ x, z }); if (F) return F.earth ? "dirt" : "wood";
+  if (SLABS.some(s => Math.abs(x - s.x) < s.hw && Math.abs(z - s.z) < s.hd)) return "stone";
+  if (WATER && Math.abs(z - WATER.z) < WATER.w + 12 && height(x, z) < WATER.y) return "water";
+  const [road, mud, , slag] = splatAt(x, z);
+  return slag > 0.5 ? "stone" : road > 0.5 ? "dirt" : mud > 0.45 ? "mud" : "grass";
+}
 
 // ---------------------------------------------------------------------------------------------------- textures
 const TL = new THREE.TextureLoader();
@@ -456,7 +464,7 @@ function barn(stat, x, z, o = {}) {
   // (bales stacked inside)
   for (const [bx, bz, bh] of [[hw - 2.5, -hd + 4, 2.2], [hw - 2.5, -hd + 6.6, 1.1], [-hw + 3, hd - 4, 1.1], [hw - 2.2, hd - 5, 2.2]]) { const X = bx * f; add(g, boxGeo(2.2, bh, 1.4, 1.5), pbr("weathered_planks"), X, bh / 2, bz);
     for (const L of [COLLIDE, BLOCK]) L.push({ min: new THREE.Vector3(x + X - 1.1, y, z + bz - 0.7), max: new THREE.Vector3(x + X + 1.1, y + bh, z + bz + 0.7), kind: "wood" }); }
-  INTERIORS.push({ x, z, y: y + 0.08, ry: 0, c: 1, s: 0, hw: hw - T, hd: hd - T, r2: hw * hw + hd * hd + 1, din: new THREE.Vector3(x - f * (hw - 1.2), y + 0.08, z), dout: new THREE.Vector3(x - f * (hw + 1.6), height(x - f * (hw + 1.6), z), z) });
+  INTERIORS.push({ earth: true, x, z, y: y + 0.08, ry: 0, c: 1, s: 0, hw: hw - T, hd: hd - T, r2: hw * hw + hd * hd + 1, din: new THREE.Vector3(x - f * (hw - 1.2), y + 0.08, z), dout: new THREE.Vector3(x - f * (hw + 1.6), height(x - f * (hw + 1.6), z), z) });
   COVER.push({ p: new THREE.Vector3(x - f * (hw - 1.4), 0, z - 3.4), in: INTERIORS[INTERIORS.length - 1] }, { p: new THREE.Vector3(x + f * (hw - 2), 0, z + hd * 0.4), in: INTERIORS[INTERIORS.length - 1] });
   COVER.push({ p: new THREE.Vector3(x - hw - 0.8, 0, z - hd - 0.8) }, { p: new THREE.Vector3(x + hw + 0.8, 0, z - hd - 0.8) });
   HOUSES.push(new THREE.Vector3(x, 0, z));
@@ -825,7 +833,7 @@ async function camp(stat, place, cloth) {
     boxR: new THREE.MeshStandardMaterial({ color: 0x7a4b35, roughness: 0.7, metalness: 0.3, map: corrugated(true) }),
     green: new THREE.MeshStandardMaterial({ color: 0x34452f, roughness: 0.7 }),
     black: new THREE.MeshStandardMaterial({ color: 0x23241f, roughness: 0.8 }),
-    lamp: new THREE.MeshStandardMaterial({ color: 0xfff4d8, emissive: 0xfff0cc, emissiveIntensity: 0.6, roughness: 0.3 }),
+    lamp: new THREE.MeshStandardMaterial({ name: "camplamp", color: 0xfff4d8, emissive: 0xfff0cc, emissiveIntensity: 0.6, roughness: 0.3 }),
     red: new THREE.MeshStandardMaterial({ color: 0xb6372a, roughness: 0.6 }), white: new THREE.MeshStandardMaterial({ color: 0xdedbd2, roughness: 0.6 }),
   };
   const solid = (x, z, hw, hd, h, ry = 0, kind = "metal") => { const y0 = y(x, z); aabb(COLLIDE, x, z, hw, hd, y0 - 0.2, y0 + h, ry, kind); aabb(BLOCK, x, z, hw, hd, y0 - 0.2, y0 + h * 0.95, ry, kind); };

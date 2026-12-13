@@ -6,6 +6,9 @@ mesh (the pistol's magazine apart), muzzle along +Y, top +Z, real size in metres
     blender -b --disable-autoexec <g3a3.blend> -P tools/blender/arms.py -- small g3 1.025 models/g3a3.glb
   The pistol ("Pistol", Loafbrr, OpenGameArt, CC0): its glTF and 1K PBR maps.
     blender -b --disable-autoexec -P tools/blender/arms.py -- pistol <pistol dir> 0 models/pistol.glb
+  The Makarov and the Grach: "CC0 Flat Guns East"'s two pistols (as its rifles: -- east makarov 0.161 out.glb in.glb),
+  their magazines split off. The Glock and the Desert Eagle: the studio's own, built here to their real dimensions:
+    blender -b --disable-autoexec -P tools/blender/arms.py -- own glock 0 models/glock.glb
 """
 import bpy, bmesh, sys, os, math
 from mathutils import Vector, Matrix
@@ -54,6 +57,8 @@ FIN = {  # colour, worn colour, roughness, worn roughness, metalness
     "wood": ((0.12, 0.05, 0.022), (0.2, 0.1, 0.05), 0.5, 0.38, 0.0),
     "polymer": ((0.045, 0.047, 0.043), (0.09, 0.09, 0.085), 0.66, 0.5, 0.0),
 }
+if KIND == "own" and KEY == "deagle": FIN["steel_bright"] = ((0.36, 0.36, 0.365), (0.62, 0.62, 0.62), 0.36, 0.24, 0.95)   # (stainless)
+if KIND == "own": FIN["polymer"] = ((0.017, 0.0175, 0.018), (0.045, 0.045, 0.046), 0.6, 0.48, 0.0)   # (black)
 def bake(o, size=1024):
     sc = bpy.context.scene; sc.render.engine = "CYCLES"; sc.cycles.samples = 24; sc.cycles.device = "CPU"
     bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
@@ -210,6 +215,96 @@ if KIND == "small":
     o.name = KEY
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(35))
     bake(o)
+    if KEY in ("makarov", "grach"):
+        # (the magazine, as far as it shows: the pieces that hang wholly below the grip, split off as <key>_mag)
+        z0 = min(v.co.z for v in o.data.vertices); bm = bmesh.new(); bm.from_mesh(o.data); seen = set(); pick = []
+        for f0 in bm.faces:
+            if f0 in seen: continue
+            st = [f0]; seen.add(f0); isl = []
+            while st:
+                f1 = st.pop(); isl.append(f1)
+                for v in f1.verts:
+                    for f2 in v.link_faces:
+                        if f2 not in seen: seen.add(f2); st.append(f2)
+            if max(v.co.z for f1 in isl for v in f1.verts) < z0 + 0.016 and sum(f1.calc_area() for f1 in isl) > 2e-4: pick += isl
+        bm2 = bm.copy(); idx = {f1.index for f1 in pick}; bm2.faces.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=pick, context="FACES"); bmesh.ops.delete(bm2, geom=[f1 for f1 in bm2.faces if f1.index not in idx], context="FACES")
+        md = o.data.copy(); bm.to_mesh(o.data); bm2.to_mesh(md); mg = bpy.data.objects.new(KEY + "_mag", md); bpy.context.scene.collection.objects.link(mg); print("MAG", len(md.polygons))
+elif KIND == "own":
+    # modelled here: side profiles (y forward, z up, millimetres, the trigger's top at 0, 0) as plates with rounded edges
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o)
+    def plate(pts, w, kind, bev=1.2, x=0):
+        bm = bmesh.new(); L = [bm.verts.new((x - w / 2, p[0], p[1])) for p in pts]; R = [bm.verts.new((x + w / 2, p[0], p[1])) for p in pts]
+        n = len(pts); bm.faces.new(L); bm.faces.new(list(reversed(R)))
+        for i in range(n): bm.faces.new((L[i], R[i], R[(i + 1) % n], L[(i + 1) % n]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); me = bpy.data.meshes.new("p"); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new("p", me); bpy.context.scene.collection.objects.link(o)
+        me.materials.append(mat(kind))
+        if bev: m = o.modifiers.new("b", "BEVEL"); m.width = bev; m.segments = 2; m.limit_method = "ANGLE"; m.angle_limit = math.radians(38)
+        return o
+    def box(y0, y1, z0, z1, w, kind, bev=0.6, x=0): return plate([(y0, z0), (y1, z0), (y1, z1), (y0, z1)], w, kind, bev, x)
+    def cylinder(y0, y1, z, r, kind, x, n):
+        bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=y1 - y0, vertices=n, location=(x, (y0 + y1) / 2, z), rotation=(math.radians(90), 0, 0)); o = bpy.context.view_layer.objects.active; o.data.materials.append(mat(kind)); return o
+    def pin(y, z, r, w, kind="steel"):
+        bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=w, vertices=16, location=(0, y, z), rotation=(0, math.radians(90), 0)); o = bpy.context.view_layer.objects.active; o.data.materials.append(mat(kind)); return o
+    def loop(outer, inner, w, kind):
+        # (a ring: the trigger guard — the outer line and the inner, the same count of points)
+        bm = bmesh.new(); V = [[bm.verts.new((x, p[0], p[1])) for p in q] for x in (-w / 2, w / 2) for q in (outer, inner)]; n = len(outer)
+        for i in range(n - 1):
+            for q in ((V[0][i], V[0][i + 1], V[1][i + 1], V[1][i]), (V[2][i], V[3][i], V[3][i + 1], V[2][i + 1]), (V[0][i], V[2][i], V[2][i + 1], V[0][i + 1]), (V[1][i], V[1][i + 1], V[3][i + 1], V[3][i])): bm.faces.new(q)
+        for i in (0, n - 1): bm.faces.new((V[0][i], V[1][i], V[3][i], V[2][i]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces); me = bpy.data.meshes.new("g"); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new("g", me); bpy.context.scene.collection.objects.link(o); me.materials.append(mat(kind))
+        m = o.modifiers.new("b", "BEVEL"); m.width = 0.7; m.segments = 1; m.limit_method = "ANGLE"; m.angle_limit = math.radians(38); return o
+    if KEY == "glock":
+        # (the 17: 186 long, 25.5 wide at the slide, 139 high)
+        plate([(-58, 12), (114, 12), (114, 33), (112, 35), (30, 35), (28, 35), (-8, 35), (-58, 35)], 25.5, "steel", 2.6)
+        box(-12, 24, 25, 35.4, 14, "steel_bright", 0.5, 4)                                       # the chamber in the port
+        for i in range(6): box(-54 + i * 5, -51.6 + i * 5, 15, 33, 26.3, "steel", 0.3)         # the serrations
+        cylinder(112, 115.5, 26, 7.4, "steel_bright", 0, 24); cylinder(112, 116, 26, 4.6, "polymer", 0, 18); cylinder(108, 114.6, 17, 3.4, "steel", 0, 16)
+        plate([(-60, 13), (-60, 7), (-50, 2), (14, 2), (30, 0), (108, 0), (108, 12.5), (-58, 12.5)], 24, "polymer", 1.6)   # the frame
+        box(64, 68, -1, 3, 23, "polymer", 0.4)
+        plate([(-60, 9), (-63, 5), (-50, 0), (-47, -10), (-52, -40), (-64, -84), (-65, -92), (-16, -92), (-14, -86), (-4, -44), (-2, -30), (-6, -22), (2, -8), (6, 3)], 29, "polymer", 4.5)   # the grip
+        for i in range(8):
+            z = -78 + i * 7; y = -59 + (i * 7) * 0.26; box(y, y + 32, z - 1.6, z + 1.6, 30.2, "polymer", 0.5)
+        loop([(2, 2), (0, -8), (-5, -25), (8, -33), (34, -34), (44, -30), (48, -14), (50, 2)], [(6, 2), (4.5, -8), (0, -21), (10, -28.5), (32, -29.5), (39.5, -26), (43, -13), (45, 2)], 10, "polymer")
+        plate([(18, 3), (24, 3), (25, -8), (22, -18), (17, -25), (15, -24), (18.5, -15), (19, -7)], 6.5, "polymer", 0.8)  # the trigger
+        box(-50, 4, 5, 8.6, 26, "steel", 0.5); pin(10, 5, 1.8, 26); pin(-40, 4, 1.5, 25)
+        box(-57, -49, 34.8, 36.4, 21, "steel", 0.3); [plate([(-57, 36), (-49, 36), (-49.5, 40), (-56, 40)], 8.6, "steel", 0.3, x) for x in (-6.2, 6.2)]; box(104, 109, 34.8, 40, 3.6, "steel_bright", 0.3)   # the sights
+        mg = box(-65, -12, -97, -91.5, 27, "polymer", 1.2); m2 = plate([(-61, -92), (-17, -92), (-7, -50), (-48, -50)], 21, "steel", 0.5); mags = [mg, m2]
+    else:
+        # the Desert Eagle (the Mark XIX: 273 long with its 6-inch barrel, 32 wide, 159 high), stainless
+        S1 = "steel_bright"
+        plate([(-72, 8), (46, 8), (46, 22), (62, 22), (62, 34), (52, 43), (-30, 43), (-72, 40)], 31.8, S1, 2.0)                # the slide
+        plate([(46, 8), (176, 8), (178, 11), (178, 40), (175, 43), (52, 43), (62, 34), (62, 22), (46, 22)], 25, S1, 3.2)        # the fixed barrel
+        plate([(54, 42), (176, 42), (174, 49), (54, 49)], 13, S1, 0.7)                                                          # the rail
+        for i in range(8): box(60 + i * 14, 66 + i * 14, 48.6, 50.6, 13.4, S1, 0.3)
+        cylinder(174, 180.5, 27, 9.4, S1, 0, 26); cylinder(174, 181, 27, 6.6, "polymer", 0, 20)
+        for i in range(8): box(-68 + i * 4.6, -65.8 + i * 4.6, 12, 37, 32.8, S1, 0.3)
+        box(-4, 38, 30, 43.5, 16, "steel", 0.5, 6)
+        plate([(-74, 9), (-74, 2), (-62, -4), (10, -6), (52, -6), (70, -2), (120, -2), (124, 8.5), (-72, 8.5)], 28, S1, 1.6)     # the frame
+        plate([(-74, 6), (-86, 3), (-82, -4), (-66, -8), (-60, -20), (-66, -52), (-74, -96), (-76, -103), (-20, -103), (-14, -92), (-8, -50), (-4, -26), (2, -6)], 27, S1, 2)   # the grip frame
+        plate([(-72, -2), (-60, -10), (-56, -20), (-62, -52), (-71, -98), (-26, -98), (-20, -88), (-14, -50), (-10, -24), (-14, -8)], 35, "polymer", 5)
+        for i in range(10):
+            z = -90 + i * 7; y = -64 + (i * 7) * 0.17; box(y, y + 34, z - 1.1, z + 1.1, 36, "polymer", 0.4)
+        loop([(2, -4), (-2, -14), (-6, -30), (8, -40), (34, -42), (48, -37), (54, -20), (56, -4)], [(7, -4), (3, -14), (0, -26), (11, -34.5), (33, -36.5), (43, -32), (48, -18), (50, -4)], 11, S1)
+        plate([(20, -4), (28, -4), (29, -14), (26, -24), (19, -32), (17, -30.5), (21, -22), (22, -13)], 8, "steel", 0.9)
+        plate([(-72, 34), (-84, 44), (-90, 42), (-84, 28), (-76, 14), (-70, 14)], 9, "steel", 1)                                 # the hammer
+        box(-66, -48, 10, 18, 35, "steel", 1); box(6, 44, 0, 5, 30, "steel", 0.6); pin(38, 2, 3, 30, "steel"); pin(-30, -2, 2, 29.5, "steel")
+        plate([(-70, 39.5), (-58, 42), (-58.2, 50), (-69.5, 50)], 22, "steel", 0.4); [plate([(-69.5, 49.5), (-58.2, 49.5), (-58.5, 53.6), (-69, 53.6)], 8.8, "steel", 0.3, x) for x in (-6.6, 6.6)]; plate([(160, 48), (174, 48), (172, 54), (166, 54)], 3.8, "steel", 0.3)
+        mags = [box(-77, -20, -110, -102, 27, S1, 1.2), plate([(-72, -103), (-26, -103), (-16, -50), (-60, -50)], 21, "steel", 0.5)]
+    obs = [o for o in bpy.data.objects if o.type == "MESH"]
+    for o in obs:
+        bpy.context.view_layer.objects.active = o
+        for md in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=md.name)
+    apply_all(obs)
+    for o in obs: o.data.transform(Matrix.Scale(0.001, 4))
+    for o in mags:                                                                                  # (marked, to part again once the one picture is baked)
+        g = o.vertex_groups.new(name="mag"); g.add(range(len(o.data.vertices)), 1, "REPLACE")
+    bpy.ops.object.select_all(action="SELECT"); bpy.context.view_layer.objects.active = obs[0]; bpy.ops.object.join(); o = bpy.context.view_layer.objects.active; o.name = KEY
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(32)); bake(o)
+    gi = o.vertex_groups["mag"].index; mv = {v.index for v in o.data.vertices if any(g.group == gi for g in v.groups)}
+    bm = bmesh.new(); bm.from_mesh(o.data); bm2 = bm.copy(); isM = lambda f1: f1.verts[0].index in mv
+    bmesh.ops.delete(bm, geom=[f1 for f1 in bm.faces if isM(f1)], context="FACES"); bmesh.ops.delete(bm2, geom=[f1 for f1 in bm2.faces if not isM(f1)], context="FACES")
+    md = o.data.copy(); bm.to_mesh(o.data); bm2.to_mesh(md); mg = bpy.data.objects.new(KEY + "_mag", md); bpy.context.scene.collection.objects.link(mg)
 elif KIND == "pistol":
     SRC = KEY; KEY = "pistol"
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)

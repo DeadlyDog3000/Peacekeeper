@@ -15,6 +15,7 @@ const PLAT = (() => { const a = process.arch === "arm64" ? "arm64" : "x64";
 const PLATS = ["mac", "mac-x64", "win-x64", "linux-x64"];
 const noteName = p => p === "mac" ? "app.json" : `app-${p}.json`;
 const zipName = (p, v) => `Peacekeeper-${p}-${v}.zip`;
+const serveName = p => `Peacekeeper-${p}.zip`;   // (as it's put up for download: one address, whatever the version)
 
 // a zip unpacked, on any system (no ditto, no unzip): its entries read from the central directory, stored or deflated;
 // nothing written outside dest (no absolute paths, no "..", no links). Unix modes kept where the zip has them (the Linux
@@ -131,11 +132,11 @@ async function check(userData, current, fetch) {
 }
 
 // ---- the app itself. The game's updates above change only the game's files; the app around them (this code, Electron,
-// what the window may reach) is replaced whole, from the studio's alpha server: app.json there, signed with the same
-// key, gives the new app's version and its zip's SHA-256; the zip itself only with the tester's alpha code (asked once,
-// in the game, and kept in the app's data folder). Checked as the game's are before anything is unpacked; the new
-// Peacekeeper.app put in place of this one, this one kept aside until the next start, and the app restarted.
-const ALPHA = process.env.PK_APP_FEED || "https://45-76-245-44.sslip.io/alpha/";
+// what the window may reach) is replaced whole, from the public GitHub release tagged app-beta: app.json there, signed
+// with the same key, gives the new app's version and its zip's SHA-256. The beta is open: no code to enter. Checked as
+// the game's are before anything is unpacked; the new Peacekeeper.app put in place of this one, this one kept aside
+// until the next start, and the app restarted.
+const APPS = process.env.PK_APP_FEED || `https://github.com/${REPO}/releases/download/app-beta/`;
 // (each build has its own note: app.json for the Apple silicon Mac's, app-<build>.json for the others; a note names its
 //  build's zip, so one can't be passed off as another)
 function appManifestOk(m, plat = PLAT) {
@@ -147,26 +148,19 @@ function appManifestOk(m, plat = PLAT) {
 }
 // is there a newer app? resolves to its signed note, or null
 async function appNote(current, fetch) {
-  try { const r = await fetch(ALPHA + noteName(PLAT), { cache: "no-store" }); if (!r.ok) return null; const m = await r.json();
+  try { const r = await fetch(APPS + noteName(PLAT), { cache: "no-store" }); if (!r.ok) return null; const m = await r.json();
     return appManifestOk(m) && newer(m.version, current) ? m : null; } catch (e) { return null; }
 }
-// the tester's alpha code, kept for the app's updates
-const codeFile = userData => path.join(userData, "alpha-code.json");
-const getCode = userData => readJSON(codeFile(userData), {}).code || null;
-function setCode(userData, code) { try { if (code) fs.writeFileSync(codeFile(userData), JSON.stringify({ code })); else fs.rmSync(codeFile(userData), { force: true }); } catch (e) {} }
-async function codeOk(code, fetch) {
-  try { const r = await fetch(ALPHA + "check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) }); return r.ok; } catch (e) { return null; } }
-// a newer app, fetched with the code and checked and unpacked, ready to go in: resolves to { version, app } (the unpacked
-// bundle); { badCode: true } if the server turned the code away; or null
-async function appCheck(userData, current, fetch, code) {
+// a newer app, fetched and checked and unpacked, ready to go in: resolves to { version, app } (the unpacked bundle), or null
+async function appCheck(userData, current, fetch) {
   try {
-    const r = await fetch(ALPHA + noteName(PLAT), { cache: "no-store" }); if (!r.ok) return null;
+    const r = await fetch(APPS + noteName(PLAT), { cache: "no-store" }); if (!r.ok) return null;
     const m = await r.json();
     if (!appManifestOk(m) || !newer(m.version, current)) return null;
     const W = path.join(userData, "app-update"), un = path.join(W, m.version), ready = path.join(un, "Peacekeeper.app");
     if (fs.existsSync(path.join(un, ".ok")) && fs.existsSync(ready)) return { version: m.version, app: ready };
     fs.rmSync(W, { recursive: true, force: true }); fs.mkdirSync(W, { recursive: true });
-    const z = await fetch(ALPHA + "download?code=" + encodeURIComponent(code || "") + (PLAT === "mac" ? "" : "&os=" + PLAT)); if (z.status === 404) return { badCode: true }; if (!z.ok) return null;
+    const z = await fetch(APPS + serveName(PLAT)); if (!z.ok) return null;
     const buf = Buffer.from(await z.arrayBuffer());
     if (sha(buf) !== m.sha256) return null;
     const zip = path.join(W, ".download.zip"); fs.writeFileSync(zip, buf);
@@ -192,4 +186,4 @@ function appInstall(userData, b, ready) {
 // (the app that was replaced, and the unpacked download, cleared away once the new one is running)
 function appTidy(userData, current) { try { const W = path.join(userData, "app-update"); for (const f of fs.readdirSync(W)) if (f === "previous.app" || !newer(f, current)) fs.rmSync(path.join(W, f), { recursive: true, force: true }); } catch (e) {} }
 
-module.exports = { PLAT, PLATS, noteName, zipName, unzip, pick, loaded, check, listFiles, manifestOk, dirOk, signed, sha, newer, REPO, appManifestOk, appNote, appCheck, appInstall, appTidy, bundle, canReplace, getCode, setCode, codeOk };
+module.exports = { PLAT, PLATS, noteName, zipName, unzip, pick, loaded, check, listFiles, manifestOk, dirOk, signed, sha, newer, REPO, appManifestOk, appNote, appCheck, appInstall, appTidy, bundle, canReplace, serveName };

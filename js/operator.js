@@ -48,14 +48,14 @@ const HOLDS = (() => {
       L: { at: new THREE.Vector3(-0.005, WEAPONS[k].hg[0] - 0.002, WEAPONS[k].hg[1]), fwd: new THREE.Vector3(-1, 0.4, 0.15).normalize(), up: new THREE.Vector3(0, -0.5, 0.2), turn: seatL } }])),
     // the pistol in both hands: the right round the grip; the left's palm on the grip's left side under the right, its
     // fingers wrapped over the right hand's, the thumb along the frame
-    pistol: { R: grip([0, 0, 0.004], [0, -0.957, -0.29], 0.012),
-      L: { at: new THREE.Vector3(0.03, -0.028, 0.012), fwd: new THREE.Vector3(-0.45, -0.35, 0.82).normalize(), up: new THREE.Vector3(0.9, -0.35, 0.2), turn: null } },
+    ...Object.fromEntries([["pistol", -0.957, -0.29], ["makarov", -0.985, -0.17], ["grach", -0.95, -0.31], ["glock", -0.957, -0.29], ["deagle", -0.985, -0.17]].map(([k, ay, az]) => [k, { R: grip([0, 0, 0.004], [0, ay, az], 0.012),
+      L: { at: new THREE.Vector3(0.03, -0.028, 0.012), fwd: new THREE.Vector3(-0.45, -0.35, 0.82).normalize(), up: new THREE.Vector3(0.9, -0.35, 0.2), turn: null } }])),
   };
 })();
 // for the reload: where the magazine goes in (the top of its well), and the charging handle or bolt the left hand works
 // after (null: none — the pistol's slide is released with the thumb)
-const MAGWELL = { ak12: [0, 0.05, 0.19], vityaz: [0, 0.02, 0.175], saiga: [0, 0.05, 0.225], mp133: [0, 0.02, 0.2], mosin: [0, 0.06, 0.3], rpg7: [0, 0.09, 0.21], m4: [0, -0.02, 0.07], akm: [0, -0.03, 0.1], g3: [0, -0.01, 0.13], l85: [0, -0.02, -0.11], svd: [0, -0.02, 0.05], pistol: [0, -0.07, -0.02] };
-const CHARGE = { ak12: [-0.05, 0.13, 0.15], vityaz: [-0.05, 0.12, 0.2], saiga: [-0.05, 0.14, 0.22], mp133: [0, 0.03, 0.45], mosin: [-0.05, 0.04, 0.23], rpg7: null, m4: [0.0, 0.1, -0.11], akm: [-0.05, 0.075, 0.05], g3: [0.03, 0.12, 0.32], l85: [-0.05, 0.11, 0.0], svd: [-0.05, 0.07, -0.02], pistol: null };
+const MAGWELL = { ak12: [0, 0.05, 0.19], vityaz: [0, 0.02, 0.175], saiga: [0, 0.05, 0.225], mp133: [0, 0.02, 0.2], mosin: [0, 0.06, 0.3], rpg7: [0, 0.09, 0.21], m4: [0, -0.02, 0.07], akm: [0, -0.03, 0.1], g3: [0, -0.01, 0.13], l85: [0, -0.02, -0.11], svd: [0, -0.02, 0.05], pistol: [0, -0.07, -0.02], makarov: [0, -0.05, -0.01], grach: [0, -0.065, -0.02], glock: [0, -0.055, -0.01], deagle: [0, -0.06, -0.01] };
+const CHARGE = { ak12: [-0.05, 0.13, 0.15], vityaz: [-0.05, 0.12, 0.2], saiga: [-0.05, 0.14, 0.22], mp133: [0, 0.03, 0.45], mosin: [-0.05, 0.04, 0.23], rpg7: null, m4: [0.0, 0.1, -0.11], akm: [-0.05, 0.075, 0.05], g3: [0.03, 0.12, 0.32], l85: [-0.05, 0.11, 0.0], svd: [-0.05, 0.07, -0.02], pistol: null, makarov: null, grach: null, glock: null, deagle: null };
 // the hand's frame for a hold: the wrist (the hand bone's origin) 7.5 cm back from the palm, and its turn
 function handFrame(h) {
   const yA = h.fwd.clone().normalize(), xA = new THREE.Vector3().crossVectors(yA, h.up).normalize(), zA = new THREE.Vector3().crossVectors(xA, yA);
@@ -530,7 +530,11 @@ export class Operator {
         if (this.mag) this.mag.visible = this.kind === "launcher" ? p > 0.71 : r.inGun;   // (a fired launcher is empty till the new rocket goes in)
         this._hasMag = r.hasMag;
       }
-      this.ik(sd, W, pole, this.gun.quaternion.clone().multiply(f.q));   // (its own: aim() below uses _q)
+      // (no rifle in them: his wrists tied behind his back, or loose, as the walk swings them)
+      if (this.bare === "tied") { const bk = new THREE.Vector3(0, 0, -1).applyAxisAngle(UP, this.yaw), rt = new THREE.Vector3(-1, 0, 0).applyAxisAngle(UP, this.yaw), s = sd === "R" ? 1 : -1;
+        const at = this.bones.upper_armL.getWorldPosition(new THREE.Vector3()).lerp(this.bones.upper_armR.getWorldPosition(new THREE.Vector3()), 0.5).addScaledVector(UP, -0.43).addScaledVector(bk, 0.2).addScaledVector(rt, 0.05 * s);
+        this.ik(sd, at, bk.clone().multiplyScalar(0.7).addScaledVector(rt, 0.9 * s), new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(0, -0.75, 0).addScaledVector(rt, -0.6 * s).normalize())); }
+      else if (!this.bare) this.ik(sd, W, pole, this.gun.quaternion.clone().multiply(f.q));   // (its own: aim() below uses _q)
       // (the glove, closed already, on the hand)
       const ha = this.bones["hand" + sd]; ha.updateWorldMatrix(true, false); ha.matrixWorld.decompose(this.gloves[sd].position, this.gloves[sd].quaternion, _s);
       this.gloves[sd].updateMatrixWorld(true);

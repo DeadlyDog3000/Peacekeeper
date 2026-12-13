@@ -244,8 +244,11 @@ export async function loadSounds() {
   for (const k of ["rifle", "pistol"]) jobs.push(fetch(`sounds/guns/reload_${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { RELOAD[k] = b; }).catch(e => console.warn("sound reload", k, e)));
   for (const k of HEAL_SET) jobs.push(fetch(`sounds/heal/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["heal_" + k] = b; }).catch(e => console.warn("sound heal", k, e)));
   for (const k of DRIVE_SET) jobs.push(fetch(`sounds/drive/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE[k] = b; }).catch(e => console.warn("sound drive", k, e)));
+  for (const [k, n] of Object.entries(STEPS)) for (let i = 0; i < n; i++) jobs.push(fetch(`sounds/steps/${k}_${i}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => (STEP[k] ||= []).push(b)).catch(e => console.warn("sound step", k, i, e)));
   await Promise.all(jobs);
 }
+// footsteps, recorded on each kind of ground (sounds/steps, made with ElevenLabs for the studio's Forester: Reckoning)
+const STEPS = { grass: 7, dirt: 8, wood: 8, stone: 8, mud: 8, water: 6 }, STEP = {};
 // the vehicles' recordings (sounds/drive, made with ElevenLabs sound generation): each engine's idle and its run under
 // load as loops, crossfaded by speed and pitched by the throttle; and the doors, the roof hatch, the starter, a skid
 const DRIVE = {}, DRIVE_SET = ["hmv_idle", "hmv_drive", "tank_idle", "tank_drive", "door_open", "door_close", "hatch", "start", "skid"];
@@ -307,7 +310,7 @@ export function shotSound(at, st, own = false) {
   const set = BUF[st.snd] || BUF.ar; if (!set) return;
   const d = own ? 0 : cam.position.distanceTo(at), t = ctx.currentTime + Math.min(1.2, d / 343);
   const take = d < 38 || !set.mid.length ? set.near : set.mid; if (!take.length) return;
-  const src = ctx.createBufferSource(); src.buffer = take[Math.floor(Math.random() * take.length)]; src.playbackRate.value = 0.96 + Math.random() * 0.08;
+  const src = ctx.createBufferSource(); src.buffer = take[Math.floor(Math.random() * take.length)]; src.playbackRate.value = (0.96 + Math.random() * 0.08) * (st.pitch || 1);
   let node = src;
   const sup = st.suppressed, q = st.quiet || 1;
   // a suppressor: the blast filtered down (the crack of the round and the action's clatter are what's left)
@@ -358,10 +361,14 @@ export function hitSound() {
   const s = ctx.createBufferSource(); s.buffer = noise; const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 520; const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07); s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + 0.09);
 }
-export function stepSound(at, run) {
-  if (!ctx) return; const t = ctx.currentTime, d = cam.position.distanceTo(at); if (d > 25) return;
-  const s = ctx.createBufferSource(); s.buffer = noise; const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 700 + Math.random() * 300; const g = ctx.createGain();
-  g.gain.setValueAtTime((run ? 0.09 : 0.05) * (1 - d / 25), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09); s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + 0.1);
+export function stepSound(at, run, ground = "grass", k = 1) {
+  if (!ctx) return; const d = cam.position.distanceTo(at), R = run ? 32 : 22; if (d > R) return;
+  const L = STEP[ground] || STEP.grass; if (!L || !L.length) return;
+  // (never the same one twice running; run on, harder and a little quicker)
+  let i = Math.floor(Math.random() * L.length); if (i === L.last && L.length > 1) i = (i + 1) % L.length; L.last = i;
+  const s = ctx.createBufferSource(); s.buffer = L[i]; s.playbackRate.value = (run ? 1.06 : 0.97) * (0.95 + Math.random() * 0.1);
+  const g = ctx.createGain(); g.gain.value = (run ? 0.3 : 0.17) * k * Math.pow(1 - d / R, 1.6) * ({ wood: 0.9, stone: 0.85, water: 1.1 }[ground] || 1);
+  const p = ctx.createStereoPanner(); p.pan.value = d < 4 ? 0 : pan3(at); s.connect(g); g.connect(p); p.connect(master); s.start();
 }
 
 // ---------------------------------------------------------------------------------------------------- the war's other noises

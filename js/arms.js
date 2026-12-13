@@ -65,8 +65,24 @@ export const WEAPONS = {
     muzzle: [0, 0.068, 0.19], sight: [0.096, -0.3], irons: [[0.095, -0.01], [0.096, 0.17]], rail: [0.09, -0.03], side: [0.058, 0.115], butt: 0, reload: 1.7,
     att: { muzzle: ["none", "supp"], optic: ["iron", "rmr"], laser: ["none", "peq"], mag: ["std", "ext"] },
     desc: "Sidearm. When the rifle runs dry, it's faster to draw than to reload." },
+  makarov: { vel: 340, mass: 0.75, railLen: [0, 0], cls: "PISTOL", name: "MAKAROV PMM", cal: "9×18mm", kind: "pistol", rpm: 440, modes: ["semi"], dmg: 27, mag: 12, spare: 60, spread: 0.0095, hip: 0.017, recoil: 1.05, snd: "pistol", pitch: 1.16, vol: 0.75,
+    muzzle: [0, 0.0657, 0.1295], sight: [0.078, -0.3], irons: [[0.0777, -0.011], [0.0777, 0.1167]], rail: [0.0745, 0], side: [0.048, 0.1], butt: 0, reload: 1.5,
+    att: { muzzle: ["none", "supp"], optic: ["iron", "rmr"], laser: ["none", "peq"], mag: ["std"] },
+    desc: "The little one every officer carries. Light, quick to draw, easy to hold on; it wants two or three hits." },
+  grach: { vel: 450, mass: 0.95, railLen: [0, 0], cls: "PISTOL", name: "MP-443 GRACH", cal: "9×19mm", kind: "pistol", rpm: 440, modes: ["semi"], dmg: 33, mag: 17, spare: 68, spread: 0.0075, hip: 0.019, recoil: 1.3, snd: "pistol", pitch: 1.07, vol: 0.85,
+    muzzle: [0, 0.0658, 0.1593], sight: [0.078, -0.3], irons: [[0.0771, -0.0237], [0.0771, 0.1377]], rail: [0.0715, 0], side: [0.037, 0.117], butt: 0, reload: 1.7,
+    att: { muzzle: ["none", "supp"], optic: ["iron", "rmr"], laser: ["none", "peq"], mag: ["std"] },
+    desc: "Their army's new sidearm: hot nine-millimetre, seventeen rounds, all steel. It shoots flat." },
+  glock: { vel: 375, mass: 0.7, railLen: [0, 0], cls: "PISTOL", name: "GLOCK 17", cal: "9×19mm", kind: "pistol", rpm: 480, modes: ["semi"], dmg: 30, mag: 17, spare: 85, spread: 0.0078, hip: 0.017, recoil: 1.15, snd: "pistol", pitch: 1.1, vol: 0.8,
+    muzzle: [0, 0.068, 0.1455], sight: [0.083, -0.3], irons: [[0.0818, -0.023], [0.0818, 0.1365]], rail: [0.077, 0], side: [0.047, 0.11], butt: 0, reload: 1.5,
+    att: { muzzle: ["none", "supp"], optic: ["iron", "rmr"], laser: ["none", "peq"], mag: ["std", "ext"] },
+    desc: "Polymer, plain and dependable. Seventeen rounds, a short reload, and as fast as you can pull." },
+  deagle: { vel: 450, mass: 2.0, railLen: [-0.02, 0.02], cls: "HEAVY PISTOL", name: "DESERT EAGLE", cal: ".50 AE", kind: "pistol", rpm: 240, modes: ["semi"], dmg: 82, mag: 7, spare: 28, spread: 0.006, hip: 0.03, recoil: 3.1, snd: "pistol", pitch: 0.78, vol: 1.15,
+    muzzle: [0, 0.072, 0.219], sight: [0.1, -0.32], irons: [[0.0984, -0.026], [0.0988, 0.206]], rail: [0.0956, 0.1], side: [0.048, 0.138], butt: 0, reload: 2.1,
+    att: { muzzle: ["none"], optic: ["iron", "rmr", "dot"], laser: ["none", "peq"], mag: ["std"] },
+    desc: "Two kilos of steel and a half-inch bullet. One in the chest is nearly always enough; mind the kick." },
 };
-export const PRIMARIES = ["m4", "akm", "ak12", "g3", "l85", "vityaz", "mp133", "saiga", "mosin", "svd", "rpg7"], SECONDARIES = ["pistol"];
+export const PRIMARIES = ["m4", "akm", "ak12", "g3", "l85", "vityaz", "mp133", "saiga", "mosin", "svd", "rpg7"], SECONDARIES = ["pistol", "makarov", "glock", "grach", "deagle"];
 
 // ---------------------------------------------------------------------------------------------------- attachments
 // quiet: the report's loudness left by a suppressor; hear: how far off the hostiles hear it (m); flash: what's left of

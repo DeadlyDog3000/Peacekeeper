@@ -142,10 +142,11 @@ function pick(p, quiet) {
   const S = war(), op = S.ops[p.id], a = W.action(S, p.id), sec = sectorOf(p.sector), left = op ? op.end - clock() : 0;
   $("scName").textContent = p.name;
   $("scMode").textContent = mode === "global" ? "GLOBAL WAR · CO-OP" : "SOLO WAR";
+  const K = C.KINDS[C.townMission(p.id)], ms = `${K.name}: ${K.text} `;
   $("scText").textContent = (a === "holding" ? `UNDER ATTACK — the garrison is holding out alone. In ${mmss(left)} it calls for reinforcements. ` :
     a === "defend" ? `REINFORCEMENTS NEEDED — the enemy is in the town. ${mmss(left)} to get there and throw them out, or it falls. ` :
-    a === "join" ? `OUR ATTACK IS UNDER WAY — ${mode === "global" ? "deploy to fight in it alongside whoever is there. " : ""}${mmss(left)} left. ` :
-    a === "attack" ? "Theirs, on the line. Attack it: the town goes gray until the battle's won or lost; win, and the line moves. " :
+    a === "join" ? `OUR ATTACK IS UNDER WAY. ${ms}${mode === "global" ? "Deploy to fight in it alongside whoever is there. " : ""}${mmss(left)} left. ` :
+    a === "attack" ? ms + "The town goes gray until the battle's won or lost; win, and the line moves. " :
     S.own[p.id] === "ua" ? "Ours. Nothing to fight for here now. " : "Theirs, behind their line: take the towns between first. ") + sec.text;
   const btn = $("deploy");
   btn.textContent = { defend: "DEFEND " + p.name, join: "JOIN THE ATTACK", attack: "ATTACK " + p.name, holding: "GARRISON HOLDING · " + mmss(left) }[a] || "NOTHING TO FIGHT FOR";
@@ -191,7 +192,7 @@ $("coopJoin").onclick = () => { const code = $("coopCode").value.trim().toUpperC
 async function deployAt(p, m = mode) {
   if (m !== mode) setMode(m);
   const S = war(), a = W.action(S, p.id); if (!a || a === "holding") return;
-  const q = new URLSearchParams({ sector: p.sector, name: p.name, point: p.id, war: m, int: W.intensity(S, p.id) });
+  const q = new URLSearchParams({ sector: p.sector, name: p.name, point: p.id, war: m, int: W.intensity(S, p.id), mission: C.townMission(p.id) });
   if (order && (!order.sector || order.sector === sectorOf(p.sector).name)) q.set("order", order.id);
   carry(q);
   if (m === "solo") { q.set("kind", W.soloDeploy(p.id)); if (coopCode) q.set("host", coopCode); else if (LB.openToFriends() && LB.L.up && LB.L.friends.length) q.set("host", newCode()); return go(q); }
@@ -303,30 +304,16 @@ $("optFov").addEventListener("input", e => setFov(+e.target.value));
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2400); }
 
-// ---- the app's own updates (app/main.js): a newer app is out but this tester's alpha code isn't known yet: asked for
-// here, once; with it the app downloads the new one and offers the restart, and every update after comes by itself
-if (location.protocol === "app:") {
-  let box = null;
-  const poll = async () => {
-    let st = null; try { st = await (await fetch("/__app/status", { cache: "no-store" })).json(); } catch { return; }
-    if (!st || !st.version || !st.needCode) { if (box && st && st.busy) box.querySelector("p").textContent = "DOWNLOADING THE NEW APP…"; if (box && st && !st.needCode && !st.busy) { box.remove(); box = null; } return; }
-    if (!box) {
-      box = document.createElement("div"); box.id = "appUpdate";
-      box.innerHTML = `<b>A NEW PEACEKEEPER APP (${st.version}) IS OUT</b><p>ENTER YOUR ALPHA CODE ONCE TO GET IT · AFTER THAT THE APP UPDATES ITSELF</p>
-        <div><input maxlength="24" placeholder="ALPHA CODE" spellcheck="false" autocomplete="off"><button>UPDATE</button></div><em></em>`;
-      document.body.appendChild(box);
-      const inp = box.querySelector("input"), btn = box.querySelector("button"), err = box.querySelector("em");
-      const go = async () => { btn.disabled = true; err.textContent = "";
-        let r = null; try { r = await (await fetch("/__app/code", { method: "POST", body: JSON.stringify({ code: inp.value }) })).json(); } catch {}
-        btn.disabled = false;
-        if (!r || !r.ok) { err.textContent = (r && r.error) || "SOMETHING WENT WRONG"; return; }
-        box.querySelector("p").textContent = "DOWNLOADING THE NEW APP…"; box.querySelector("div").remove(); };
-      btn.onclick = go; inp.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") go(); });
-    }
-    if (st.error) box.querySelector("em").textContent = st.error;
-  };
-  setTimeout(poll, 9000); setInterval(poll, 5000);
-}
+// ---- an app from before the open beta, with a newer one out that it can't fetch by itself (it waits for an alpha
+// code): the beta is open to everyone now, so it's downloaded once more from the game's page. Newer apps update themselves
+if (location.protocol === "app:") setTimeout(async () => {
+  let st = null; try { st = await (await fetch("/__app/status", { cache: "no-store" })).json(); } catch { return; }
+  if (!st || !st.version || !st.needCode) return;
+  const box = document.createElement("div"); box.id = "appUpdate";
+  box.innerHTML = `<b>PEACEKEEPER IS IN OPEN BETA</b><p>DOWNLOAD THE APP ONCE MORE · NO CODE NEEDED · AFTER THAT IT UPDATES ITSELF</p><div><button data-get>GET THE NEW APP</button><button data-x>LATER</button></div>`;
+  box.querySelector("[data-get]").onclick = () => window.open("https://deadlydog3000.github.io/deadlydog-productions/peacekeeper.html#play", "_blank");
+  box.querySelector("[data-x]").onclick = () => box.remove(); document.body.appendChild(box);
+}, 9000);
 
 // ---- the update log: every version, newest first (data/updates.json)
 let updLoaded = false;

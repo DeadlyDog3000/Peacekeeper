@@ -183,6 +183,13 @@ function spawn(kind) {
   }
   FX.radioSound();
 }
+// a Humvee the enemy took, standing in the town (missions.js): yours again once you're in it
+export function placeHumvee(x, z, yaw) {
+  const m = V.jeep(false); if (!m) return null;
+  m.g.position.set(x, height(x, z), z); m.g.rotation.y = yaw; B.scene.add(m.g);
+  return DV.jeep = vehicle({ kind: "jeep", m, r: 2.6, air: false, centre: new THREE.Vector3(0, 1.1, 0), jeep: true,
+    yaw, speed: 0, steer: 0, tur: 0, gun: 0, fireT: 0, burst: 0, gunner: null, riders: [], playerGun: false, snd: FX.engineLoop("humvee") });
+}
 // what every vehicle of yours is, to the rest of the battle: a target the enemy can hit (rounds, blasts), on your side
 function vehicle(o) {
   const v = Object.assign(o, { hp: HP[o.kind], max: HP[o.kind], alive: true, team: "blue", name: o.kind === "heli" ? "YOUR BLACK HAWK" : o.kind === "bird" ? "YOUR LITTLE BIRD" : o.jeep ? "YOUR HUMVEE" : "YOUR TANK", pos: new THREE.Vector3(), crouch: false, speedNow: 0,
@@ -266,15 +273,16 @@ function getIn(v) {
   B.VIEW.yaw = v.air ? yawOf(v.q) : v.yaw + v.tur; B.VIEW.pitch = v.air ? -0.15 : -0.05;
   if (v.air) {
     // (the squad close by climbs in with you)
-    v.aboard = B.units.filter(u => u.alive && u.team === "blue" && !u.isPlayer && !u.crew && !u.aboard && !u.drop && u.pos.distanceTo(P.pos) < 35)
+    v.aboard = B.units.filter(u => u.alive && u.team === "blue" && !u.isPlayer && !u.crew && !u.captive && !u.aboard && !u.drop && u.pos.distanceTo(P.pos) < 35)
       .sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos)).slice(0, SPEC[v.kind].seats);
     // (on the benches: the Little Bird's out in the wind, the Black Hawk's in her doorways)
     for (const u of v.aboard) { u.aboard = v; show(u, !!v.m.seats); u.crouch = !!v.m.seats; }
     B.toast((v.aboard.length ? `${v.aboard.length} ABOARD · ` : "") + "RUNNING UP THE ROTORS" + (v.aboard.length ? " · J TO PUT THEM OUT" : ""));
   } else if (v.jeep) {
     // (the nearest of the squad up on the gun; up to three more in the back)
-    const mates = B.units.filter(u => u.alive && u.team === "blue" && !u.isPlayer && !u.crew && !u.aboard && !u.drop && u.pos.distanceTo(P.pos) < 35).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos));
-    v.gunner = mates[0] || null; v.riders = mates.slice(1, 4); v.playerGun = false;
+    const mates = B.units.filter(u => u.alive && u.team === "blue" && !u.isPlayer && !u.crew && !u.captive && !u.aboard && !u.drop && u.pos.distanceTo(P.pos) < 35).sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos));
+    // (a man you're bringing home has no gun to work: he rides inside, and first)
+    v.gunner = mates.find(u => !u.unarmed) || null; v.riders = mates.filter(u => u !== v.gunner).sort((a, b) => (b.unarmed ? 1 : 0) - (a.unarmed ? 1 : 0)).slice(0, 3); v.playerGun = false;
     if (v.gunner) { v.gunner.aboard = v; v.gunner.crouch = false; }
     for (const u of v.riders) { u.aboard = v; show(u, false); }
     B.toast(`HUMVEE · ${v.gunner ? v.gunner.name + " ON THE GUN" : "NO ONE ON THE GUN · G TO TAKE IT"} · W/S DRIVE · A/D STEER`);
@@ -680,9 +688,9 @@ function jeepStep(J, dt, IN) {
 function board(J) {
   if (Math.abs(J.speed) > 1.5 || !B.S.sq || B.S.sq.mode !== "follow") return;
   for (const u of B.units) {
-    if (!u.alive || u.team !== "blue" || u.isPlayer || u.aboard || u.drop) continue;
+    if (!u.alive || u.team !== "blue" || u.isPlayer || u.captive || u.aboard || u.drop) continue;
     if (u.pos.distanceTo(J.pos) > 3.6) continue;
-    if (!J.gunner && !J.playerGun) { J.gunner = u; u.aboard = J; u.crouch = false; FX.driveSound("hatch", J.pos, 0.7); B.toast(`${u.name} ON THE GUN`); }
+    if (!J.gunner && !J.playerGun && !u.unarmed) { J.gunner = u; u.aboard = J; u.crouch = false; FX.driveSound("hatch", J.pos, 0.7); B.toast(`${u.name} ON THE GUN`); }
     else if (J.riders.length < 3) { J.riders.push(u); u.aboard = J; show(u, false); FX.driveSound("door_close", J.pos, 0.6); }
   }
 }

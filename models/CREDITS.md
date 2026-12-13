@@ -17,6 +17,8 @@
 - **rpg7.glb** — "low poly rpg7" by Lucian Pavel, CC0, OpenGameArt (https://opengameart.org/content/low-poly-rpg7).
 - **pistol.glb** — "Pistol" by Loafbrr (https://loafbrr.itch.io/), OpenGameArt (https://opengameart.org/content/pistol-5),
   credited by name as its page asks; its maps repainted by tools/pistolpaint.py.
+- **makarov.glb, grach.glb** — the two pistols of "CC0 Flat Guns East" by Pichuliru, CC0, OpenGameArt (as above).
+- **glock.glb, deagle.glb** — DeadlyDog Productions' own, modelled to their real dimensions by tools/blender/arms.py.
 - **heads/** — MakeHuman heads built with MPFB (tools/blender/mpfb_head.py), MakeHuman assets CC0.
 - **vehicles/t80u.glb** — "Tank T-80U" by javanilga (https://sketchfab.com/3d-models/tank-t-80u-ebf4b55eeabb421cbf2758a2ec948439),
   licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Unmodified; split into hull, turret and gun at load

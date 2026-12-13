@@ -1,5 +1,20 @@
 [
  {
+  "v": "0.3.32",
+  "date": "2026-12-12",
+  "title": "Open beta: twelve new missions, night, and five pistols",
+  "notes": [
+   "Open to everyone: no code, no account. Play in your browser or download it for Windows, Mac or Linux. If the browser can't keep the game smooth, it says so and points you to the download",
+   "Twelve new kinds of contract: blow up the guns, silence a mortar, cut their radios, bring back their plans, free a prisoner, take an officer alive, fetch a downed pilot, hold three positions, stop a convoy, scout without being seen, defuse the charges under a town, and steal back a Humvee. Each has its own things to find and do in the field, and a co-op guest can do them too",
+   "Night falls: a short one, about two minutes in every fifteen, with a dusk and a dawn. Stars, a moon, and lamps in the camp. Men see half as far in the dark, unless you fire without a suppressor or have your light on",
+   "Four new pistols beside the M1911: the Makarov, the Glock 17, the MP-443 Grach and the Desert Eagle, each with its own magazines, sights and figures in the gunsmith",
+   "Every vehicle can be called on every map: the Black Hawk, the Little Bird, the tank and both Humvees",
+   "Footsteps match the ground: grass, dirt, mud, stone, floorboards and water, from recordings",
+   "Fixed: a battle never finished loading if you deployed with no squad at all",
+   "Fixed: aiming a pistol in first person showed your own neck at the bottom of the screen"
+  ]
+ },
+ {
   "v": "0.3.31",
   "date": "2026-12-12",
   "title": "The new gunsmith: fourteen places on every gun",

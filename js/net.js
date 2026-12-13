@@ -11,16 +11,16 @@ export const lastWar = () => { try { return JSON.parse(localStorage.getItem(WAR_
 export const testing = /[?&](god|noai|threat|nonet)/.test(location.search) && !/^http:\/\/127\.0\.0\.1/.test(SERVER);
 
 // (the first apps, before 0.3.5, block every line to the server from inside: no update to the game can open it again, only
-// the new app. When that happens, say so, and where to get it — the alpha code they have still works)
+// the new app. When that happens, say so, and where to get it)
 export let STALE = false;
-const NEW_APP = "https://deadlydog3000.github.io/deadlydog-productions/peacekeeper.html";
+const NEW_APP = "https://deadlydog3000.github.io/deadlydog-productions/peacekeeper.html#play";
 addEventListener("securitypolicyviolation", e => {
   const host = new URL(SERVER).host;
   if (STALE || !/^connect-src/.test(e.effectiveDirective || e.violatedDirective || "") || !String(e.blockedURI || "").includes(host)) return;
   STALE = true;
   const b = document.createElement("div"); b.id = "staleApp";
   b.style.cssText = "position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;background:#2a0d08;border:1px solid #ff5b3a;color:#ffd9cf;font:600 12px/1.5 'Oswald',sans-serif;letter-spacing:.08em;padding:10px 14px;display:flex;gap:14px;align-items:center;max-width:90vw";
-  b.innerHTML = "<span>THIS PEACEKEEPER APP IS FROM BEFORE THE APP COULD UPDATE ITSELF, AND IT CAN'T REACH THE WAR SERVER. DOWNLOAD IT ONCE MORE WITH YOUR ALPHA CODE — FROM THEN ON IT UPDATES ITSELF.</span>";
+  b.innerHTML = "<span>THIS PEACEKEEPER APP IS FROM BEFORE THE APP COULD UPDATE ITSELF, AND IT CAN'T REACH THE WAR SERVER. DOWNLOAD IT ONCE MORE — FROM THEN ON IT UPDATES ITSELF.</span>";
   const go = document.createElement("button"); go.textContent = "GET THE NEW APP"; go.style.cssText = "background:#ff5b3a;color:#140604;border:0;font:inherit;padding:6px 10px;cursor:pointer";
   go.onclick = () => window.open(NEW_APP, "_blank"); b.appendChild(go); document.body.appendChild(b);
 });

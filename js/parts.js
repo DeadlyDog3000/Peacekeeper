@@ -129,7 +129,7 @@ const CUT = {
   mp133: { tip: { z: 0.652, d: [-0.16, 0], r: 0.012, front: true }, lt: [0.03, 0.045, 0.6] },
   saiga: { stock: { whole: [-0.34, -0.03, -0.03, 0.155], at: [0.105, -0.034] }, grip: { whole: [-0.045, 0.07, -0.11, 0.076], at: [0.066, 0.006], lean: 20 }, mag: { whole: [0.165, 0.345, -0.21, 0.11] }, tip: { z: 0.622, d: [0, 0.1], r: 0.0115 }, fg: [0.078, 0.5], lt: [0.045, 0.11, 0.48], s2: 0.24, cx: 0.007 },
   mosin: { tip: { z: 0.762, d: [-0.22, 0], r: 0.0085, front: true }, cx: 0.0075 },
-  pistol: { mag: null },
+  pistol: { mag: null }, makarov: { mag: null }, grach: { mag: null }, glock: { mag: null }, deagle: { mag: null },
   rpg7: {},
 };
 // the parts each gun takes, slot by slot
@@ -148,6 +148,8 @@ const TAKES = {
   pistol: { ammo: ["std", "am_match", "am_ap", "am_hp", "am_sub"], internals: ["std", "in_trig"], finish: FINS, glow: GLOWS, more: { laser: ["green"], muzzle: ["suppk"], mag: ["fast"] } },
   rpg7: { finish: FINS, more: {} },
 };
+for (const k of ["makarov", "grach", "glock"]) TAKES[k] = TAKES.pistol;
+TAKES.deagle = { ...TAKES.pistol, ammo: ["std", "am_match", "am_ap", "am_hp"], more: { laser: ["green"], mag: ["fast"] } };
 // arms.js's tables, with all of this in them
 export function addParts(WEAPONS, ATT) {
   for (const s in EXTRA) ATT[s] = Object.assign(ATT[s] || {}, EXTRA[s]);
@@ -411,8 +413,8 @@ export function fitParts(obj, key, att, w, info) {
   if (has("light") && C.lt) { info.lamp = lightPart(att.light, G(C.lt[0] + 0.006, C.lt[1], C.lt[2], "light")); info.light = EXTRA.light[att.light].light; }
   // the magazine: longer, shorter with a tab to pull, or a drum
   if (has("mag")) { let m = null; obj.traverse(o => { if (!m && o.isMesh && /_mag$/.test(o.name)) m = o; });
-    if (m && att.mag === "ext") m.scale.y = key === "pistol" ? 1.22 : 1.32;
-    if (m && att.mag === "fast") { m.scale.y = key === "pistol" ? 0.96 : 0.74; m.geometry.computeBoundingBox(); const t0 = magFoot(m.geometry); const t = mesh(new THREE.TorusGeometry(0.011, 0.0026, 8, 22, Math.PI), T.rub, t0.x, t0.y + 0.001, t0.z, m); t.rotation.set(Math.PI, Math.PI / 2, 0); t.scale.y = 1 / m.scale.y * 1.6; }
+    if (m && att.mag === "ext") m.scale.y = w.kind === "pistol" ? 1.22 : 1.32;
+    if (m && att.mag === "fast") { m.scale.y = w.kind === "pistol" ? 0.96 : 0.74; m.geometry.computeBoundingBox(); const t0 = magFoot(m.geometry); const t = mesh(new THREE.TorusGeometry(0.011, 0.0026, 8, 22, Math.PI), T.rub, t0.x, t0.y + 0.001, t0.z, m); t.rotation.set(Math.PI, Math.PI / 2, 0); t.scale.y = 1 / m.scale.y * 1.6; }
     if (m && att.mag === "drum") { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox, d = new THREE.Group(), wd = Math.min(0.03, b.max.x - b.min.x), dz = Math.min(0.062, b.max.z - b.min.z), R = key === "vityaz" ? 0.046 : 0.056, yc = -0.05 - R;
       box(wd, 0.075, dz, 0, -0.036, 0, T.poly, d, 0.002); const c = tube(R, dz + 0.004, -(dz + 0.004) / 2, T.poly, d, R, 40); c.position.y = yc; for (const s of [-1, 1]) { const f = tube(R * 0.9, 0.004, s * (dz / 2 + 0.003) - 0.002, T.poly, d, R * 0.86, 40); f.position.y = yc; const hub = tube(0.012, 0.006, s * (dz / 2 + 0.005) - 0.003, T.poly, d, 0.011, 24); hub.position.y = yc; for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, r = box(0.004, R * 0.56, 0.003, Math.sin(a) * R * 0.56, yc + Math.cos(a) * R * 0.56, s * (dz / 2 + 0.005), T.poly, d, 0.001); r.rotation.z = -a; } }
       for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; box(0.008, 0.003, dz - 0.01, Math.sin(a) * R, yc + Math.cos(a) * R, 0, T.poly, d, 0.001).rotation.z = -a; }

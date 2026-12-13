@@ -18,6 +18,8 @@ let selfId = -1, mySeat = null;                       // guest: his own man's id
 const f2 = v => Math.round(v * 100) / 100;
 
 export const coop = () => role;
+export const sendUse = i => { if (role === "guest") R.send({ t: "use", i }); };
+let misT = 0;
 // (the host: how many guests are in now, and whether anyone has joined at all — alone, his battle is a solo one: it
 // pauses, and the pay is a solo battle's)
 let everJoined = false;
@@ -45,6 +47,8 @@ export function initCoop(ctx) {
         if (!j.a && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); X.toast(`${u.tagName || u.name} IS DOWN`); } })
      .on("shot", j => { const u = remotes[j.from]; if (u && u.alive) { fx(u, j.e); shots.push([u.nid, ...j.e]); } })
      .on("hit", j => { const u = remotes[j.from], v = byId.get(j.id); if (u && v && v.alive) X.hurt(v, Math.min(120, +j.dmg || 0), u, !!j.head); })
+     // (a guest's work on the mission, done where he stands: a charge set, a man freed)
+     .on("use", j => { const u = remotes[j.from]; if (u && u.alive && X.useMission) X.useMission(+j.i | 0, u.pos); })
      .on("error", j => X.toast(j.why));
   } else {
     R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || "")) || (j.kind !== undefined && (j.kind === "defend") !== X.defend)) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point, j.kind); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName() }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
@@ -70,7 +74,7 @@ function fx(u, e) { const m = u.op.muzzle(new THREE.Vector3()), end = new THREE.
 
 // ---- the guest: the host's men drawn from his snapshot
 function snap(j) {
-  if (X.S.over) return;
+  if (X.S.over) return; if (j.m && X.takeMission) X.takeMission(j.m);
   const seen = new Set();
   for (const r of j.u) { const [n, red, x, y, z, yaw, pitch, alive, po, run] = r; if (n === selfId) continue; seen.add(n);
     let u = byId.get(n);
@@ -113,7 +117,9 @@ export function coopUpdate(dt) {
     const d = []; const mine = packDrone(myDrone()); if (mine) d.push([id(X.player()), ...mine]);
     for (const g of remotes) if (g && g.alive && g.netDrone) d.push([g.nid, ...g.netDrone]);
     for (const q of squadDroneList()) d.push([id(q.owner), ...packDrone(q)]);
-    R.send({ t: "snap", u, s: shots.splice(0), d });
+    // (the mission, twice a second: its words, its marks, its things — missions.js)
+    misT = (misT + 1) % 5; const m = misT === 1 && X.mission ? X.mission() : null;
+    R.send(m ? { t: "snap", u, s: shots.splice(0), d, m } : { t: "snap", u, s: shots.splice(0), d });
     // (who's who, every few seconds: a guest who joins late learns every name)
     namesT -= 0.1; if (namesT <= 0) { namesT = 2; R.send({ t: "names", m: [[id(X.player()), myName()], ...remotes.filter(u => u && u.tagName).map(u => [id(u), u.tagName])] }); }
   } else {
