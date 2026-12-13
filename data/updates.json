@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.36",
+  "date": "2026-12-13",
+  "title": "Paint your gun part by part",
+  "notes": [
+   "In the gunsmith's FINISH, pick WHOLE GUN or one part: the receiver, stock, pistol grip, handguard and barrel, or magazine (a pistol's frame, slide and magazine; the RPG's launcher and rocket). Each part can take its own colour or camo, follow the whole gun's, or be left bare",
+   "Nine new finishes: coyote brown, ranger green, burnt bronze, arctic white, navy blue, crimson, multi-terrain, tiger stripe and digital",
+   "A finish bought once paints any part of any gun",
+   "The RPG-7 takes paint now (its finish did nothing before)"
+  ]
+ },
+ {
   "v": "0.3.35",
   "date": "2026-12-13",
   "title": "Safe landings, dust, and dearer guns and machines",

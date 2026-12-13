@@ -89,6 +89,15 @@ export const EXTRA = {
     fin_steppe: { name: "STEPPE", paint: { c: [0x93825c, 0x6d6642, 0x57492f], s: 14 }, desc: "Dry grass and turned earth." },
     fin_snow: { name: "WINTER WASH", paint: { c: [0xc9cdd0, 0xb4babd, 0x6f767a], s: 12 }, desc: "Whitewash over the top, worn through where hands go." },
     fin_city: { name: "URBAN", paint: { c: [0x72777b, 0x3c4146, 0x9a9d9e], s: 18, hard: 1 }, desc: "Broken greys, for rubble and stairwells." },
+    fin_coyote: { name: "COYOTE BROWN", paint: { c: [0x735c43] }, desc: "The brown most kit comes in now." },
+    fin_ranger: { name: "RANGER GREEN", paint: { c: [0x3b4434] }, desc: "Darker than olive, nearly black in shade." },
+    fin_bronze: { name: "BURNT BRONZE", paint: { c: [0x4a3222] }, desc: "A baked ceramic coat, brown with a warm cast." },
+    fin_white: { name: "ARCTIC WHITE", paint: { c: [0xd3d5d2] }, desc: "Solid white, for snow fields." },
+    fin_navy: { name: "NAVY BLUE", paint: { c: [0x26303f] }, desc: "Dark blue-grey ceramic coat." },
+    fin_red: { name: "CRIMSON", paint: { c: [0x5f1c1c] }, desc: "Dark red ceramic coat. Not for hiding." },
+    fin_multi: { name: "MULTI-TERRAIN", paint: { c: [0x8c7a5a, 0x5d5a3c, 0x6b4f37], s: 22 }, desc: "Tan, green and brown blended soft, for anywhere." },
+    fin_tiger: { name: "TIGER STRIPE", paint: { c: [0x5a5f3a, 0x1f2219, 0x7a6a45], s: 14, st: 1, hard: 1 }, desc: "Long black stripes over green, brushed along the gun." },
+    fin_digi: { name: "DIGITAL", paint: { c: [0x6f705c, 0x4b4f3c, 0x8e8a6e], s: 20, px: 1, hard: 1 }, desc: "Square pixels of grey-green and sand." },
   },
   glow: {
     std: { name: "RED", rgb: "255,58,42", desc: "The dot, and the lit part of a scope's reticle, in red." },
@@ -107,7 +116,7 @@ export const EXTRA_PRICE = {
   light: { none: 0, torch: 240, torch2: 520 }, sight2: { none: 0, mag3: 550, cant: 380 },
   ammo: { std: 0, am_match: 700, am_ap: 800, am_hp: 600, am_sub: 450 },
   internals: { std: 0, in_trig: 400, in_bolt: 650, in_gas: 500 },
-  finish: { std: 0, fin_black: 80, fin_grey: 80, fin_tan: 80, fin_od: 80, fin_wood: 180, fin_steppe: 180, fin_snow: 180, fin_city: 180 },
+  finish: { std: 0, fin_black: 80, fin_grey: 80, fin_tan: 80, fin_od: 80, fin_wood: 180, fin_steppe: 180, fin_snow: 180, fin_city: 180, fin_coyote: 80, fin_ranger: 80, fin_bronze: 120, fin_white: 80, fin_navy: 120, fin_red: 120, fin_multi: 220, fin_tiger: 200, fin_digi: 200 },
   glow: { std: 0, gl_green: 60, gl_amber: 60, gl_blue: 60 },
 };
 export const EXTRA_SLOTS = ["barrel", "stock", "grip", "foregrip", "light", "sight2", "ammo", "internals", "finish", "glow"];
@@ -426,7 +435,7 @@ export function fitParts(obj, key, att, w, info) {
     else { // (ahead of the scope where there's rail for it, canted to his right; the gun rolled to look down it)
       const g = G(cx - 0.0105, ry - 0.002, C.s2 !== undefined ? Math.max(C.s2, oz + 0.07) : oz + 0.085, "sight2"), a = Math.PI / 4; g.rotation.z = a; const y = canted(g);
       info.cant = { roll: -a, eye: new THREE.Vector3(g.position.x - Math.sin(a) * y, g.position.y + Math.cos(a) * y, g.position.z - 0.26) }; } }
-  if (has("finish")) paint(obj, att.finish, key);
+  paintGun(obj, att, key, has("finish") ? att.finish : null);
 }
 const DRUM = new Map();
 // the middle of a magazine's floor, however it curves: where the pull tab hangs from
@@ -434,28 +443,118 @@ function magFoot(g) { const p = g.attributes.position; let lo = 9; for (let i = 
 
 // ---------------------------------------------------------------------------------------------------- paint
 // the gun's own materials, and the parts', under a coat of paint: the shading its texture had kept, worn back to the
-// metal along the brightest edges; more than one colour is sprayed on in patches, by place on the gun
-const PAINTED = new Map();
-function paint(obj, id, key) {
-  const F = EXTRA.finish[id]; if (!F || !F.paint) return;
-  obj.updateMatrixWorld(true); const skip = new Set(); const o2 = obj.getObjectByName("optic"); if (o2) o2.traverse(o => skip.add(o));
-  obj.traverse(o => { if (!o.isMesh || skip.has(o)) return; const m = o.material, own = m.userData.paint || o.name === key || o.name.startsWith(key + "_") && key !== "rpg7" || m.map || /_(body|stock|grip|mag|tip)$/.test(o.name) || (!m.transparent && m.isMeshStandardMaterial && o.parent && !o.parent.name && o.geometry.attributes.position.count > 800);
-    if (!own || m.isMeshBasicMaterial || m.transparent || o.name === "lamp") return; o.material = coated(m, id, F.paint); });
+// metal along the brightest edges; more than one colour is sprayed on in patches, by place on the gun. A coat for the
+// whole gun (the finish), and over it, part by part, a coat of its own (att.paint: { zone: finish }, "std" for bare)
+
+// where each gun's own model divides for paint, in the gun's frame: fore, the handguard and barrel, ahead of that z;
+// stock, behind that z (where CUT has no stock of its own); slide, a pistol's slide above that y; zones, the parts
+// the gunsmith offers, in order. (The stock, grip and magazine pieces CUT already knows go to those, whatever the cuts)
+const ZCUT = {
+  m4: { fore: 0.075, zones: ["body", "stock", "grip", "fore", "mag"] }, akm: { fore: 0.33, zones: ["body", "stock", "grip", "fore", "mag"] },
+  ak12: { fore: 0.31, zones: ["body", "stock", "grip", "fore", "mag"] }, g3: { fore: 0.25, zones: ["body", "stock", "grip", "fore", "mag"] },
+  vityaz: { fore: 0.3, zones: ["body", "stock", "grip", "fore", "mag"] }, saiga: { fore: 0.36, zones: ["body", "stock", "grip", "fore", "mag"] },
+  l85: { fore: 0.17, zones: ["body", "grip", "fore", "mag"] }, svd: { fore: 0.28, stock: -0.02, zones: ["body", "stock", "fore", "mag"] },
+  mp133: { fore: 0.33, stock: -0.05, zones: ["body", "stock", "fore"] }, mosin: { fore: 0.4, stock: -0.06, zones: ["body", "stock", "fore"] },
+  pistol: { slide: 0.05, zones: ["body", "fore", "mag"] }, makarov: { slide: 0.05, zones: ["body", "fore", "mag"] }, grach: { slide: 0.05, zones: ["body", "fore", "mag"] },
+  glock: { slide: 0.05, zones: ["body", "fore", "mag"] }, deagle: { slide: 0.055, zones: ["body", "fore", "mag"] },
+  rpg7: { zones: ["body", "mag"] },
+};
+const ZI = { stock: 0, grip: 1, fore: 2, mag: 3 };   // (the four a vertex can lean to; the rest of it is body)
+// the parts of a gun that take paint of their own, with their names: [[zone, name], ...]
+export function paintZones(key) {
+  const Z = ZCUT[key]; if (!Z) return []; const pistol = Z.slide !== undefined;
+  const N = { body: pistol ? "FRAME" : "RECEIVER", stock: "STOCK", grip: "PISTOL GRIP", fore: pistol ? "SLIDE" : key === "mp133" ? "FOREND & BARREL" : key === "mosin" || key === "svd" ? "FORESTOCK & BARREL" : "HANDGUARD & BARREL", mag: "MAGAZINE" }; if (key === "rpg7") Object.assign(N, { body: "LAUNCHER", mag: "ROCKET" });
+  return Z.zones.map(z => [z, N[z]]);
 }
-function coated(m, id, P) {
-  const k = m.uuid + id; if (PAINTED.has(k)) return PAINTED.get(k); const c = m.clone(); const L = P.c.map(h => new THREE.Color(h)); while (L.length < 3) L.push(L[0]);
-  c.color.setHex(0xffffff); if (!m.map) c.color.setHex(0x6a6a6a); c.metalness = Math.min(0.25, m.metalness); c.roughness = Math.max(0.62, m.roughness * 0.95); if (c.metalnessMap) c.metalnessMap = null; c.userData.paint = false; c.envMapIntensity = 0.7;
-  c.onBeforeCompile = sh => { sh.uniforms.pA = { value: L[0] }; sh.uniforms.pB = { value: L[1] }; sh.uniforms.pC = { value: L[2] }; sh.uniforms.pS = { value: P.s || 0 };
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGun;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGun = position;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-varying vec3 vGun; uniform vec3 pA, pB, pC; uniform float pS;
+// which part a point of the gun's own model belongs to; e: the extent of the piece it's on [z0, z1, y0, y1]
+function boxed(key, e) { const C = CUT[key] || {}; for (const q of ["stock", "grip", "mag"]) { const w = C[q] && C[q].whole; if (w && e[0] >= w[0] && e[1] <= w[1] && e[2] >= w[2] && e[3] <= w[3]) return q; } return null; }
+const cuts = key => { const C = CUT[key] || {}, Z = ZCUT[key] || {}, st = C.stock && C.stock.to !== undefined ? C.stock.to : Z.stock; return new THREE.Vector3(Z.fore ?? 99, st ?? -99, Z.slide ?? 99); };
+function zoneAt(key, y, z, e) {
+  const C = CUT[key] || {}, Z = ZCUT[key] || {}, b = boxed(key, e); if (b) return b;
+  if (Z.slide !== undefined) return y > Z.slide ? "fore" : "body";
+  const st = C.stock && C.stock.to !== undefined ? C.stock.to : Z.stock; if (st !== undefined && z < st) return "stock";
+  if (Z.fore !== undefined && z > Z.fore) return "fore";
+  return "body";
+}
+// (each vertex's part, as weights on the four: kept on the geometry, done once a model)
+function bake(o, obj, key) {
+  const g = o.geometry; if (g.userData.pzKey === key) return g.userData.pzIn;
+  const m4 = obj.matrixWorld.clone().invert().multiply(o.matrixWorld), p = g.attributes.position, n = p.count, V = new THREE.Vector3(), ys = new Float32Array(n), zs = new Float32Array(n);
+  const at = new Map(), par = [], id = new Int32Array(n);
+  for (let i = 0; i < n; i++) { V.fromBufferAttribute(p, i).applyMatrix4(m4); ys[i] = V.y; zs[i] = V.z; const k = Math.round(V.x * 2e4) + "," + Math.round(V.y * 2e4) + "," + Math.round(V.z * 2e4); if (!at.has(k)) { at.set(k, par.length); par.push(par.length); } id[i] = at.get(k); }
+  const root = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }, ix = g.index ? g.index.array : null, T = ix ? ix.length : n;
+  for (let i = 0; i < T; i += 3) { const a = ix ? ix[i] : i, b = ix ? ix[i + 1] : i + 1, c = ix ? ix[i + 2] : i + 2; par[root(id[a])] = root(id[b]); par[root(id[b])] = root(id[c]); }
+  const ext = new Map(); for (let i = 0; i < n; i++) { const r = root(id[i]), e = ext.get(r) || [9, -9, 9, -9]; e[0] = Math.min(e[0], zs[i]); e[1] = Math.max(e[1], zs[i]); e[2] = Math.min(e[2], ys[i]); e[3] = Math.max(e[3], ys[i]); ext.set(r, e); }
+  // (pzw: the pieces that are wholly a stock, grip or magazine; pyz: where each vertex is on the gun, for the cuts to
+  //  be made exactly, pixel by pixel, however long the triangles that cross them)
+  const w = new Float32Array(n * 4), yz = new Float32Array(n * 2), seen = new Set(); for (let i = 0; i < n; i++) { const e = ext.get(root(id[i])), q = zoneAt(key, ys[i], zs[i], e), b = boxed(key, e); seen.add(q); if (b) w[i * 4 + ZI[b]] = 1; yz[i * 2] = ys[i]; yz[i * 2 + 1] = zs[i]; }
+  g.setAttribute("pzw", new THREE.BufferAttribute(w, 4)); g.setAttribute("pyz", new THREE.BufferAttribute(yz, 2)); g.userData.pzKey = key; return g.userData.pzIn = [...seen];
+}
+// (the part a mesh that isn't the gun's own model is: by its name, or what it hangs from)
+const HUNG = { stock: "stock", grip: "grip", foregrip: "fore", barrel: "fore", light: "fore", muzzle: "fore" };
+function fixedZone(o, key) {
+  if (/_mag$/.test(o.name)) return "mag"; if (o.name === key + "_stock") return "stock"; if (o.name === key + "_grip") return "grip"; if (o.name === key + "_tip") return "fore";
+  if (o.name === key || o.name === key + "_body") return null;
+  for (let p = o.parent; p; p = p.parent) if (HUNG[p.name]) return HUNG[p.name];
+  return "body";
+}
+const PAINTED = new Map();
+function paintGun(obj, att, key, whole) {
+  const zp = att.paint || {}, has = ZCUT[key] ? ZCUT[key].zones : [];
+  // (the RPG's rocket keeps its own colours unless it's given paint of its own)
+  const coat = z => { const id = has.includes(z) && zp[z] !== undefined ? zp[z] : key === "rpg7" && z === "mag" ? null : whole, F = id && EXTRA.finish[id]; return F && F.paint ? id : null; };
+  if (!["body", "stock", "grip", "fore", "mag"].some(coat)) return;
+  obj.updateMatrixWorld(true); const skip = new Set(); const o2 = obj.getObjectByName("optic"); if (o2) o2.traverse(o => skip.add(o));
+  const list = []; obj.traverse(o => { if (!o.isMesh || skip.has(o)) return; const m = o.material, own = m.userData.paint || o.name === key || o.name.startsWith(key + "_") && key !== "rpg7" || m.map || /_(body|stock|grip|mag|tip)$/.test(o.name) || (!m.transparent && m.isMeshStandardMaterial && o.parent && !o.parent.name && o.geometry.attributes.position.count > 800);
+    if (!own || m.isMeshBasicMaterial || m.transparent && (m.opacity < 1 || m.alphaMap) || o.name === "lamp") return; list.push(o); });
+  for (const o of list) { const m = o.material, fz = fixedZone(o, key);
+    if (fz) { const id = coat(fz); if (id) o.material = coated(m, id, EXTRA.finish[id].paint); continue; }
+    const zs = bake(o, obj, key), ids = zs.map(coat);
+    if (ids.every(i => i === ids[0])) { if (ids[0]) o.material = coated(m, ids[0], EXTRA.finish[ids[0]].paint); continue; }
+    o.material = zoned(m, ["stock", "grip", "fore", "mag", "body"].map(coat), key); }
+}
+// the coat's pattern, shared by both kinds of painted material: P = (scale, hard edges, striped along the gun, squares)
+const GLSL = `
 float ph(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float pn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
-  return mix(mix(mix(ph(i), ph(i + vec3(1,0,0)), f.x), mix(ph(i + vec3(0,1,0)), ph(i + vec3(1,1,0)), f.x), f.y), mix(mix(ph(i + vec3(0,0,1)), ph(i + vec3(1,0,1)), f.x), mix(ph(i + vec3(0,1,1)), ph(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+  return mix(mix(mix(ph(i), ph(i + vec3(1,0,0)), f.x), mix(ph(i + vec3(0,1,0)), ph(i + vec3(1,1,0)), f.x), f.y), mix(mix(ph(i + vec3(0,0,1)), ph(i + vec3(1,0,1)), f.x), mix(ph(i + vec3(0,1,1)), ph(i + vec3(1,1,1)), f.x), f.y), f.z); }
+vec3 coat(vec3 A, vec3 B, vec3 Cc, vec4 P, vec3 p){ vec3 pc = A;
+  if (P.x > 0.) { vec3 q = p * P.x; if (P.z > 0.) q *= vec3(2.4, 2.4, 0.28); if (P.w > 0.) q = floor(q * 3.) / 3.; float w = P.y > 0. ? .015 : .06;
+    float a = pn(q) * .65 + pn(q * 2.3 + 7.) * .35, b = pn(q * 1.2 + 31.) * .65 + pn(q * 2.7 + 3.) * .35; pc = mix(pc, B, smoothstep(.54 - w, .54 + w, a)); pc = mix(pc, Cc, smoothstep(.6 - w, .6 + w, b)); }
+  float grime = pn(p * 60.) * .5 + pn(p * 190.) * .5; return pc * (.86 + .28 * grime); }`;
+const pv = P => new THREE.Vector4(P.s || 0, P.hard ? 1 : 0, P.st ? 1 : 0, P.px ? 1 : 0), cols = P => { const L = P.c.map(h => new THREE.Color(h)); while (L.length < 3) L.push(L[0]); return L; };
+function coated(m, id, P) {
+  const k = m.uuid + id; if (PAINTED.has(k)) return PAINTED.get(k); const c = m.clone(); const L = cols(P); c.transparent = false;
+  c.color.setHex(0xffffff); if (!m.map) c.color.setHex(0x6a6a6a); c.metalness = Math.min(0.25, m.metalness); c.roughness = Math.max(0.62, m.roughness * 0.95); if (c.metalnessMap) c.metalnessMap = null; c.userData.paint = false; c.envMapIntensity = 0.7;
+  c.onBeforeCompile = sh => { sh.uniforms.pA = { value: L[0] }; sh.uniforms.pB = { value: L[1] }; sh.uniforms.pC = { value: L[2] }; sh.uniforms.pP = { value: pv(P) };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGun;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGun = position;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+varying vec3 vGun; uniform vec3 pA, pB, pC; uniform vec4 pP;` + GLSL)
       .replace("#include <color_fragment>", `#include <color_fragment>
-{ float lum = dot(diffuseColor.rgb, vec3(.3, .59, .11)), w = ${P.hard ? "0.015" : "0.06"}; vec3 pc = pA;
-  if (pS > 0.) { float a = pn(vGun * pS) * .65 + pn(vGun * pS * 2.3 + 7.) * .35, b = pn(vGun * pS * 1.2 + 31.) * .65 + pn(vGun * pS * 2.7 + 3.) * .35; pc = mix(pc, pB, smoothstep(.54 - w, .54 + w, a)); pc = mix(pc, pC, smoothstep(.6 - w, .6 + w, b)); }
-  float grime = pn(vGun * 60.) * .5 + pn(vGun * 190.) * .5; pc *= .86 + .28 * grime;
-  diffuseColor.rgb = pc * (.62 + .5 * smoothstep(0., .16, lum)); }`); };
-  c.customProgramCacheKey = () => "paint" + (P.hard ? 1 : 0); PAINTED.set(k, c); return c;
+{ float lum = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = coat(pA, pB, pC, pP, vGun) * (.62 + .5 * smoothstep(0., .16, lum)); }`); };
+  c.customProgramCacheKey = () => "paint2"; PAINTED.set(k, c); return c;
+}
+// a model painted part by part: ids, the finish (or null, bare) of stock, grip, fore, mag and body, the vertices'
+// weights saying which they're on
+function zoned(m, ids, key) {
+  const k = m.uuid + "z" + key + ids.join(","), cut = cuts(key); if (PAINTED.has(k)) return PAINTED.get(k); const c = m.clone(); c.userData.paint = false; c.transparent = false;
+  const A = [], B = [], Cc = [], P = [], on = []; for (const id of ids) { const F = id && EXTRA.finish[id].paint, L = F ? cols(F) : [new THREE.Color(), new THREE.Color(), new THREE.Color()]; A.push(L[0]); B.push(L[1]); Cc.push(L[2]); P.push(F ? pv(F) : new THREE.Vector4()); on.push(F ? 1 : 0); }
+  c.onBeforeCompile = sh => { Object.assign(sh.uniforms, { zCut: { value: cut }, zA: { value: A }, zB: { value: B }, zC: { value: Cc }, zP: { value: P }, zOn: { value: on } });
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGun; attribute vec4 pzw; attribute vec2 pyz; varying vec4 vPz; varying vec2 vYz;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGun = position; vPz = pzw; vYz = pyz;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+varying vec3 vGun; varying vec4 vPz; varying vec2 vYz; uniform vec3 zCut; uniform vec3 zA[5], zB[5], zC[5]; uniform vec4 zP[5]; uniform float zOn[5]; float pwG = 0.;` + GLSL)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+{ float ws[5]; vec4 q = vPz; if (q.x + q.y + q.z + q.w < .5) { q = vec4(0.);
+    if (zCut.z < 90.) q.z = step(zCut.z, vYz.x); else if (vYz.y < zCut.y) q.x = 1.; else if (vYz.y > zCut.x) q.z = 1.; }
+  ws[0] = q.x; ws[1] = q.y; ws[2] = q.z; ws[3] = q.w; ws[4] = 1. - min(1., q.x + q.y + q.z + q.w);
+  #ifdef USE_MAP
+    float lum = dot(diffuseColor.rgb / max(diffuse, vec3(1e-3)), vec3(.3, .59, .11));
+  #else
+    float lum = .144;
+  #endif
+  vec3 pc = vec3(0.); for (int i = 0; i < 5; i++) { float w = ws[i] * zOn[i]; if (w > .001) { pc += w * coat(zA[i], zB[i], zC[i], zP[i], vGun); pwG += w; } }
+  if (pwG > .001) diffuseColor.rgb = diffuseColor.rgb * (1. - pwG) + pc * (.62 + .5 * smoothstep(0., .16, lum)); }`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, max(.62, roughnessFactor * .95), pwG);")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, min(.25, metalnessFactor), pwG);"); };
+  c.customProgramCacheKey = () => "paintZ"; PAINTED.set(k, c); return c;
 }

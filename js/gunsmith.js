@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import * as C from "./campaign.js";
 import { buildGun, dmgAt, handling, SLOTS, pairs } from "./arms.js";
+import { paintZones } from "./parts.js";
 
 // ---------------------------------------------------------------------------------------------------- pictures
 let ICONR = null; const ICONS = new Map();
@@ -64,6 +65,7 @@ export function openGunsmith(root, opt) {
   const open = () => SLOTS.filter(s => C.WEAPONS[B.key].att[s].length > 1);
   let A = carried(), B = { key: A.key, att: { ...A.att } }, panel = "guns", hover = null;
   const seen = {};   // (what each gun was set up with while this menu's open: clicking between guns keeps it)
+  let zone = "all";  // (the finish panel: painting the whole gun, or one part of it)
   root.innerHTML = `<div class="gs">
     <canvas class="gs-view"></canvas>
     <div class="gs-dots"></div>
@@ -158,7 +160,8 @@ export function openGunsmith(root, opt) {
       // (every slot of the gun, with what's in it)
       head.textContent = C.WEAPONS[B.key].name; box.className = "gs-list parts";
       box.innerHTML = open().map(s => { const a = B.att[s], d = C.ATT[s][a] || {}, plain = a === C.defaultAtt(B.key)[s];
-        return `<button class="gs-part ${plain ? "" : "fit"}" data-part="${s}"><span>${SLOT_NAME[s]}</span><b>${swatch(s, a)}${d.name || "NONE"}</b><em>${C.ownsAtt(a) ? (W().att[s].length - 1) + " MORE" : money(C.attPrice(s, a))}</em></button>`; }).join("") + `<button class="gs-part strip" data-strip><b>STRIP TO STANDARD</b></button>`;
+        const own = s === "finish" ? Object.keys(B.att.paint || {}).length : 0;
+        return `<button class="gs-part ${plain && !own ? "" : "fit"}" data-part="${s}"><span>${SLOT_NAME[s]}</span><b>${swatch(s, a)}${d.name || "NONE"}${own ? ` · ${own} PART${own > 1 ? "S" : ""} OWN COLOURS` : ""}</b><em>${C.ownsAtt(a) ? (W().att[s].length - 1) + " MORE" : money(C.attPrice(s, a))}</em></button>`; }).join("") + `<button class="gs-part strip" data-strip><b>STRIP TO STANDARD</b></button>`;
       box.querySelectorAll("[data-part]").forEach(b => { b.onclick = () => { panel = b.dataset.part; drawLeft(); drawDots(); }; b.onmouseenter = () => dots.querySelector(`[data-s="${b.dataset.part}"]`)?.classList.add("hot"); b.onmouseleave = () => dots.querySelectorAll(".hot").forEach(d => d.classList.remove("hot")); });
       box.querySelector("[data-strip]").onclick = () => { B.att = C.defaultAtt(B.key); changed(true); };
     } else if (panel === "guns") {
@@ -167,7 +170,8 @@ export function openGunsmith(root, opt) {
       box.innerHTML = list.map(k => { const w = C.WEAPONS[k], own = C.ownsGun(k);
         return `<button class="gs-card ${k === B.key ? "on" : ""}" data-gun="${k}"><img src="${gunIcon(opt.guns, k, C.defaultAtt(k))}" alt=""><b>${w.name}</b><span>${w.cls}</span>${own ? (k === A.key ? "<em class='eq'>EQUIPPED</em>" : "") : `<em>${money(C.gunPrice(k))}${C.shortBy(C.GUN_LEVEL[k]) ? ` · LVL ${C.GUN_LEVEL[k]}` : ""}</em>`}</button>`; }).join("");
       box.querySelectorAll("[data-gun]").forEach(b => b.onclick = () => { const k = b.dataset.gun; if (k === B.key) return; seen[B.key] = { ...B.att }; B = { key: k, att: seen[k] ? { ...seen[k] } : C.gunAtt(k) }; if (C.ownsGun(k) && k === A.key && !seen[k]) B.att = { ...A.att }; changed(true); });
-    } else {
+    } else if (panel === "finish" && paintZones(B.key).length) drawPaint(head, box);
+    else {
       const s = panel, w = W(), spot = (spots().find(d => d.s === s) || { p: new THREE.Vector3() }).p; head.textContent = SLOT_NAME[s];
       box.className = "gs-list";
       box.innerHTML = w.att[s].map(a => { const d = C.ATT[s][a], own = C.ownsAtt(a), price = C.attPrice(s, a), att = { ...B.att, [s]: a }, flat = s === "ammo" || s === "internals" || s === "glow", ok = pairs(att);
@@ -176,12 +180,28 @@ export function openGunsmith(root, opt) {
         b.onmouseenter = () => { hover = { ...B.att, [s]: b.dataset.att }; drawStats(); }; b.onmouseleave = () => { hover = null; drawStats(); }; });
     }
   }
+  // ---- paint: the whole gun, or part by part (a part left alone takes the whole gun's; "AS ISSUED" leaves it bare)
+  function drawPaint(head, box) {
+    const zs = paintZones(B.key), P = B.att.paint || {}; if (zone !== "all" && !zs.some(([z]) => z === zone)) zone = "all";
+    head.textContent = "FINISH"; box.className = "gs-list";
+    const cur = z => z === "all" ? B.att.finish : P[z] !== undefined ? P[z] : B.att.finish;
+    $(".gs-tabs").innerHTML = `<div class="gs-zones">${[["all", "WHOLE GUN"], ...zs].map(([z, n]) => `<button class="${zone === z ? "on" : ""} ${z !== "all" && P[z] !== undefined ? "own" : ""}" data-zone="${z}">${swatch("finish", cur(z)) || `<i class="sw bare"></i>`}${n}</button>`).join("")}</div>`;
+    root.querySelectorAll("[data-zone]").forEach(b => b.onclick = () => { zone = b.dataset.zone; drawLeft(); });
+    const pick = a => zone === "all" ? { ...B.att, finish: a } : { ...B.att, paint: a === undefined ? (({ [zone]: _, ...r }) => r)(P) : { ...P, [zone]: a } };
+    const name = zs.find(([z]) => z === zone)?.[1];
+    const cards = (zone === "all" ? [] : [[undefined, { name: "SAME AS THE GUN", desc: `The ${name.toLowerCase()} takes the whole gun's finish.` }]]).concat(W().att.finish.map(a => [a, C.ATT.finish[a]]));
+    box.innerHTML = (zone === "all" && Object.keys(P).length ? `<p class="gs-note">${Object.keys(P).length} part${Object.keys(P).length > 1 ? "s have" : " has"} a finish of ${Object.keys(P).length > 1 ? "their" : "its"} own, kept over this.</p>` : "") + cards.map(([a, d]) => { const on = zone === "all" ? B.att.finish === a : P[zone] === a, own = a === undefined || C.ownsAtt(a), att = pick(a);
+      return `<button class="gs-card wide ${on ? "on" : ""}" data-fin="${a === undefined ? "" : a}"><img src="${gunIcon(opt.guns, B.key, att, 200, 70)}" alt=""><b>${a === undefined ? "" : swatch("finish", a)}${zone !== "all" && a === "std" ? "BARE" : d.name}</b>${own ? "" : `<em>${money(C.attPrice("finish", a))}</em>`}<p>${zone !== "all" && a === "std" ? `No paint on the ${name.toLowerCase()}, whatever the rest has.` : d.desc || ""}</p></button>`; }).join("");
+    box.querySelectorAll("[data-fin]").forEach(b => b.onclick = () => { const a = b.dataset.fin || undefined; B.att = pick(a); if (B.att.paint && !Object.keys(B.att.paint).length) delete B.att.paint; changed(true); });
+  }
   $(".gs-back").onclick = () => { if (panel !== "guns" && panel !== "parts") { panel = "parts"; drawLeft(); drawDots(); } else { close(); opt.onBack && opt.onBack(); } };
 
   // ---- the cart: what B needs that isn't owned
   function cart() {
     const out = []; if (!C.ownsGun(B.key)) out.push({ kind: "gun", id: B.key, name: C.WEAPONS[B.key].name, price: C.gunPrice(B.key) });
     for (const s of SLOTS) { const a = B.att[s]; if (a && !C.ownsAtt(a)) out.push({ kind: "att", s, id: a, name: `${SLOT_NAME[s]} · ${C.ATT[s][a].name}`, price: C.attPrice(s, a) }); }
+    // (a finish bought once paints any part of any gun)
+    for (const a of new Set(Object.values(B.att.paint || {}))) if (!C.ownsAtt(a) && !out.some(i => i.id === a)) out.push({ kind: "att", s: "finish", id: a, name: `FINISH · ${C.ATT.finish[a].name}`, price: C.attPrice("finish", a) });
     return out;
   }
   function drawCart() {

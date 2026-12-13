@@ -250,7 +250,7 @@ export function buildGun(guns, key, att = defaultAtt(key)) {
   const info = { key, muzzle: new THREE.Vector3(...w.muzzle).add(new THREE.Vector3(0, 0, bs)), eye: new THREE.Vector3(0, w.sight[0], w.sight[1]), beam: null, scope: false };
   // muzzle device
   if (att.muzzle && att.muzzle !== "flash" && att.muzzle !== "none") {
-    const g = new THREE.Group(); g.position.copy(info.muzzle); obj.add(g);
+    const g = new THREE.Group(); g.position.copy(info.muzzle); obj.add(g); g.name = "muzzle";
     const mz = muzzlePart(att.muzzle, g); info.muzzle.z += mz ?? muzzleDevice(att.muzzle, g);
   }
   // optic

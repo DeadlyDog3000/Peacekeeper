@@ -111,3 +111,11 @@
 .gs .gs-list { max-height: none; flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: rgba(200,210,230,.3) transparent; } .gs-list > * { flex: none; }
 .gs-card.wide img { height: 70px; object-fit: cover; } .gs-card.wide em { z-index: 1; } .gs-card.wide b { padding-right: 70px; }
 .gs-cart .gs-line { padding: 8px 16px; font-size: 11px; } .gs-lines { max-height: calc(100vh - 560px); min-height: 90px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(200,210,230,.3) transparent; }
+/* the finish panel: which part of the gun is being painted */
+.gs-zones { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 0 2px; }
+.gs-zones button { flex: 1 1 30%; height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; font-family: inherit; font-size: 10px; letter-spacing: .14em; color: rgba(233,237,244,.65); background: rgba(8,12,20,.92); border: 1px solid rgba(255,255,255,.08); cursor: pointer; white-space: nowrap; }
+.gs-zones button:hover { color: #fff; } .gs-zones button.on { color: var(--gold); border-color: var(--gold); }
+.gs-zones button.own::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--gold); }
+.gs-zones .sw { width: 12px; height: 12px; flex: none; } .gs-zones .sw.bare { background: linear-gradient(135deg, #3a3d42, #6d7177); }
+.gs-note { font-size: 11px; letter-spacing: .06em; color: rgba(233,237,244,.6); margin: 2px 0 4px; }
+.gs-tabs > .gs-zones { flex: 1; } .gs-card .sw { display: inline-block; width: 14px; height: 10px; margin-right: 7px; border: 1px solid rgba(255,255,255,.3); vertical-align: 0; }
