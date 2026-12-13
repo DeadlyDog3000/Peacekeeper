@@ -38,6 +38,7 @@ export function initCoop(ctx) {
   X = ctx; role = ctx.role;
   R = room(ctx.code, role);
   // (the voices: whose each is, and where he stands)
+  V.micPicker(document.getElementById("pMic"), document.getElementById("pMicRow"));
   V.start(R, role, ctx.toast, { me: () => X.player(), id: u => id(u), unit: n => byId.get(n), seatUnit: s => remotes[s] || null, selfId: () => selfId, camera: X.camera });
   if (role === "host") {
     R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} · OPEN`))

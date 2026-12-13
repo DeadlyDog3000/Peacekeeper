@@ -41,18 +41,49 @@ function map() { if (!R || !who) return; const m = []; const me = who.me(); if (
 // (the microphone: asked for the first time T is held; muted until T is down)
 async function getMic() {
   if (mic || micTried) return mic; micTried = true;
-  // (the microphone chosen in OPTIONS, or the system's own; if the chosen one is gone, the system's)
-  let pick = ""; try { pick = localStorage.getItem("peacekeeper.mic") || ""; } catch {}
-  const want = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  try { mic = await navigator.mediaDevices.getUserMedia({ audio: pick ? { ...want, deviceId: { exact: pick } } : want }); }
-  catch { try { if (!pick) throw 0; mic = await navigator.mediaDevices.getUserMedia({ audio: want }); toast("THE MICROPHONE CHOSEN IN OPTIONS ISN'T THERE · USING THE SYSTEM'S"); }
-    catch { toast("NO MICROPHONE · VOICE IS OFF (CHAT WITH ENTER)"); return null; } }
-  { const tr = mic.getAudioTracks()[0]; if (tr) toast("TALKING ON " + (tr.label || "THE MICROPHONE").toUpperCase().slice(0, 48)); }
+  mic = await openMic(); if (!mic) return null;
   for (const tr of mic.getAudioTracks()) tr.enabled = talking;
   // (now there's something to send: onto every connection, or the connection to the host made)
   if (role === "host") { for (const [seat, pc] of pcs) addMine(pc); map(); }
   else ensureGuest();
   return mic;
+}
+// (the microphone chosen in OPTIONS or on the pause screen, or the system's own; if the chosen one is gone, the system's)
+async function openMic() {
+  let pick = "", st = null; try { pick = localStorage.getItem("peacekeeper.mic") || ""; } catch {}
+  const want = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  try { st = await navigator.mediaDevices.getUserMedia({ audio: pick ? { ...want, deviceId: { exact: pick } } : want }); }
+  catch { try { if (!pick) throw 0; st = await navigator.mediaDevices.getUserMedia({ audio: want }); toast("THE MICROPHONE CHOSEN ISN'T THERE · USING THE SYSTEM'S"); }
+    catch { toast("NO MICROPHONE · VOICE IS OFF (CHAT WITH ENTER)"); return null; } }
+  const tr = st.getAudioTracks()[0]; if (tr) toast("TALKING ON " + (tr.label || "THE MICROPHONE").toUpperCase().slice(0, 48));
+  return st;
+}
+// another microphone, mid-battle: its sound put on every connection in place of the old one's (the same stream, so the
+// others still know whose voice it is), the old one let go
+async function switchMic() {
+  if (!mic) { micTried = false; return; }
+  const st = await openMic(); if (!st) return; const nt = st.getAudioTracks()[0]; if (!nt) return; nt.enabled = talking;
+  const old = mic.getAudioTracks();
+  for (const pc of pcs.values()) for (const sd of pc.getSenders()) if (sd.track && old.includes(sd.track)) { try { await sd.replaceTrack(nt); } catch {} }
+  for (const t of old) { mic.removeTrack(t); t.stop(); } mic.addTrack(nt);
+}
+// the pause screen's choice of microphone: every input by name (asked for once, if the names aren't to be had yet)
+export function micPicker(sel, row) {
+  if (!sel || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return; if (row) row.style.display = "flex";
+  let asked = false;
+  const fill = async () => {
+    let list = []; try { list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications"); } catch {}
+    let cur = ""; try { cur = localStorage.getItem("peacekeeper.mic") || ""; } catch {}
+    sel.innerHTML = ""; const o0 = document.createElement("option"); o0.value = ""; o0.textContent = "SYSTEM DEFAULT"; sel.appendChild(o0);
+    list.forEach((d, i) => { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = (d.label || "MICROPHONE " + (i + 1)).toUpperCase(); sel.appendChild(o); });
+    sel.value = list.some(d => d.deviceId === cur) ? cur : ""; return list;
+  };
+  const unlock = async () => { if (asked) return; asked = true; const list = await fill(); if (mic || (list.length && list.every(d => d.label))) return;
+    try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach(t => t.stop()); } catch {} await fill(); };
+  fill(); sel.addEventListener("pointerdown", unlock); sel.addEventListener("focus", unlock);
+  sel.addEventListener("keydown", e => e.stopPropagation());
+  sel.onchange = () => { try { localStorage.setItem("peacekeeper.mic", sel.value); } catch {} switchMic(); };
+  if (navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", () => fill());
 }
 export async function ptt(on) {
   if (talking === on) return; talking = on; const m = await getMic(); if (!m) return;

@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.65",
+  "date": "2026-12-13",
+  "title": "Pick your microphone in battle",
+  "notes": [
+   "In a co-op battle, the pause screen (Esc) has a MICROPHONE setting too: switch to another one and your voice goes out on it straight away, without leaving",
+   "The MICROPHONE setting in OPTIONS no longer spills out of the panel when a microphone has a long name"
+  ]
+ },
+ {
   "v": "0.3.64",
   "date": "2026-12-13",
   "title": "Co-op: see each other's vehicles",
