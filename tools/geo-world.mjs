@@ -49,8 +49,7 @@ const towns = { Kyiv: [30.52, 50.45], Moscow: [37.62, 55.75], Warsaw: [21.01, 52
   Kherson: [32.62, 46.64], Sevastopol: [33.52, 44.6], Smolensk: [32.05, 54.78], Bryansk: [34.37, 53.24], Kursk: [36.19, 51.73],
   Belgorod: [36.59, 50.6], Rostov: [39.72, 47.23], Voronezh: [39.2, 51.66], Kaliningrad: [20.51, 54.71], Budapest: [19.04, 47.5],
   Tallinn: [24.75, 59.44], Helsinki: [24.94, 60.17], "St Petersburg": [30.32, 59.94], Mariupol: [37.55, 47.1], Luhansk: [39.3, 48.57],
-  "Tel Aviv": [34.78, 32.08], Jerusalem: [35.21, 31.77], Haifa: [34.99, 32.79], Ashkelon: [34.57, 31.67], Beersheba: [34.79, 31.25], Beirut: [35.5, 33.89],
-  Sidon: [35.37, 33.56], "El Arish": [33.8, 31.13], Amman: [35.93, 31.95], Safed: [35.5, 32.96], Damascus: [36.29, 33.51], Cairo: [31.24, 30.04],
+  Amman: [35.93, 31.95], Damascus: [36.29, 33.51], Cairo: [31.24, 30.04],
   Riyadh: [46.72, 24.69], Jeddah: [39.17, 21.49], Abha: [42.5, 18.22], "Al Mukalla": [49.12, 14.54], Sayun: [48.79, 15.94], Djibouti: [43.15, 11.59],
   Asmara: [38.93, 15.32], Muscat: [58.4, 23.6], Baghdad: [44.37, 33.31], Ankara: [32.86, 39.93], Istanbul: [28.98, 41.01] };
 const T = Object.fromEntries(Object.entries(towns).map(([k, [lon, lat]]) => [k, px(lon, lat).map(v => +v.toFixed(2))]));

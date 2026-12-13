@@ -22,7 +22,7 @@ export async function loadPoints() {
 }
 // (two towns are neighbours within about 45 km of each other)
 export function neighbours(P) {
-  // (each front at its own scale: Gaza's towns a few km apart, Yemen's a day's drive — FRONT.near, in degrees)
+  // (each front at its own scale: Yemen's towns a day's drive apart — FRONT.near, in degrees)
   const lat = FRONT.lat || 48, near = FRONT.near || 0.62, d = (a, b) => Math.hypot((a.at[0] - b.at[0]) * Math.cos(lat * Math.PI / 180), a.at[1] - b.at[1]);
   if (FRONT_ID === "east") return Object.fromEntries(P.map(a => [a.id, P.filter(b => b !== a && d(a, b) < near).map(b => b.id)]));
   // (the newer fronts' towns are close-packed at the border and spread out behind it: each joined to those within reach

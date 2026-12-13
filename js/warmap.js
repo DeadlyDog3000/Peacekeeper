@@ -47,41 +47,19 @@ const EAST_SECTORS = [
 // the newer fronts: their sectors, and how their map is drawn. lands: the countries the ground is coloured over (each
 // patch the side of the town nearest it, within reach degrees); G the grid; the labels, rivers and the views
 const MAPS = {
-  levant: { lands: ["Israel", "Gaza", "Lebanon"], field: ["Israel", "Gaza", "Lebanon"], taken: ["Gaza", "Lebanon"], reach: 0.2, G: { lon0: 34.15, lat0: 29.45, d: 0.008, nx: 320, ny: 660 },
-    rivers: [[2, [[35.85, 33.72], [35.72, 33.55], [35.62, 33.43], [35.56, 33.34], [35.46, 33.32], [35.34, 33.33], [35.24, 33.34]]], [2, [[35.63, 33.25], [35.62, 33.05], [35.6, 32.88], [35.57, 32.72], [35.56, 32.4], [35.53, 32.0], [35.55, 31.76]]]],
-    major: ["jabalia", "rimal", "khan_younis", "rafah", "tyre", "nabatieh", "bint_jbeil", "sidon", "beirut", "baalbek", "tel_aviv", "haifa", "beersheba", "kiryat_shmona", "sderot"],
-    big: [37.45, 32.6, 430], mini: [35.4, 32.6, 200] },
   yemen: { lands: ["Yemen", "Saudi Arabia"], field: ["Yemen"], taken: ["Yemen"], reach: 1.3, G: { lon0: 41.6, lat0: 12.0, d: 0.03, nx: 388, ny: 250 },
     rivers: [], major: ["sanaa", "marib", "aden", "taiz", "hodeidah", "saada", "najran", "jizan", "ibb", "mukalla", "abha"], big: [47.0, 15.5, 380], mini: [46.0, 15.5, 260] },
 };
 // the nations on the one map, each in its colour (your own drawn the brighter), their enemies in red
-const NATION_LAND = { Ukraine: "n-ua", Israel: "n-il", Yemen: "n-ye", "Saudi Arabia": "n-sa", Russia: "foe", Belarus: "foe", Gaza: "foe", Lebanon: "foe" };
-const MINE = { ua: ["Ukraine"], il: ["Israel"], ye: ["Yemen"], sa: ["Saudi Arabia"] }[NATION] || [];
-// (the Middle East's names, small: the fronts there are looked at close)
-const FINE_NAMES = [["ISRAEL", 34.9, 30.6], ["GAZA", 34.1, 31.45], ["LEBANON", 35.95, 34.05], ["SYRIA", 37.4, 33.6], ["JORDAN", 36.6, 31.0], ["EGYPT", 32.4, 29.6], ["WEST BANK", 35.27, 32.0],
+const NATION_LAND = { Ukraine: "n-ua", Yemen: "n-ye", "Saudi Arabia": "n-sa", Russia: "foe", Belarus: "foe" };
+const MINE = { ua: ["Ukraine"], ye: ["Yemen"], sa: ["Saudi Arabia"] }[NATION] || [];
+// (the Middle East's names, small: the front there is looked at close)
+const FINE_NAMES = [
   ["YEMEN", 47.8, 15.0], ["SAUDI ARABIA", 45.6, 20.5], ["OMAN", 54.6, 19.0], ["ERITREA", 38.6, 15.8], ["DJIBOUTI", 42.4, 11.3], ["IRAQ", 43.5, 32.8],
-  ["RED SEA", 39.6, 19.5, "sea"], ["GULF OF ADEN", 47.6, 12.6, "sea"], ["MEDITERRANEAN SEA", 31.0, 33.6, "sea"], ["ARABIAN SEA", 55.0, 14.5, "sea"]];
+  ["RED SEA", 39.6, 19.5, "sea"], ["GULF OF ADEN", 47.6, 12.6, "sea"], ["ARABIAN SEA", 55.0, 14.5, "sea"]];
 const MAP = MAPS[FRONT_ID] || null;
 // the newer fronts' sectors: as the east's, the deep ones opened as the line beside them is pushed past 65
 const FRONT_SECTORS = {
-  levant: [
-    { id: "gaza_north", name: "NORTHERN GAZA", at: [34.52, 31.55], hold: 22, text: "Beit Hanoun, Beit Lahia and the Jabalia camp: dense concrete blocks, tunnel shafts under the rubble." },
-    { id: "gaza_city", name: "GAZA CITY", at: [34.46, 31.51], hold: 14, text: "The city's districts block by block: high-rises, narrow streets, every floor a firing position." },
-    { id: "gaza_central", name: "CENTRAL CAMPS", at: [34.39, 31.43], hold: 18, text: "Nuseirat, Bureij and Maghazi: crowded camps of flat-roofed houses between the orchards." },
-    { id: "khan_younis", name: "KHAN YOUNIS", at: [34.32, 31.34], hold: 16, text: "The south's biggest town, and the farmland to its east: greenhouses, sand and low walls." },
-    { id: "rafah", name: "RAFAH", at: [34.25, 31.28], hold: 20, text: "The border with Egypt: the corridor along it, and the tunnels under it." },
-    { id: "leb_west", name: "WESTERN SECTOR", at: [35.23, 33.1], hold: 30, text: "The coast road at Naqoura and the hills above it: limestone ridges, olive groves and bunkers in the scrub." },
-    { id: "leb_central", name: "CENTRAL SECTOR", at: [35.44, 33.1], hold: 26, text: "Bint Jbeil and Maroun al-Ras on their hilltops: stone villages, terraces and anti-tank teams on every ridge." },
-    { id: "leb_east", name: "EASTERN SECTOR", at: [35.56, 33.26], hold: 28, text: "The Khiam plain and the villages along the border fence, overlooked from the Marjayoun heights." },
-    { id: "tyre", name: "TYRE", at: [35.24, 33.25], hold: 6, deep: ["leb_west", "leb_central"], text: "The coast city and the orchards round it: launch sites hidden in the groves." },
-    { id: "nabatieh", name: "NABATIEH", at: [35.49, 33.37], hold: 6, deep: ["leb_east", "leb_central"], text: "The market town north of the Litani: depots and command posts in the hills." },
-    { id: "sidon", name: "SIDON & JEZZINE", at: [35.45, 33.6], hold: 4, text: "The coast city and the mountain road above it: orchards, old stone towns and the pine-covered ridges." },
-    { id: "beirut", name: "BEIRUT", at: [35.52, 33.83], hold: 3, text: "The capital's southern suburbs: tower blocks shoulder to shoulder, and the hills behind." },
-    { id: "bekaa", name: "THE BEKAA", at: [36.0, 33.9], hold: 4, text: "The high valley between the mountain ranges: farms, depots and the roads to the border." },
-    { id: "negev", name: "THE NEGEV", at: [34.7, 31.4], hold: 96, text: "The towns of the south: open farmland, dunes and the desert beyond Beersheba." },
-    { id: "coast", name: "THE COAST", at: [34.8, 32.0], hold: 98, text: "The coastal plain: cities, highways and orange groves between the dunes and the hills." },
-    { id: "galilee", name: "THE GALILEE", at: [35.3, 32.85], hold: 94, text: "The north: hill towns, forests and the valleys down to the Sea of Galilee." },
-  ],
   yemen: [
     { id: "marib", name: "MARIB", at: [45.2, 15.3], hold: 52, text: "The oil city in the desert, held through years of attack: trenches across the sand and the dams' valley." },
     { id: "jawf", name: "AL-JAWF", at: [44.8, 16.1], hold: 24, text: "Open desert and dry wadis north of Marib: technicals racing across the flats." },
@@ -208,13 +186,12 @@ const path = pts => pts.map(([lon, lat], i) => (i ? "L" : "M") + px(lon, lat).ma
 const OTHERS = {
   east: { points: "data/points.json", clip: ["Ukraine"], lat: 48, G: { lon0: 22, lat0: 44.2, d: 0.05, nx: 372, ny: 168 }, colour: "ua",
     state: () => { try { const w = JSON.parse(localStorage.getItem("peacekeeper.war") || "null"); if (w && w.points) return w.points; } catch {} return own("peacekeeper.solowar"); } },
-  levant: { points: "data/points-levant.json", clip: ["Israel", "Gaza", "Lebanon"], lat: 32, G: MAPS.levant.G, colour: "il", state: () => own("peacekeeper.solowar.il") },
   yemen: { points: "data/points-yemen.json", clip: ["Yemen"], lat: 15, G: MAPS.yemen.G, colour: "ye",
     state: () => { const a = solo("peacekeeper.solowar.ye"), b = solo("peacekeeper.solowar.sa"); return ((a && b ? (a.last > b.last ? a : b) : a || b) || {}).own; } },
 };
 const solo = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 const own = k => (solo(k) || {}).own;
-const HATCH = { ua: ["rgba(45,115,215,.34)", "rgba(140,205,255,.45)"], il: ["rgba(40,160,180,.34)", "rgba(120,225,235,.45)"], ye: ["rgba(190,140,40,.34)", "rgba(240,200,110,.45)"], sa: ["rgba(40,150,90,.34)", "rgba(120,220,150,.45)"] };
+const HATCH = { ua: ["rgba(45,115,215,.34)", "rgba(140,205,255,.45)"], ye: ["rgba(190,140,40,.34)", "rgba(240,200,110,.45)"], sa: ["rgba(40,150,90,.34)", "rgba(120,220,150,.45)"] };
 // (one front's ground: every cell of its grid to the town nearest it, the side of that town; the fill a run of cells to
 // a row, the line every edge between the sides, rounded off)
 function frontGround(O, P, own) {
@@ -270,7 +247,7 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   const land = el("clipPath", { id: "landClip" + (big ? "B" : "S") }, defs); el("path", { d: ukr.d }, land); el("path", { d: rus.d }, land);
   const hatchB = el("pattern", { id: "hatchB", width: 7, height: 7, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
   // (our ground hatched in our nation's colour)
-  const [hf, hl] = { il: ["rgba(40,160,180,.42)", "rgba(120,225,235,.35)"], ye: ["rgba(190,140,40,.42)", "rgba(240,200,110,.35)"], sa: ["rgba(40,150,90,.42)", "rgba(120,220,150,.35)"] }[NATION] || ["rgba(40,90,170,.42)", "rgba(130,180,255,.35)"];
+  const [hf, hl] = { ye: ["rgba(190,140,40,.42)", "rgba(240,200,110,.35)"], sa: ["rgba(40,150,90,.42)", "rgba(120,220,150,.35)"] }[NATION] || ["rgba(40,90,170,.42)", "rgba(130,180,255,.35)"];
   el("rect", { width: 7, height: 7, fill: hf }, hatchB); el("line", { x1: 0, y1: 0, x2: 0, y2: 7, stroke: hl, "stroke-width": 1.2 }, hatchB);
   // (the enemy's ground, for the line's teeth: drawn only on their side of it, as a front line is on a staff map)
   const tc = el("clipPath", { id: "theirsClip" + (big ? "B" : "S") }, defs), tcp = el("path", {}, tc);
@@ -305,7 +282,7 @@ export function buildMap(host, { big = false, onHover, onPick } = {}) {
   const CAPS = new Set(["Jerusalem", "Beirut", "Amman", "Damascus", "Djibouti", "Cairo", "Riyadh", "Ankara", "Baghdad", "Muscat", "Asmara", "Kyiv", "Moscow", "Warsaw", "Minsk", "Berlin", "Vilnius", "Riga", "Bucharest", "Chisinau", "Budapest", "Tallinn", "Helsinki"]);
   // (on the big map, the towns a sector already names are left to the sector)
   const towns = [];
-  const show = big ? Object.keys(TOWNS) : MAP ? ["Jerusalem", "Beirut", "Amman", "Damascus", "Cairo", "Riyadh", "Djibouti", "Al Mukalla", "Tel Aviv", "Haifa"] : ["Kyiv", "Moscow", "Warsaw", "Minsk", "Kharkiv", "Odesa", "Dnipro"];
+  const show = big ? Object.keys(TOWNS) : MAP ? ["Amman", "Damascus", "Cairo", "Riyadh", "Djibouti", "Al Mukalla"] : ["Kyiv", "Moscow", "Warsaw", "Minsk", "Kharkiv", "Odesa", "Dnipro"];
   for (const n of show) {
     if (big && POINTS.some(p => p.name === n.toUpperCase())) continue;   // (a town of the front labels itself)
     const [x, y] = TOWNS[n], g = el("g", { class: "town" + (CAPS.has(n) ? " cap" : ""), "data-at": `translate(${x},${y})`, transform: `translate(${x},${y})` }, world); towns.push(g);

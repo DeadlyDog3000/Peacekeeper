@@ -9,7 +9,6 @@ export const CAMOS = {
   flecktarn: { name: "FLECK",          base: "#7a7a57", spots: ["#4a5530", "#2a2a1e", "#6d4d32", "#5d6b3c"], kind: "fleck" },
   // (the newer fronts' cloth: the IDF's plain olive, the old woodland four-colour and the desert three-colour the Gulf's
   //  armies and Yemen's wear, and the plain olive and khaki of irregulars)
-  idf:      { name: "IDF OLIVE",         base: "#5c5a40", spots: [], kind: "plain" },
   woodland: { name: "WOODLAND",          base: "#6f6b4b", spots: ["#3f4a2c", "#2a2620", "#6b5034"], kind: "blob" },
   desert:   { name: "DESERT",            base: "#c4ab80", spots: ["#9e8160", "#b39a72", "#d8c6a2"], kind: "blob" },
   olive:    { name: "OLIVE DRAB",        base: "#55553d", spots: [], kind: "plain" },

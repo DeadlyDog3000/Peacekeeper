@@ -1,16 +1,25 @@
 [
  {
+  "v": "0.3.38",
+  "date": "2026-12-13",
+  "title": "Two fronts: Ukraine and Yemen",
+  "notes": [
+   "The war is fought on two fronts: the Eastern Front for Ukraine, and the Yemen front for Yemen or Saudi Arabia",
+   "A career started on any other front carries on as Ukraine's; your Ukrainian career is untouched"
+  ]
+ },
+ {
   "v": "0.3.37",
   "date": "2026-12-13",
-  "title": "New fronts: Israel, Gaza and Lebanon, and Yemen",
+  "title": "New front: Yemen",
   "notes": [
-   "Choose your nation from the button under PEACEKEEPER: Ukraine on the Eastern Front, Israel on the Gaza & Lebanon front, or Yemen or Saudi Arabia on the Yemen front",
+   "Choose your nation from the button under PEACEKEEPER: Ukraine on the Eastern Front, or Yemen or Saudi Arabia on the Yemen front",
    "Each nation is a career of its own: its own money, guns, squad, kit and war. What you earn for one stays with it, so a new nation starts from scratch",
-   "Each army goes to war in its own uniform and with its own issued guns: the IDF in olive with the M4 and Glock, Yemen's government forces in woodland with the AKM and Makarov, Saudi land forces in desert with the G3 and Glock",
-   "The new fronts are co-op against AI fighters, who wear balaclavas and shemaghs, chest rigs and mixed camouflage",
-   "One war map for all of it, from Ukraine down to the Gulf of Aden: it opens on your own front, and you can pan to the others and see what's held and what's lost on each. Every nation has its own colour",
-   "The fighting isn't held at the borders: towns across all of Israel, Lebanon, Yemen and southern Saudi Arabia can be fought for, so a front can roll deep either way",
-   "New battlegrounds: flat-roofed concrete and mud-brick houses with water tanks on the roofs, palms, acacias and scrub, from Gaza's streets to Lebanon's hills and Yemen's highlands, desert and coast",
+   "Each army goes to war in its own uniform and with its own issued guns: Yemen's government forces in woodland with the AKM and Makarov, Saudi land forces in desert with the G3 and Glock",
+   "The Yemen front is co-op against AI fighters, who wear balaclavas and shemaghs, chest rigs and mixed camouflage",
+   "One war map for all of it, from Ukraine down to the Gulf of Aden: it opens on your own front, and you can pan to the other and see what's held and what's lost. Every nation has its own colour",
+   "The fighting isn't held at the borders: towns across all of Yemen and southern Saudi Arabia can be fought for, so the front can roll deep either way",
+   "New battlegrounds: flat-roofed concrete and mud-brick houses with water tanks on the roofs, palms, acacias and scrub, across Yemen's highlands, desert and coast",
    "Fixed: a battle could freeze when its squad tried to find a way round some kinds of tree"
   ]
  },

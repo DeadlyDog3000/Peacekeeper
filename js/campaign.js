@@ -15,7 +15,7 @@ import { nk, NATION, ARMOURY } from "./nation.js";
 
 const KEY = nk("peacekeeper.profile");   // (each nation its own career: nation.js)
 // the guns each nation issues free (the rest are bought), the first the squad's too
-export const ISSUE = { ua: ["m4", "pistol"], il: ["m4", "glock"], ye: ["akm", "makarov"], sa: ["g3", "glock"] }[NATION] || ["m4", "pistol"];
+export const ISSUE = { ua: ["m4", "pistol"], ye: ["akm", "makarov"], sa: ["g3", "glock"] }[NATION] || ["m4", "pistol"];
 const MAN_ISSUE = ISSUE[0];
 export const PRICE = {
   gun: { m4: 0, pistol: 0, makarov: 200, glock: 400, grach: 550, deagle: 1200, akm: 700, ak12: 1300, vityaz: 900, l85: 1100, g3: 1600, mp133: 800, saiga: 1500, mosin: 600, svd: 2600, rpg7: 3500 },
@@ -52,8 +52,7 @@ export const PAY = { kill: 25, head: 15, survivor: 150, squad: 15 };   // (a kil
 export const SQUAD_MAX = 6;
 // (how many men he may lead: one to begin with, and a place more for every battle won, up to six)
 export const squadCap = (p = load()) => Math.min(SQUAD_MAX, 1 + (p.won || 0));
-const NAMES = { il: ["COHEN", "LEVI", "MIZRAHI", "PERETZ", "BITON", "DAHAN", "AVRAHAM", "FRIEDMAN", "AZULAI", "KATZ", "YOSEF", "AMAR", "OHANA", "HADAD", "SHAPIRO", "GOLAN"],
-  ye: ["AL-HADDAD", "SALEH", "AL-AHMAR", "BAWAZIR", "AL-YAFII", "QASSEM", "NASSER", "AL-AMRI", "HUSSEIN", "ABDULLAH", "AL-MAQTARI", "SAEED", "AL-ZUBAIDI", "MANSOUR", "AL-SHAMI", "YAHYA"],
+const NAMES = { ye: ["AL-HADDAD", "SALEH", "AL-AHMAR", "BAWAZIR", "AL-YAFII", "QASSEM", "NASSER", "AL-AMRI", "HUSSEIN", "ABDULLAH", "AL-MAQTARI", "SAEED", "AL-ZUBAIDI", "MANSOUR", "AL-SHAMI", "YAHYA"],
   sa: ["AL-OTAIBI", "AL-QAHTANI", "AL-GHAMDI", "AL-HARBI", "AL-SHAMMARI", "AL-DOSARI", "AL-ZAHRANI", "AL-MUTAIRI", "AL-ANAZI", "AL-SUBAIE", "AL-SHEHRI", "AL-ASMARI", "AL-JOHANI", "AL-MALKI", "AL-BUQAMI", "AL-RASHEED"] }[NATION] || ["HAWK", "MILLER", "REYES", "KOVAL", "OKAFOR", "TANAKA", "BRANDT", "MORAN", "SILVA", "NOWAK", "DUBOIS", "ASANTE", "PARK", "HALE", "IVANOV", "QUINN"];
 const FACES = ["soldier2", "soldier3", "soldier4", "soldier5", "soldier6", "soldier7", "soldier8", "soldier9"];
 

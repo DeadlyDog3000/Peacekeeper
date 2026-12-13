@@ -1,19 +1,15 @@
 // PEACEKEEPER — the flags, as they look after months at the front: the colours gone dull and faded, dirt and soot worked
 // into them, stains, and (cloth) a frayed, ripped fly edge with holes through it; (paint) chipped down to the metal.
-//   flagCanvas(k, kind)   k "ua", "ru", "il", "ye" or "sa"; kind "cloth" (an antenna flag), "patch" (a sewn shoulder patch), "paint"
+//   flagCanvas(k, kind)   k "ua", "ru", "ye" or "sa"; kind "cloth" (an antenna flag), "patch" (a sewn shoulder patch), "paint"
 // Seeded, so every copy of one kind looks the same.
 const MUTED = {
   ua: ["#3f5a72", "#a8955a"],                 // the blue gone slate, the yellow gone mustard
   ru: ["#b9b5a8", "#3a4566", "#7c3a31"],      // the white gone grey, the blue dark, the red brick
-  il: ["#c9c5b8"],                            // (white, its blue stripes and the star drawn on it below)
   ye: ["#7c3a31", "#bcb7aa", "#2b2b29"],      // red, white, black
   sa: ["#335a3e"],                            // (green, the palm and the crossed swords drawn on it below)
 };
-// the emblems the bands don't make: Israel's stripes and star, Saudi Arabia's palm over two crossed swords
+// the emblem the bands don't make: Saudi Arabia's palm over two crossed swords
 function emblem(k, x, w, h) {
-  if (k === "il") { x.fillStyle = "#38557c"; x.fillRect(0, h * 0.1, w, h * 0.15); x.fillRect(0, h * 0.75, w, h * 0.15);
-    x.strokeStyle = "#38557c"; x.lineWidth = Math.max(1.5, h * 0.045); const cx = w / 2, cy = h / 2, r = h * 0.2;
-    for (const a0 of [-Math.PI / 2, Math.PI / 2]) { x.beginPath(); for (let i = 0; i < 3; i++) { const a = a0 + i * Math.PI * 2 / 3; x[i ? "lineTo" : "moveTo"](cx + Math.cos(a) * r, cy + Math.sin(a) * r); } x.closePath(); x.stroke(); } }
   if (k === "sa") { const cx = w / 2, cy = h * 0.42, u = h / 100; x.strokeStyle = x.fillStyle = "#d6d1c2"; x.lineCap = "round";
     x.lineWidth = 3.2 * u; x.beginPath(); x.moveTo(cx, cy + 22 * u); x.lineTo(cx, cy - 12 * u); x.stroke();
     x.lineWidth = 2.4 * u; for (let i = 0; i < 7; i++) { const a = Math.PI * (0.08 + i * 0.14); x.beginPath(); x.moveTo(cx, cy - 12 * u); x.quadraticCurveTo(cx - Math.cos(a) * 14 * u, cy - 12 * u - Math.sin(a) * 18 * u, cx - Math.cos(a) * 24 * u, cy - 12 * u - Math.sin(a) * 6 * u); x.stroke(); }

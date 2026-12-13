@@ -417,9 +417,9 @@ body:not(:has(#pMap.on)) #alerts, body:has(#warMap.on) #alerts { display: none; 
 #nationBox small { display: block; margin-top: 2px; font-size: 10px; letter-spacing: .12em; color: rgba(233,237,244,.5); }
 #nationBox em { font-style: normal; font-size: 11px; letter-spacing: .14em; text-align: right; color: rgba(233,237,244,.8); }
 /* the nations on the one war map, each its own colour; yours drawn the brighter */
-.land.n-ua { fill: #1b2f48; stroke: #4a79ac; } .land.n-il { fill: #153a44; stroke: #3d9fb1; } .land.n-ye { fill: #362d16; stroke: #a7853a; } .land.n-sa { fill: #16372a; stroke: #4a9466; }
+.land.n-ua { fill: #1b2f48; stroke: #4a79ac; } .land.n-ye { fill: #362d16; stroke: #a7853a; } .land.n-sa { fill: #16372a; stroke: #4a9466; }
 .land.foe { fill: #301614; stroke: #6e2c22; } .land.mine { stroke-width: 1.6; }
 .cname.fine { font-size: 3px; letter-spacing: .25em; opacity: 0; } svg.zin .cname.fine { opacity: 1; } .zin2 .cname:not(.fine) { opacity: 0; } .zin2 .cname.fine { opacity: 1; }
 #bigMap .cname.fine { font-size: 2.6px; } .cname.fine.sea { fill: rgba(120,160,210,.3); }
-[data-nation="il"] .k.allied { background: rgba(61,159,177,.6); } [data-nation="ye"] .k.allied { background: rgba(167,133,58,.6); } [data-nation="sa"] .k.allied { background: rgba(74,148,102,.6); }
+[data-nation="ye"] .k.allied { background: rgba(167,133,58,.6); } [data-nation="sa"] .k.allied { background: rgba(74,148,102,.6); }
 .front.other { stroke-width: 1.4; opacity: .75; filter: none; }
