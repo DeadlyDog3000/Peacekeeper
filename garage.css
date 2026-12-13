@@ -1,0 +1,20 @@
+/* the garage (js/garage.js): the gunsmith's screen (smith.css), with the vehicles over the parts, slot tabs, the A/B table */
+.gg .gs-left { width: 340px; }
+.gg .gg-cars { flex: none; max-height: 38%; }
+.gg .gg-parts { flex: 1; min-height: 0; max-height: none; }
+.gg .gg-car { min-height: 0; padding: 9px 12px 10px; }
+.gg-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 0 4px; flex: none; }
+.gg-tabs button { flex: 1 0 auto; padding: 7px 9px; font: inherit; font-size: 10.5px; letter-spacing: .16em; color: rgba(233,237,244,.7); background: rgba(8,12,20,.85); border: 0; border-bottom: 1.5px solid transparent; cursor: pointer; }
+.gg-tabs button:hover { color: #fff; } .gg-tabs button.on { color: var(--gold); border-bottom-color: var(--gold); }
+.gg .gg-part { min-height: 0; padding-right: 92px; }
+.gg-sw { float: left; width: 26px; height: 26px; margin: 2px 10px 0 0; border: 1px solid rgba(255,255,255,.35); }
+.gg-note { margin: 10px 14px; font-size: 12px; line-height: 1.5; color: rgba(233,237,244,.6); letter-spacing: .04em; }
+.gg-cart .gs-buy { flex-wrap: wrap; } .gg-cart .gs-buy button { flex: 1 0 100%; }
+.gg-cart .gs-buy button:disabled { opacity: .45; cursor: default; }
+.gg-stats { position: absolute; right: 18px; bottom: 18px; width: min(560px, calc(100% - 720px)); min-width: 380px; z-index: 2; background: rgba(8,12,20,.86); padding: 6px 0; }
+.gg-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr; padding: 6px 16px; font-size: 12px; letter-spacing: .08em; border-bottom: 1px solid rgba(200,210,230,.12); }
+.gg-row span { color: rgba(233,237,244,.6); } .gg-row b { font-weight: 500; } .gg-row b.up { color: #8fd17a; } .gg-row b.down { color: #ff8a7a; }
+.gg-row.gg-hd b { font-size: 10px; letter-spacing: .18em; color: rgba(233,237,244,.55); }
+.gg-wait { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font-size: 13px; letter-spacing: .3em; color: rgba(233,237,244,.6); opacity: 0; transition: opacity .2s; pointer-events: none; }
+.gg-wait.on { opacity: 1; }
+@media (max-width: 1100px) { .gg-stats { left: 360px; right: 10px; width: auto; min-width: 0; } }

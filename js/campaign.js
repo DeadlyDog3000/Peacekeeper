@@ -11,6 +11,7 @@
 //   orders    the contracts on offer for the next battle: what to do, how hard, what it pays
 import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt } from "./arms.js";
 import { EXTRA_PRICE } from "./parts.js";
+import * as VK from "./vkit.js";
 import { nk, NATION, ARMOURY } from "./nation.js";
 
 const KEY = nk("peacekeeper.profile");   // (each nation its own career: nation.js)
@@ -38,7 +39,7 @@ export const levelOf = xp => { let n = 1; while (n < LEVEL_MAX && xp >= xpFor(n 
 export const xpNow = (p = load()) => p.xp || 0;
 export const level = (p = load()) => levelOf(xpNow(p));
 export const GUN_LEVEL = { m4: 1, pistol: 1, makarov: 1, glock: 2, grach: 3, deagle: 5, mosin: 1, akm: 2, mp133: 2, vityaz: 3, l85: 4, ak12: 5, saiga: 6, g3: 7, svd: 9, rpg7: 10 };
-export const VEHICLE_LEVEL = { jeep: 2, jeepA: 4, bird: 6, heli: 8, tank: 12 };
+export const VEHICLE_LEVEL = { pickup: 1, jeep: 2, m113: 5, bird: 6, heli: 8, tank: 12 };
 export const shortBy = need => Math.max(0, (need || 1) - level());
 export const markUp = need => Math.min(2.5, 1 + 0.25 * shortBy(need));
 const round50 = v => Math.round(v / 50) * 50;
@@ -246,11 +247,26 @@ export function wear(slot, id) {
 // the vehicles: bought once and yours for good. One destroyed is a wreck at the motor pool, put right for money (a
 // third of its price) before it can be called in again
 export const VEHICLES = { bird: { name: "THE LITTLE BIRD", price: 7000 }, tank: { name: "THE TANK", price: 30000 }, heli: { name: "THE BLACK HAWK", price: 18000 },
-  jeep: { name: "THE HUMVEE", price: 3500 }, jeepA: { name: "THE ARMOURED HUMVEE", price: 5500 } };
+  jeep: { name: "THE HUMVEE", price: 3500 }, pickup: { name: "THE PICKUP", price: 1600 }, m113: { name: "THE M113", price: 9000 } };
 // (saves from before: one lost then is still yours, wrecked)
 function vehicleBook() { const p = load(); p.vehicles = p.vehicles || {}; p.wrecked = p.wrecked || {};
   if (p.lostVehicles) { for (const k in p.lostVehicles) if (p.lostVehicles[k]) { p.vehicles[k] = true; p.wrecked[k] = true; } delete p.lostVehicles; save(); }
+  // (from before the garage: the armoured Humvee was a Humvee of its own. Whoever had either has the one Humvee now,
+  //  with the gun it had — and the shield, for the armoured one's owner — bought and fitted; wrecked only if every one
+  //  they had was)
+  if (!p.vkit) { p.vkit = { owned: {}, fit: {} }; const J = p.vehicles.jeep, A = p.vehicles.jeepA;
+    if (J || A) { p.vehicles.jeep = true; p.vkit.owned.jeep = A ? ["m2", "m2s"] : ["m2"]; p.vkit.fit.jeep = { gun: A ? "m2s" : "m2" };
+      if ((!J || p.wrecked.jeep) && (!A || p.wrecked.jeepA)) p.wrecked.jeep = true; else delete p.wrecked.jeep; }
+    delete p.vehicles.jeepA; delete p.wrecked.jeepA; save(); }
   return p; }
+// ---- the garage: the parts bought for each vehicle (yours for good) and what each has fitted (vkit.js)
+export const vehicleFit = k => VK.full(k, (vehicleBook().vkit.fit || {})[k]);
+export const ownsPart = (k, slot, id) => { const q = VK.part(k, slot, id); return !!q && (q.price === 0 || ((vehicleBook().vkit.owned || {})[k] || []).includes(slot + ":" + id) || ((vehicleBook().vkit.owned || {})[k] || []).includes(id)); };
+export const partPrice = (k, slot, id) => { const q = VK.part(k, slot, id); return q ? round50(q.price * DEAR) : 0; };
+// (buy what the list has that isn't yours yet, all or none; then fit the whole fit, if every part of it is yours)
+export function buyParts(k, list) { const p = vehicleBook(), need = list.filter(([s, id]) => !ownsPart(k, s, id)), c = need.reduce((a, [s, id]) => a + partPrice(k, s, id), 0);
+  if (p.money < c) return false; p.money -= c; const o = p.vkit.owned[k] = p.vkit.owned[k] || []; for (const [s, id] of need) o.push(s + ":" + id); save(); return true; }
+export function fitVehicle(k, fit) { const f = VK.full(k, fit); for (const s in f) if (!ownsPart(k, s, f[s])) return false; const p = vehicleBook(); p.vkit.fit[k] = f; save(); return true; }
 export const ownsVehicle = k => !!vehicleBook().vehicles[k];
 export const vehicleWrecked = k => !!vehicleBook().wrecked[k];
 export const vehiclePrice = k => round50(VEHICLES[k].price * DEAR * markUp(VEHICLE_LEVEL[k]));

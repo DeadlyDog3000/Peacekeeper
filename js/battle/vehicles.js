@@ -7,6 +7,7 @@
 //   hawk()   -> { g, rotor, tail, tailAxis, seats, doors, ropes }   the UH-60, yours
 //   jeep(a)  -> { g, wheels, mount, elev, muzzle, gunner, seats }  the M1151 Humvee, a: with the gunner's shield
 import * as THREE from "three";
+import * as VK from "../vkit.js";
 import { flagCanvas } from "../flags.js";
 import { ME as NAT } from "../nation.js";
 // (ours carry our nation's flag; a flag of null is none: the newer fronts' enemy fly none)
@@ -26,7 +27,7 @@ export async function loadVehicles(threats = []) {
   if (threats.includes("heli")) jobs.push(load("heli", "models/vehicles/mi8.glb"));
   // (your own: the Black Hawk and the Humvees, in the motor pool)
   if (threats.includes("hawk")) jobs.push(load("hawk", "models/vehicles/uh60.glb"));
-  if (threats.includes("jeep")) jobs.push(load("jeep", "models/vehicles/humvee.glb"), load("jeepA", "models/vehicles/humvee_armoured.glb"));
+  if (threats.includes("jeep")) jobs.push(load("jeep", "models/vehicles/humvee_kit.glb"), load("pickup", "models/vehicles/pickup.glb"), load("m113", "models/vehicles/m113.glb"));
   await Promise.all(jobs);
 }
 export const hasModel = k => !!T[k];
@@ -112,7 +113,8 @@ export function bird(flag = OURS) {
   const fm = new THREE.MeshStandardMaterial({ visible: !!flag, map: flagTex(flag), roughness: 0.75, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2 });
   for (const sx of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.29), fm); f.position.set(0.215 * sx, 2.06, -2.7); f.rotation.y = sx * Math.PI / 2; g.add(f); }
   shadows(g);
-  return { g, rotor, tail, tailAxis: new THREE.Vector3(1, 0, 0), seats, ropes };
+  seeThrough(g);
+  return { g, rotor, tail, tailAxis: new THREE.Vector3(1, 0, 0), pilot: pilotAt(at, find, "Seat"), seats, ropes };
 }
 
 // ---- the Black Hawk: the UH-60 (DeadlyDog's own, tools/blender/uh60.py), in metres, nose to +z. The main rotor's hub
@@ -135,29 +137,61 @@ export function hawk(flag = OURS) {
     const gun = sideGun(sx); gun.position.set(1.22 * sx, 1.55, 1.75); gun.scale.setScalar(0.85); g.add(gun);
   }
   shadows(g);
-  return { g, rotor, tail, tailAxis: new THREE.Vector3(0.940, -0.342, 0), seats, doors, ropes: doors.map(d => d.clone().add(new THREE.Vector3(Math.sign(d.x) * 0.4, 1.2, 0))) };
+  seeThrough(g);
+  return { g, rotor, tail, tailAxis: new THREE.Vector3(0.940, -0.342, 0), pilot: pilotAt(at, find, "PilotSeat"), seats, doors, ropes: doors.map(d => d.clone().add(new THREE.Vector3(Math.sign(d.x) * 0.4, 1.2, 0))) };
 }
 
-// ---- the Humvee: the M1151 (DeadlyDog's own, tools/blender/humvee.py), in metres, nose to +z; "armoured" with the
-// gunner's shield round the ring. The gun turns on Gun_Mount (about y) and lifts on Gun_Elev (about x); the wheels spin
-// about x, the front two steer about y
-export function jeep(armoured = false, flag = OURS) {
-  const S = armoured ? T.jeepA : T.jeep; if (!S) return null;
+// ---- the cars of the motor pool, as the garage fitted them (vkit.js): the Humvee (the M1151, tools/blender/humvee.py),
+// the pickup (pickup.py), the M113 (m113.py) — in metres, nose to +z. Each model carries every fitting under a Kit_
+// node; the fit shows its own and hides the rest, and paints her. The gun turns on Gun_Mount (about y) and lifts on
+// Gun_Elev (about x); the wheels spin about x, the front two steer about y (an M113's road wheels only spin)
+const CARS = {
+  jeep: { flag: [1.085, 1.3, -1.6], plated: 1.16, head: [0.72, 1.02, 2.26], tail: [0.86, 0.96, -2.26], r: 0.465, seats: ["Driver", "FR", "RL", "RR"] },
+  pickup: { flag: [0.94, 0.8, -0.3], plated: 0.99, head: [0.7, 0.88, 2.67], tail: [0.89, 0.95, -2.67], r: 0.38, seats: ["Driver", "FR", "RL", "RR"] },
+  m113: { flag: [1.345, 1.5, -0.6], plated: 1.405, head: [1.1, 1.22, 2.39], tail: [1.15, 1.6, -2.46], r: 0.3, seats: ["Driver"] },
+};
+const KIT_NODES = ["Kit_Pintle", "Kit_M2", "Kit_PKM", "Kit_Mk19", "Kit_Shield", "Kit_Mantlet", "Kit_Plates", "Kit_Heavy", "Kit_Slat", "Kit_Bumper", "Kit_Smoke", "Kit_Rack"];
+// glass you see through: the cab's inside, and whoever's sat in it, behind a faint tint and the sky's glint
+const GLASS = new Map();
+function seeThrough(g) {
+  g.traverse(o => {
+    if (!o.isMesh || !o.material) return; const m = o.material, nm = m.name || "";
+    if (!/glass|window|windshield|windscreen/i.test(nm)) return;
+    let t = GLASS.get(nm);
+    if (!t) { t = m.clone(); t.color.setHex(0x9fb4bc); t.transparent = true; t.opacity = 0.16; t.depthWrite = false; t.roughness = 0.03; t.metalness = 0.1; t.envMapIntensity = 1.6; t.side = THREE.DoubleSide; GLASS.set(nm, t); }
+    o.material = t; o.renderOrder = 2;
+  });
+}
+// where the pilot sits in a helicopter: the right-hand seat (three's loader drops the "." from "Seat.001")
+const pilotAt = (at, find, n) => { const nm = [n + ".001", n + "001", n].find(x => find(x)); const p = nm ? at(nm) : null; if (p) p.y += 0.06; return p; };
+export function car(k, fit, flag = OURS) {
+  const S = T[k], C0 = CARS[k]; if (!S || !C0) return null;
+  const f = VK.full(k, fit), kn = VK.nodes(k, f);
   const src = S.clone(true), g = new THREE.Group(); g.add(src); g.updateMatrixWorld(true);
   const find = name => { let o = null; src.traverse(n => { if (!o && n.name === name) o = n; }); return o; };
-  const wheels = ["FL", "FR", "RL", "RR"].map(n => { const o = find("Wheel_" + n); if (!o) return null;
-    // (each wheel on a knuckle of its own, so it can steer and spin without the two turns mixing)
-    const k = new THREE.Group(); k.position.copy(o.position); o.parent.add(k); o.position.set(0, 0, 0); k.add(o); return { k, w: o, front: n[0] === "F" }; }).filter(Boolean);
+  // (her fittings: the ones the fit has shown, the rest hidden)
+  src.traverse(n => { if (KIT_NODES.includes(n.name)) n.visible = kn.on.has(n.name); });
+  const wheels = []; src.traverse(o => { const w = /^Wheel_([A-Z0-9]+)$/.exec(o.name); if (w) wheels.push([o, w[1]]); });
+  // (each wheel on a knuckle of its own, so it can steer and spin without the two turns mixing)
+  const W = wheels.map(([o, n]) => { const kn_ = new THREE.Group(); kn_.position.copy(o.position); o.parent.add(kn_); o.position.set(0, 0, 0); kn_.add(o); return { k: kn_, w: o, front: n === "FL" || n === "FR" }; });
   const at = name => { const o = find(name); return o ? g.worldToLocal(o.getWorldPosition(new THREE.Vector3())) : new THREE.Vector3(); };
-  g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.name === "Glass") { o.material.transparent = true; o.material.opacity = 0.62; o.material.depthWrite = false; } } });
+  if (typeof tuneVehicle === "function") tuneVehicle(g, true); else g.traverse(o => { if (o.isMesh) o.material = o.material.clone(); });
+  // (glass see-through; the paint the garage chose)
+  const paint = (VK.PAINTS[f.paint] || {}).c;
+  g.traverse(o => { if (!o.isMesh) return; const m = o.material; if (m.name === "Paint" && paint != null) m.color.setHex(paint); });
   const fm = new THREE.MeshStandardMaterial({ visible: !!flag, map: flagTex(flag), roughness: 0.75, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (const sx of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26), fm); f.position.set(1.085 * sx, 1.3, -1.6); f.rotation.y = sx * Math.PI / 2; g.add(f); }
-  shadows(g);
-  // (the gunner up through the hatch: his chest at the gun, so his head and shoulders are over the roof)
+  const plated = f.armour === "plates" || f.armour === "heavy";
+  for (const sx of [1, -1]) {
+    const f_ = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26), fm); f_.position.set((plated ? C0.plated : C0.flag[0]) * sx, C0.flag[1], C0.flag[2]); f_.rotation.y = sx * Math.PI / 2; g.add(f_);
+    if (typeof navLight === "function") { navLight(g, C0.head[0] * sx, C0.head[1], C0.head[2], NAV.head, 0.055); navLight(g, C0.tail[0] * sx, C0.tail[1], C0.tail[2], NAV.red, 0.045); }
+  }
+  seeThrough(g); shadows(g);
+  // (the gunner up through the hatch or in the bed: his chest at the gun, so his head and shoulders are over it)
   const gp = at("Gunner"), ge = at("Gun_Elev"); gp.y = Math.max(gp.y, ge.y - 1.32);
-  return { g, wheels, mount: find("Gun_Mount"), elev: find("Gun_Elev"), muzzle: find("Muzzle"), gunner: gp,
-    seats: ["Driver", "FR", "RL", "RR"].map(n => at("Seat_" + n)), armoured };
+  return { g, kind: k, fit: f, wheels: W, wheelR: C0.r, mount: find("Gun_Mount"), elev: find("Gun_Elev"), muzzle: find(kn.muzzle) || find("Muzzle"), gunner: gp,
+    seats: C0.seats.map(n => at("Seat_" + n)), armoured: f.gun === "m2s" || f.gun === "mk19", hasGun: f.gun !== "none" };
 }
+export const jeep = (fit, flag = OURS) => car("jeep", fit, flag);
 
 // a flag as a texture (js/flags.js: faded, dirty, worn): "ru" the tricolour, "ua" the blue over yellow; kind "paint" for
 // one painted on a hull, "cloth" for one flown (ripped at the fly, holed: drawn with alphaTest)

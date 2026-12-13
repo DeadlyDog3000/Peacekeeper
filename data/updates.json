@@ -1,5 +1,18 @@
 [
  {
+  "v": "0.3.47",
+  "date": "2026-12-13",
+  "title": "The garage",
+  "notes": [
+   "GARAGE in the menu: buy the vehicles there, and fit your cars out the way the gunsmith fits a gun — turn her round, try each part on, see what it does to her, and buy it all at once",
+   "The armoured Humvee is gone: buy the plain one and put on her what you want — the roof .50 open or behind the gunner's shield, a Mk 19 grenade launcher, up-armour or the heavy kit, a slat cage that catches RPGs, a brush guard for ramming, smoke dischargers, stowage, and six paints",
+   "Two new vehicles: a pickup technical (cheap and fast, a PKM or a .50 on a pedestal in the bed) and the M113, a tracked carrier that takes eight and turns on the spot",
+   "The glass in the cars and the helicopters is clear now: you can see yourself at the wheel or the controls, and your squad in their seats",
+   "Aboard a vehicle no one holds his rifle: the gunner has his hands on the mounted gun and the rest sit with theirs stowed. Only on the Little Bird's benches, out in the open, do your men still shoot",
+   "Your old armoured Humvee comes over as a Humvee with the shielded .50 already fitted"
+  ]
+ },
+ {
   "v": "0.3.46",
   "date": "2026-12-13",
   "title": "Doors, gates and glass",

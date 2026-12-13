@@ -4,6 +4,7 @@ import * as C from "./campaign.js";
 import { gunIcon, openGunsmith } from "./gunsmith.js";
 import { openGear, gearIcon } from "./gearui.js";
 import { openArmoury } from "./armouryui.js";
+import { openGarage } from "./garage.js";
 import { paintCity } from "./city.js";
 import { CAMOS, camoCanvas } from "./camo.js";
 import { startMusic, setMusicVolume, renderMusic } from "./music.js";
@@ -324,11 +325,14 @@ function screen(kind) {
   const guns = soldierGuns(), done = () => { SCREEN.classList.remove("on", "clear"); document.body.classList.remove("screen"); SCREEN.innerHTML = ""; dressUp(); loadoutUI(); };
   SCREEN.classList.add("on"); document.body.classList.add("screen"); SCREEN.classList.toggle("clear", kind === "equipment" || kind === "radio");
   if (kind === "primary" || kind === "secondary") openGunsmith(SCREEN, { guns, slot: kind === "primary" ? "p" : "s", onChange: money, onBack: done });
+  else if (kind === "garage") openGarage(SCREEN, { onChange: money, onBack: done });
   else if (kind === "equipment" || kind === "radio") openGear(SCREEN, { page: kind, onChange: () => { money(); dressUp(); }, onBack: done,
     look: { camo: S.kit.camo, helmet: S.kit.helmet, camos: CAMOS, covers: COVERS, setCamo: k => { setCamo(k); save(); }, setHelmet: k => { setHelmet(k); save(); } } });
   else openArmoury(SCREEN, { guns, tab: "pack", onChange: money, onClose: done });
 }
 document.querySelectorAll(".lo-call").forEach(c => c.onclick = () => screen(c.dataset.go));
+// (the garage: from the tabs, over everything like the gunsmith)
+document.querySelectorAll(".tab[data-go]").forEach(c => c.onclick = () => screen(c.dataset.go));
 addEventListener("keydown", e => { if (e.key === "Escape" && SCREEN.classList.contains("on")) { const b = SCREEN.querySelector(".gs-back, [data-close]"); if (b) b.click(); } });
 
 // ---- options

@@ -30,8 +30,13 @@
   tools/blender/mh6.py.
 - **vehicles/uh60.glb** — the UH-60 Black Hawk, DeadlyDog Productions' own, modelled to its real dimensions by
   tools/blender/uh60.py.
-- **vehicles/humvee.glb, vehicles/humvee_armoured.glb** — the M1151 Humvee with its roof .50 (open, and with the gunner's
-  shield), DeadlyDog Productions' own, modelled to its real dimensions by tools/blender/humvee.py.
+- **vehicles/humvee_kit.glb** — the M1151 Humvee with every fitting the garage sells (the roof .50, the Mk 19, the
+  gunner's shield, up-armour, the heavy kit, the slat cage, the brush guard, smoke dischargers, stowage), DeadlyDog
+  Productions' own, modelled to its real dimensions by tools/blender/humvee.py.
+- **vehicles/pickup.glb** — a double-cab pickup of no maker in particular, with a gun pedestal in its bed and its
+  fittings, DeadlyDog Productions' own (tools/blender/pickup.py, with tools/blender/kitlib.py).
+- **vehicles/m113.glb** — the M113 armoured personnel carrier with its fittings, DeadlyDog Productions' own, modelled to
+  its real dimensions by tools/blender/m113.py.
 - **vehicles/mi8.glb** (the enemy's helicopter) — "Russian Transport Heli" (a Mil Mi-8T) by Mateusz Woliński, jeandiz on Sketchfab
   (https://sketchfab.com/3d-models/russian-transport-heli-ab981d28f7124a489cd1b1992b2e467b), licensed under CC BY 4.0
   (http://creativecommons.org/licenses/by/4.0/). Repainted from its airline silver to olive drab and its textures brought

@@ -5,6 +5,12 @@
 # Faded olive drab. Two variants: "open" (the gun on its ring) and "armoured" (an O-GPK style gunner's shield).
 #   blender -b -P tools/blender/humvee.py -- models/vehicles/humvee.glb open
 #   blender -b -P tools/blender/humvee.py -- models/vehicles/humvee_armoured.glb armoured
+#   blender -b -P tools/blender/humvee.py -- models/vehicles/humvee_kit.glb kit
+# "kit" is the one the game drives: every fitting the garage sells is on it, each under an empty of its own the game
+# shows or hides — Kit_Pintle (any gun's cradle), Kit_M2, Kit_Mk19 (with Muzzle_Mk19), Kit_Shield and Kit_Mantlet (the
+# gunner's shield), Kit_Plates (up-armour on the doors and the tail), Kit_Heavy (the heavy kit: grille plate, skirts,
+# belly), Kit_Slat (the slat cage against RPGs), Kit_Bumper (the brush guard), Kit_Smoke (the smoke dischargers),
+# Kit_Rack (the jerrycans and the spare wheel)
 # Metres; nose to -Y (the glTF export turns that to +Z); the driver's side (left) is +X. Origin on the ground under
 # the middle. Nodes the game looks for: Gun_Mount (turns about up; the gun and shield under it), Gun_Elev (the
 # trunnion, elevates about X), Muzzle, Gunner (where he stands), Seat_Driver / Seat_FR / Seat_RL / Seat_RR (hips),
@@ -15,6 +21,7 @@ from mathutils import Vector, Matrix
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 out = args[0] if args else "humvee.glb"
 VARIANT = args[1] if len(args) > 1 else "open"
+KIT = VARIANT == "kit"
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene
 
@@ -241,49 +248,52 @@ tube("RingBase", 0.6, (0, RY, ROOF), (0, RY, ROOF + 0.04), m=PAINT, seg=32, sm=F
 tube("Hatch", 0.5, (0, RY, ROOF + 0.04), (0, RY, ROOF + 0.045), m=TRIM, seg=32, sm=False)
 
 mount = empty("Gun_Mount", (0, RY, RZ), root)
+PM = empty("Kit_Pintle", (0, 0, 0), mount) if KIT else mount
 # the pintle post up from the ring's front, the cradle yoke at its top
 PY = -0.32
-tube("PintleArm", 0.035, (0, -0.5, 0.02), (0, PY, 0.2), mount, STEEL, 8)
-tube("PintlePost", 0.04, (0, PY, 0.0), (0, PY, 0.36), mount, STEEL, 10)
-box("Yoke", (0.2, 0.08, 0.04), (0, PY, 0.36), mount, STEEL)
-for sx in (-1, 1): box("YokeArm", (0.02, 0.08, 0.12), (sx * 0.095, PY, 0.42), mount, STEEL)
-box("TraverseLock", (0.06, 0.06, 0.06), (0.06, PY, 0.25), mount, STEEL)
+tube("PintleArm", 0.035, (0, -0.5, 0.02), (0, PY, 0.2), PM, STEEL, 8)
+tube("PintlePost", 0.04, (0, PY, 0.0), (0, PY, 0.36), PM, STEEL, 10)
+box("Yoke", (0.2, 0.08, 0.04), (0, PY, 0.36), PM, STEEL)
+for sx in (-1, 1): box("YokeArm", (0.02, 0.08, 0.12), (sx * 0.095, PY, 0.42), PM, STEEL)
+box("TraverseLock", (0.06, 0.06, 0.06), (0.06, PY, 0.25), PM, STEEL)
 
 elev = empty("Gun_Elev", (0, PY, 0.42), mount)
+E2 = empty("Kit_M2", (0, 0, 0), elev) if KIT else elev
 # the M2: the long receiver, its feed cover, the perforated barrel jacket, the barrel, the spade grips
-box("Receiver", (0.14, 0.58, 0.19), (0, 0.15, 0.04), elev, STEEL)
-box("FeedCover", (0.13, 0.3, 0.04), (0, 0.2, 0.15), elev, STEEL)
-box("Backplate", (0.16, 0.03, 0.17), (0, 0.45, 0.04), elev, STEEL)
-box("RearSight", (0.03, 0.04, 0.07), (0, 0.38, 0.19), elev, STEEL)
+box("Receiver", (0.14, 0.58, 0.19), (0, 0.15, 0.04), E2, STEEL)
+box("FeedCover", (0.13, 0.3, 0.04), (0, 0.2, 0.15), E2, STEEL)
+box("Backplate", (0.16, 0.03, 0.17), (0, 0.45, 0.04), E2, STEEL)
+box("RearSight", (0.03, 0.04, 0.07), (0, 0.38, 0.19), E2, STEEL)
 for sx in (-1, 1):
-    tube("Grip", 0.017, (sx * 0.065, 0.5, -0.04), (sx * 0.065, 0.52, 0.1), elev, STEEL, 8)
-    box("GripArm", (0.02, 0.07, 0.02), (sx * 0.065, 0.48, 0.04), elev, STEEL)
-box("Trigger", (0.09, 0.012, 0.04), (0, 0.475, 0.06), elev, STEEL)
-tube("Jacket", 0.04, (0, -0.14, 0.03), (0, -0.44, 0.03), elev, STEEL, 12)
+    tube("Grip", 0.017, (sx * 0.065, 0.5, -0.04), (sx * 0.065, 0.52, 0.1), E2, STEEL, 8)
+    box("GripArm", (0.02, 0.07, 0.02), (sx * 0.065, 0.48, 0.04), E2, STEEL)
+box("Trigger", (0.09, 0.012, 0.04), (0, 0.475, 0.06), E2, STEEL)
+tube("Jacket", 0.04, (0, -0.14, 0.03), (0, -0.44, 0.03), E2, STEEL, 12)
 for i in range(4):   # the jacket's cooling holes, read as dark rings
     y = -0.18 - i * 0.07
-    tube("JacketHole", 0.042, (0, y, 0.03), (0, y - 0.025, 0.03), elev, RUBBER, 12)
-tube("Barrel", 0.022, (0, -0.44, 0.03), (0, -1.28, 0.03), elev, STEEL, 10)
-tube("FlashHider", 0.03, (0, -1.28, 0.03), (0, -1.36, 0.03), elev, STEEL, 10)
-box("FrontSight", (0.02, 0.03, 0.06), (0, -0.4, 0.09), elev, STEEL)
-box("Carrier", (0.06, 0.25, 0.05), (0, 0.12, -0.08), elev, STEEL)
+    tube("JacketHole", 0.042, (0, y, 0.03), (0, y - 0.025, 0.03), E2, RUBBER, 12)
+tube("Barrel", 0.022, (0, -0.44, 0.03), (0, -1.28, 0.03), E2, STEEL, 10)
+tube("FlashHider", 0.03, (0, -1.28, 0.03), (0, -1.36, 0.03), E2, STEEL, 10)
+box("FrontSight", (0.02, 0.03, 0.06), (0, -0.4, 0.09), E2, STEEL)
+box("Carrier", (0.06, 0.25, 0.05), (0, 0.12, -0.08), E2, STEEL)
 # the ammunition can on its tray to the left, the belt up into the feedway
-box("AmmoCan", (0.11, 0.3, 0.19), (0.17, 0.08, -0.02), elev, PAINT)
-box("CanLid", (0.115, 0.3, 0.02), (0.17, 0.08, 0.08), elev, TRIM)
-box("Belt", (0.08, 0.08, 0.02), (0.1, 0.12, 0.1), elev, STEEL, rot=(0, -0.6, 0))
-box("Tray", (0.14, 0.32, 0.02), (0.17, 0.08, -0.12), elev, STEEL)
-empty("Muzzle", (0, -1.36, 0.03), elev)
+box("AmmoCan", (0.11, 0.3, 0.19), (0.17, 0.08, -0.02), E2, PAINT)
+box("CanLid", (0.115, 0.3, 0.02), (0.17, 0.08, 0.08), E2, TRIM)
+box("Belt", (0.08, 0.08, 0.02), (0.1, 0.12, 0.1), E2, STEEL, rot=(0, -0.6, 0))
+box("Tray", (0.14, 0.32, 0.02), (0.17, 0.08, -0.12), E2, STEEL)
+empty("Muzzle", (0, -1.36, 0.03), E2)
 
 # ---- the armoured variant: the O-GPK style gunner's shield, faceted round the front and both sides, a slot for the
 # gun in the front plate, small armoured windows either side, the top wings canted out, all turning with the gun
-if VARIANT == "armoured":
+if VARIANT in ("armoured", "kit"):
+    SH = empty("Kit_Shield", (0, 0, 0), mount) if KIT else mount
     R, H0, H1, T = 0.64, 0.02, 0.76, 0.035
     def facet(name, ang, width, z0, z1, r=R, lean=0.0, m=PAINT, dx=0.0, t=T):
         # a flat plate facing out along ang (0 = forward, -Y), centred dx along it, leaning out at the top by lean rad
         d = Vector((math.sin(ang), -math.cos(ang), 0)); side = Vector((math.cos(ang), math.sin(ang), 0))
         zc = (z0 + z1) / 2; h = z1 - z0
         c = d * (r + math.sin(lean) * h / 2) + side * dx + Vector((0, 0, zc))
-        o = box(name, (width, t, h), c, mount, m)
+        o = box(name, (width, t, h), c, SH, m)
         o.rotation_euler = (Matrix.Rotation(ang, 4, "Z") @ Matrix.Rotation(-lean, 4, "X")).to_euler()
         return o
     step = math.radians(40)
@@ -312,8 +322,118 @@ if VARIANT == "armoured":
     # the bracing struts down to the ring, and the gun's own shield round the barrel
     for k in (-2, -1, 1, 2):
         a = k * step; d = Vector((math.sin(a), -math.cos(a), 0))
-        tube("Brace", 0.02, tuple(d * (R - 0.05) + Vector((0, 0, 0.35))), tuple(d * 0.4 + Vector((0, 0, 0.0))), mount, TRIM, 6)
-    box("MantletPlate", (0.3, 0.025, 0.2), (0, -0.18, 0.06), elev, PAINT)
+        tube("Brace", 0.02, tuple(d * (R - 0.05) + Vector((0, 0, 0.35))), tuple(d * 0.4 + Vector((0, 0, 0.0))), SH, TRIM, 6)
+    box("MantletPlate", (0.3, 0.025, 0.2), (0, -0.18, 0.06), empty("Kit_Mantlet", (0, 0, 0), elev) if KIT else elev, PAINT)
+
+# ---- the kit's other fittings
+def multi(name, boxes, parent, m=PAINT):
+    # many boxes as one mesh (a cage of slats is one draw, not a hundred): [(size, loc), ...]
+    bm = bmesh.new()
+    for size, loc in boxes:
+        r_ = bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=size, verts=r_["verts"]); bmesh.ops.translate(bm, vec=loc, verts=r_["verts"])
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free(); return obj(name, me, parent, m)
+if KIT:
+    # the Mk 19: the squat boxy receiver, the short thick barrel in its ribbed jacket, the big can of 40 mm on the left
+    MK = empty("Kit_Mk19", (0, 0, 0), elev)
+    box("MkReceiver", (0.22, 0.5, 0.21), (0, 0.12, 0.04), MK, STEEL)
+    box("MkFeed", (0.2, 0.22, 0.05), (0, 0.1, 0.17), MK, STEEL)
+    box("MkSight", (0.04, 0.06, 0.12), (0.08, 0.3, 0.2), MK, STEEL)
+    tube("MkJacket", 0.055, (0, -0.13, 0.03), (0, -0.42, 0.03), MK, STEEL, 14)
+    for i in range(5): tube("MkRib", 0.062, (0, -0.16 - i * 0.055, 0.03), (0, -0.18 - i * 0.055, 0.03), MK, RUBBER, 14)
+    tube("MkBarrel", 0.04, (0, -0.42, 0.03), (0, -0.62, 0.03), MK, STEEL, 12)
+    for sx in (-1, 1):
+        tube("MkGrip", 0.018, (sx * 0.07, 0.42, -0.04), (sx * 0.07, 0.45, 0.1), MK, STEEL, 8)
+        box("MkGripArm", (0.02, 0.08, 0.02), (sx * 0.07, 0.39, 0.04), MK, STEEL)
+    box("MkCan", (0.24, 0.34, 0.24), (0.27, 0.06, -0.03), MK, PAINT)
+    box("MkCanLid", (0.25, 0.35, 0.02), (0.27, 0.06, 0.1), MK, TRIM)
+    box("MkBelt", (0.12, 0.1, 0.03), (0.15, 0.1, 0.15), MK, STEEL, rot=(0, -0.5, 0))
+    empty("Muzzle_Mk19", (0, -0.64, 0.03), MK)
+    # up-armour: bolted plates over the doors and the tail's sides
+    PL = empty("Kit_Plates", (0, 0, 0), root); pl = []
+    for sx in (-1, 1):
+        for (y0, y1) in ((-0.88, -0.05), (0.05, 0.88)):
+            pl.append(((0.035, y1 - y0 - 0.04, 0.62), (sx * (W2 + 0.04), (y0 + y1) / 2, 0.95)))
+            for by in (y0 + 0.06, y1 - 0.06):
+                for bz in (0.7, 1.2): pl.append(((0.02, 0.03, 0.03), (sx * (W2 + 0.065), by, bz)))
+        pl.append(((0.035, L2 - CB - 0.1, 0.5), (sx * (W2 + 0.03), (CB + L2) / 2, 1.05)))
+    multi("UpArmour", pl, PL, PAINT)
+    # the heavy kit: an armoured plate over the grille, its slots cut, skirts down the sides, a plate under the belly
+    HV = empty("Kit_Heavy", (0, 0, 0), root); hv = []
+    hv.append(((1.3, 0.04, 0.14), (0, -L2 - 0.08, 1.0))); hv.append(((1.3, 0.04, 0.14), (0, -L2 - 0.08, 0.72)))
+    for i in range(7): hv.append(((0.05, 0.04, 0.16), (-0.6 + i * 0.2, -L2 - 0.08, 0.86)))
+    for sx in (-1, 1):
+        hv.append(((0.04, 1.75, 0.22), (sx * (W2 + 0.07), 0, 0.54)))
+        hv.append(((0.3, 0.04, 0.32), (sx * 0.86, -L2 - 0.09, 0.9)))   # the lamp guards
+        hv.append(((0.04, 0.6, 0.25), (sx * 0.62, -1.38, 1.36)))      # the windscreen's side cheeks
+    hv.append(((1.6, 0.05, 0.06), (0, -1.0, 1.86)))                    # the visor over the windscreen
+    hv.append(((1.7, 3.3, 0.05), (0, 0, 0.36)))                        # the belly plate
+    multi("HeavyArmour", hv, HV, PAINT)
+    # the slat cage: steel slats on stand-offs round the sides and the tail, below the windows
+    SL = empty("Kit_Slat", (0, 0, 0), root); sl = []; X = W2 + 0.3
+    for sx in (-1, 1):
+        y = -0.9
+        while y <= L2 + 0.18: sl.append(((0.012, 0.05, 0.62), (sx * X, y, 1.02))); y += 0.11
+        for z in (0.71, 1.33): sl.append(((0.04, L2 + 1.15, 0.04), (sx * X, (L2 + 0.25 - 0.9) / 2, z)))
+        for y in (-0.8, 0.2, 1.2, 2.1): sl.append(((0.3, 0.04, 0.04), (sx * (W2 + 0.15), y, 1.02)))
+    Y = L2 + 0.3; x = -X
+    while x <= X: sl.append(((0.05, 0.012, 0.62), (x, Y, 1.02))); x += 0.11
+    for z in (0.71, 1.33): sl.append(((2 * X + 0.04, 0.04, 0.04), (0, Y, z)))
+    for sx in (-1, 1): sl.append(((0.04, 0.32, 0.04), (sx * 0.9, L2 + 0.15, 1.02)))
+    multi("SlatCage", sl, SL, TRIM)
+    # the brush guard: a tubular push bar in front of the grille, down to the bumper
+    BG = empty("Kit_Bumper", (0, 0, 0), root); yb = -L2 - 0.3
+    for sx in (-1, 1):
+        tube("GuardPost", 0.035, (sx * 0.7, yb, 0.5), (sx * 0.7, yb, 1.18), BG, TRIM, 10)
+        tube("GuardStay", 0.03, (sx * 0.7, yb, 0.62), (sx * 0.7, -L2 - 0.06, 0.6), BG, TRIM, 8)
+        tube("GuardWing", 0.03, (sx * 0.7, yb, 1.1), (sx * 1.0, yb + 0.12, 1.02), BG, TRIM, 8)
+    for z in (0.78, 1.18): tube("GuardBar", 0.035, (-0.72, yb, z), (0.72, yb, z), BG, TRIM, 10)
+    for x in (-0.24, 0.24): tube("GuardRib", 0.025, (x, yb, 0.78), (x, yb, 1.18), BG, TRIM, 8)
+    tube("GuardLow", 0.04, (-0.9, yb + 0.05, 0.5), (0.9, yb + 0.05, 0.5), BG, TRIM, 10)
+    # the smoke dischargers: four tubes a side on the front fenders, angled up and out
+    SM = empty("Kit_Smoke", (0, 0, 0), root)
+    for sx in (-1, 1):
+        box("SmokeBase", (0.26, 0.2, 0.08), (sx * 0.86, -1.72, 1.24), SM, TRIM)
+        for i in range(4):
+            a = Vector((sx * (0.35 + i * 0.12), -0.55, 0.75)).normalized(); b0 = Vector((sx * (0.78 + i * 0.055), -1.72, 1.3))
+            tube("SmokeTube", 0.035, tuple(b0), tuple(b0 + a * 0.2), SM, PAINT, 10)
+    # the rack: two jerrycans on the tail, the spare wheel flat on the trunk lid
+    RK = empty("Kit_Rack", (0, 0, 0), root)
+    for sx in (-1, 1):
+        box("Jerrycan", (0.17, 0.33, 0.45), (sx * 0.55, L2 + 0.11, 1.1), RK, PAINT, rot=(math.pi / 2, 0, 0))
+        box("JerryHandle", (0.05, 0.04, 0.06), (sx * 0.55, L2 + 0.11, 1.36), RK, TRIM)
+    tube("SpareTyre", 0.42, (0, 1.68, 1.52), (0, 1.68, 1.82), RK, RUBBER, 24)
+    tube("SpareRim", 0.24, (0, 1.68, 1.82), (0, 1.68, 1.84), RK, PAINT, 16)
+
+# ---- the cab hollow: in through the glass to the dash, the seats, and whoever's in them
+INSIDE = mat("Inside", (0.03, 0.031, 0.027), 0.85)
+# cut the cutters out of the targets (booleans, applied), then throw the cutters away
+def carve(targets, cutters):
+    for t in targets:
+        for c in cutters:
+            md = t.modifiers.new("cut", "BOOLEAN"); md.operation = "DIFFERENCE"; md.object = c; md.solver = "EXACT"
+        bpy.context.view_layer.objects.active = t
+        for md in list(t.modifiers): bpy.ops.object.modifier_apply(modifier=md.name)
+    for c in cutters: bpy.data.objects.remove(c, do_unlink=True)
+CABT = [o for o in S.objects if o.type == "MESH" and o.name.split(".")[0] in ("Cab", "Hull", "Fender", "DoorTop") and o.parent == root]
+cut = [hexa("Void", (-W2 + 0.1, W2 - 0.1, CF + 0.14, CB - 0.08, 0.72), (-W2 + 0.19, W2 - 0.19, CF + 0.22, CB - 0.1, ROOF - 0.06), None, TRIM),
+       box("CutRear", (1.0, 0.4, 0.2), (0, CB - 0.01, 1.64), None, TRIM)]
+for sx in (-1, 1):
+    z0, z1 = BELT + 0.1, ROOF - 0.09
+    y0 = lerp(CF, CF + 0.17, (z0 - BELT) / (ROOF - BELT)); y1 = lerp(CF, CF + 0.17, (z1 - BELT) / (ROOF - BELT))
+    ang = math.atan2(0.17, ROOF - BELT)
+    cut.append(box("CutScreen", (0.74, 0.6, (z1 - z0) / math.cos(ang) - 0.08), (sx * 0.5, (y0 + y1) / 2 - 0.03, (z0 + z1) / 2), None, TRIM, rot=(-ang, 0, 0)))
+    tilt = -math.atan2(0.08, ROOF - BELT) * sx
+    for yc in (-0.465, 0.465):
+        cut.append(box("CutSide", (0.6, 0.42, 0.26), (sx * (W2 - 0.04), yc - 0.03, 1.56), None, TRIM, rot=(0, tilt, 0)))
+carve(CABT, cut)
+box("RearWindow", (1.0, 0.03, 0.2), (0, CB - 0.005, 1.64), m=GLASS)
+box("Dash", (1.86, 0.34, 0.2), (0, CF + 0.32, 1.28), m=INSIDE)
+tube("SteeringColumn", 0.03, (0.5, CF + 0.32, 1.26), (0.5, CF + 0.5, 1.38), m=INSIDE, seg=8)
+tube("SteeringWheel", 0.18, (0.5, CF + 0.5, 1.37), (0.5, CF + 0.53, 1.4), m=INSIDE, seg=18)
+box("Tunnel", (0.42, 1.5, 0.36), (0, 0.0, 0.9), m=INSIDE)
+for x, y in ((0.5, -0.42), (-0.5, -0.42), (0.5, 0.5), (-0.5, 0.5)):
+    box("SeatPad", (0.46, 0.46, 0.1), (x, y, 0.88), m=INSIDE); box("SeatBack", (0.46, 0.1, 0.62), (x, y + 0.28, 1.2), m=INSIDE, rot=(0.15, 0, 0))
 
 # apply the modifiers, so the export has plain meshes
 for o in list(S.objects):
