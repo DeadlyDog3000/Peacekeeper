@@ -1,5 +1,17 @@
 [
  {
+  "v": "0.3.67",
+  "date": "2026-12-13",
+  "title": "Co-op: the whole battle, for everyone",
+  "notes": [
+   "Co-op: every player now sees and hears the explosions, mortar rounds coming in, machine-gun fire, vehicle guns and tank shells, whoever's game they happen in",
+   "Co-op: players who join see the enemy tank, helicopters and drones where the host's game has them, and hear their engines",
+   "Co-op: if two players are on different versions of the game, both are told who should restart to update",
+   "Co-op: a player who stops hearing from the host is told so, instead of standing in a battle that has stopped for him",
+   "Defending a town: no more machine-gun nests at the base"
+  ]
+ },
+ {
   "v": "0.3.66",
   "date": "2026-12-13",
   "title": "No names over the fallen",

@@ -155,7 +155,7 @@ async function start() {
   // (the lobby told where you are: a friend sees you're in a battle, and, hosting or in one, its room to join)
   LB.connect({ where: "battle", room: COOP ? COOP.code : null, point: Q.get("point") || "", town: Q.get("name") || "" });
   if (COOP) setTimeout(() => { radioTag(); const st = document.createElement("style"); st.textContent = "body:has(#pause.on) #radioTag { opacity: 0 !important; }"; document.head.appendChild(st); }, 0);
-  if (COOP) initCoop({ role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate, mission: () => MI.net(`${MISSION.name} · ${VILLAGE}`), takeMission: MI.take, useMission: MI.use,
+  if (COOP) initCoop({ VIEW, role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate, mission: () => MI.net(`${MISSION.name} · ${VILLAGE}`), takeMission: MI.take, useMission: MI.use,
     sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
     layout: TH.layout, seed: TH.seed, chat: chatLine, point: Q.get("point") || "", defend: DEFENDING,
     goto: (sector, name, lay, seed, point, kind) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); if (lay) { q.set("lay", lay); q.set("seed", seed); } if (point) q.set("point", point); else if (point === "") q.delete("point"); if (kind) q.set("kind", kind); else if (kind === "") q.delete("kind"); location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },

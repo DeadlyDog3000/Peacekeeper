@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { room } from "../net.js";
 import { defaultAtt } from "../arms.js";
 import * as V from "./voice.js";
-import { myDrone, droneProxy, squadDroneList } from "./threats.js";
+import { myDrone, droneProxy, squadDroneList, threatList, threatProxy } from "./threats.js";
 import { myVehicles, proxyVehicle } from "./drive.js";
 
 let X = null, R = null, role = null, sendT = 0, nid = 0;
@@ -37,6 +37,9 @@ let namesT = 0; const tags = new Map();
 export function initCoop(ctx) {
   X = ctx; role = ctx.role;
   R = room(ctx.code, role);
+  // (the effects made here, gathered for the next news; and this game's version, to be compared with the others')
+  X.FX.netFx(ev => { if (FXQ.length < 80) FXQ.push(ev); });
+  fetch("data/updates.json").then(r => r.json()).then(L => { MYVER = (L && L[0] && L[0].v) || null; }).catch(() => {});
   // (the voices: whose each is, and where he stands)
   V.micPicker(document.getElementById("pMic"), document.getElementById("pMicRow"));
   V.start(R, role, ctx.toast, { me: () => X.player(), id: u => id(u), unit: n => byId.get(n), seatUnit: s => remotes[s] || null, selfId: () => selfId, camera: X.camera });
@@ -44,8 +47,9 @@ export function initCoop(ctx) {
     R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} · OPEN`))
      .on("join", j => { const i = j.from; drop(i); everJoined = true; const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
         const u = new X.Unit(X.guestT, "blue", "GUEST " + (i + 1), at, p.yaw); u.remote = true; u.seat = i; u.net = { p: at.clone(), yaw: p.yaw, pitch: 0 }; remotes[i] = u; id(u);
-        R.send({ t: "hello", to: i, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed, point: X.point || "", kind: X.defend ? "defend" : "" }); namesT = 0; V.peer(i); })
-     .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return; const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (first) X.toast(`${n} HAS JOINED`); })
+        R.send({ t: "hello", to: i, ver: MYVER, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed, point: X.point || "", kind: X.defend ? "defend" : "" }); namesT = 0; V.peer(i); })
+     .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return; const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (first) X.toast(`${n} HAS JOINED`);
+        if (first) versions(n, j.v); })
      .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.tagName || u.name} HAS LEFT`); drop(j.from); V.gone(j.from); })
      // (a guest's line of chat: shown here, and passed on to everyone with his name)
      .on("chat", j => { const u = remotes[j.from], m = cleanChat(j.m); if (!m) return; const n = (u && (u.tagName || u.name)) || "GUEST"; X.chat(n, m); R.send({ t: "chat", n, m, s: j.from }); })
@@ -56,6 +60,7 @@ export function initCoop(ctx) {
           R.send({ t: "self", to: i, self: n.nid }); namesT = 0; X.toast(`${n.tagName || n.name} IS BACK IN THE FIGHT`); }
         take(u, j); u.netDrone = j.dr || null; if (j.dr) droneSeen(u.nid, j.dr);
         u.netVeh = Array.isArray(j.vh) ? j.vh.slice(0, 2) : []; for (const r of u.netVeh) vehSeen(u.nid, r); inside(u, !!j.ab);
+        for (const e of Array.isArray(j.x) ? j.x.slice(0, 80) : []) { playFx(e); if (RELAY.length < 160) RELAY.push([j.from, ...e]); }
         if (!j.a && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); X.toast(`${u.tagName || u.name} IS DOWN`); } })
      .on("shot", j => { const u = remotes[j.from]; if (u && u.alive) { fx(u, j.e); shots.push([u.nid, ...j.e]); } })
      .on("hit", j => { const u = remotes[j.from], v = byId.get(j.id); if (u && v && v.alive) X.hurt(v, Math.min(120, +j.dmg || 0), u, !!j.head); })
@@ -63,7 +68,7 @@ export function initCoop(ctx) {
      .on("use", j => { const u = remotes[j.from]; if (u && u.alive && X.useMission) X.useMission(+j.i | 0, u.pos); })
      .on("error", j => X.toast(j.why));
   } else {
-    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || "")) || (j.kind !== undefined && (j.kind === "defend") !== X.defend)) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point, j.kind); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName() }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); })
+    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || "")) || (j.kind !== undefined && (j.kind === "defend") !== X.defend)) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point, j.kind); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName(), v: MYVER }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); versions("THE HOST", j.ver); })
      .on("chat", j => { if (j.s === mySeat) return; const m = cleanChat(j.m); if (m) X.chat(clean(j.n) || "PLAYER", m); })
      .on("names", j => { for (const [n, nm] of j.m || []) { if (n === selfId) continue; const c = clean(nm); tagNames.set(n, c); const u = byId.get(n); if (u) u.tagName = u.name = c; } })
      .on("snap", snap)
@@ -93,7 +98,12 @@ function fx(u, e) { const m = u.op.muzzle(new THREE.Vector3()), end = new THREE.
 
 // ---- the guest: the host's men drawn from his snapshot
 function snap(j) {
-  if (X.S.over) return; if (j.m && X.takeMission) X.takeMission(j.m);
+  lastSnap = performance.now(); if (heardGap) { heardGap = false; X.toast("THE HOST IS BACK"); }
+  if (X.S.over) return;
+  // (the effects first, then the rest: whatever goes wrong further on, the bangs and the rounds still come through)
+  for (const e of Array.isArray(j.x) ? j.x.slice(0, 200) : []) if (e[0] !== mySeat) { try { playFx(e.slice(1)); } catch {} }
+  for (const r of Array.isArray(j.th) ? j.th.slice(0, 20) : []) { try { threatSeen(r); } catch {} }
+  if (j.m && X.takeMission) { try { X.takeMission(j.m); } catch (e) { console.warn("co-op mission", e); } }
   const seen = new Set();
   for (const r of j.u) { const [n, red, x, y, z, yaw, pitch, alive, po, run, ab] = r; if (n === selfId) continue; seen.add(n);
     let u = byId.get(n);
@@ -135,10 +145,13 @@ export function coopUpdate(dt) {
     u.net.vs = (u.net.vs || new THREE.Vector3()).lerp(u.net.v || new THREE.Vector3(), 1 - Math.exp(-dt * 6));
     const v = u.net.vs.clone(), fw = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw)), rt = new THREE.Vector3(-Math.cos(u.yaw), 0, Math.sin(u.yaw));
     u.speed += (Math.hypot(v.x, v.z) - u.speed) * k; X.animate(u, v.dot(fw), v.dot(rt), u.net.run, false); }
-  drawTags(); drawDrones(dt); drawVehicles(dt);
+  drawTags(); drawDrones(dt); drawVehicles(dt); drawThreats(dt);
+  // (a guest who hasn't heard from the host for a while is told so, not left in a battle that's stopped for him)
+  if (role === "guest" && lastSnap && !heardGap && performance.now() - lastSnap > 4000 && !X.S.over) { heardGap = true; X.toast("NOT HEARING FROM THE HOST · HIS GAME MAY HAVE STOPPED"); console.warn("co-op: no news from the host for 4 s"); }
   sendT -= dt; if (sendT > 0) return; sendT = 0.1;
   if (role === "host") {
-    if (!remotes.some(Boolean)) { shots.length = 0; return; }
+    if (!remotes.some(Boolean)) { shots.length = 0; FXQ.length = 0; RELAY.length = 0; return; }
+    const x = [...FXQ.splice(0).map(e => [-1, ...e]), ...RELAY.splice(0)], th = threatList();
     const u = X.units.map(o => [id(o), o.team === "red" ? 1 : 0, f2(o.pos.x), f2(o.pos.y), f2(o.pos.z), f2(o.yaw), f2(o.pitch), o.alive ? 1 : 0, o.prone ? 2 : o.crouch ? 1 : 0, o.speed > 3.5 ? 1 : 0, (o.aboard || o.netIn) ? 1 : 0]);
     // (the vehicles out: the host's own, and each guest's passed on, so every guest sees every one)
     const v = myVehicles().map(r => [id(X.player()), ...r]);
@@ -148,12 +161,12 @@ export function coopUpdate(dt) {
     for (const q of squadDroneList()) d.push([id(q.owner), ...packDrone(q)]);
     // (the mission, twice a second: its words, its marks, its things — missions.js)
     misT = (misT + 1) % 5; const m = misT === 1 && X.mission ? X.mission() : null;
-    R.send(m ? { t: "snap", u, s: shots.splice(0), d, v, m } : { t: "snap", u, s: shots.splice(0), d, v });
+    R.send(m ? { t: "snap", u, s: shots.splice(0), d, v, x, th, m } : { t: "snap", u, s: shots.splice(0), d, v, x, th });
     // (who's who, every few seconds: a guest who joins late learns every name)
     namesT -= 0.1; if (namesT <= 0) { namesT = 2; R.send({ t: "names", m: [[id(X.player()), myName()], ...remotes.filter(u => u && u.tagName).map(u => [id(u), u.tagName])] }); }
   } else {
     const p = X.player(); if (!p) return;
-    R.send({ t: "me", p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, re: reT > 0 ? (reT -= 0.1, 1) : 0, g: X.gunKey(), dr: packDrone(myDrone()) || 0, ab: p.aboard ? 1 : 0, vh: myVehicles() });
+    R.send({ t: "me", p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, re: reT > 0 ? (reT -= 0.1, 1) : 0, g: X.gunKey(), dr: packDrone(myDrone()) || 0, ab: p.aboard ? 1 : 0, vh: myVehicles(), x: FXQ.splice(0) });
   }
 }
 
@@ -233,5 +246,49 @@ function drawVehicles(dt) {
       if (M.wheels) { P.roll = (P.roll || 0) + P.spd / (M.wheelR || 0.465) * dt; for (const w of M.wheels) w.w.rotation.x = P.roll; }
       if (M.tracks) for (const t of M.tracks) t.move(P.spd * dt);
       P.m.snd.at(g.position, P.spd, P.spd > 0.5 ? 0.45 : 0.15, P.m.k === "tank" ? 0.55 : P.m.k === "m113" ? 1 : 1.8); }
+  }
+}
+
+// ---- what else the others see happen: blasts, a mortar round's whistle, machine guns' and cannons' rounds
+const FXQ = [], RELAY = [];
+let MYVER = null, lastSnap = 0, heardGap = false;
+const SND_MG = { snd: "m1917", vol: 1.2, suppressed: false }, SND_SVD = { snd: "svd", vol: 1.1, suppressed: false };
+function playFx(e) {
+  if (!Array.isArray(e) || typeof e[0] !== "string") return; const F = X.FX, V3 = i => new THREE.Vector3(+e[i] || 0, +e[i + 1] || 0, +e[i + 2] || 0);
+  if (e[0] === "b") { const p = V3(1), size = Math.min(3, +e[4] || 1); F.blast(p, size, !!e[5]); F.boomSound(p, size);
+    const cam = X.camera && X.camera(); if (cam && X.VIEW) X.VIEW.shake = Math.max(X.VIEW.shake || 0, 2.2 * size * Math.max(0, 1 - cam.position.distanceTo(p) / (60 * size))); }
+  else if (e[0] === "w") F.whistleSound(V3(1), 2);
+  else if (e[0] === "g") { const a = V3(1), b = V3(4), dir = b.clone().sub(a).normalize();
+    F.shotSound(a, e[7] === 2 ? SND_SVD : SND_MG, false); F.flash(a, dir, e[7] === 3 ? 1.8 : 1.1, e[7] === 3 ? 1.3 : 1);
+    if (Math.random() < 0.45) F.tracer(a, b); F.impact(b, dir.clone().negate(), "dirt"); }
+  else if (e[0] === "c") { const a = V3(1), b = V3(4), dir = b.clone().sub(a).normalize(); F.flash(a, dir, 4, 1.4); F.boomSound(a, 1.5); F.tracer(a, b); }
+}
+// ---- the versions: both games should be the same one, or they'll differ in what they build and send
+function versions(who, theirs) {
+  const say = m => { X.toast(m); if (X.chat) X.chat("GAME", m); };
+  setTimeout(() => { if (!MYVER) return;
+    if (!theirs) say(`${who} IS ON AN OLDER VERSION OF THE GAME · RESTART IT TO UPDATE (YOU'RE ON ${MYVER})`);
+    else if (theirs !== MYVER) say(`${who} IS ON ${theirs}, YOU'RE ON ${MYVER} · RESTART THE OLDER ONE TO UPDATE`); }, 1500);
+}
+// ---- the host's tank, helicopters and drones, as he sees them: drawn here, eased, gone two seconds after the last word
+const THR = new Map();
+function threatSeen(r) {
+  if (!Array.isArray(r) || r.length < 10 || !"THD".includes(r[0])) return;
+  const key = r[0] + r[1]; let P = THR.get(key);
+  if (!P) { const m = threatProxy(r[0], !!r[9]); if (!m) return; P = { m, p: new THREE.Vector3(r[2], r[3], r[4]), q: new THREE.Quaternion(), spin: 0, spd: 0 }; m.g.position.copy(P.p); THR.set(key, P); }
+  const np = new THREE.Vector3(r[2], r[3], r[4]); P.spd = P.t0 ? np.distanceTo(P.p) / Math.max(0.05, (performance.now() - P.t0) / 1000) : 0; P.t0 = performance.now(); P.p.copy(np); P.t = 0; P.r = r;
+  if (r[0] === "T") { P.alive = !!r[9]; if (!P.alive && !P.burnt) { P.burnt = true; P.m.snd.stop(); P.m.g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.35); } }); } }
+  else { P.q.set(r[5], r[6], r[7], r[8]).normalize(); P.alive = r[0] === "D" || !!r[9]; }
+}
+function drawThreats(dt) {
+  const k = 1 - Math.exp(-dt * 10);
+  for (const [key, P] of THR) {
+    P.t += dt; if (P.t > 2 || X.S.over) { P.m.gone(); THR.delete(key); continue; }
+    const g = P.m.g, r = P.r; g.position.lerp(P.p, k); if (g.position.distanceTo(P.p) > 25) g.position.copy(P.p);
+    if (r[0] === "T") { g.rotation.y = r[5]; g.rotation.x = r[6]; if (P.m.tur) P.m.tur.rotation.y = r[7]; if (P.m.mant) P.m.mant.rotation.x = r[8];
+      if (P.alive) P.m.snd.at(g.position, P.spd, P.spd > 0.5 ? 0.6 : 0.2, 0.4, 1.5); }
+    else if (r[0] === "H") { g.quaternion.slerp(P.q, k); if (P.m.rot) P.m.rot.rotation.y += dt * 27; if (P.m.tr && P.m.tailAxis) P.m.tr.rotateOnAxis(P.m.tailAxis, dt * 90);
+      if (P.alive) P.m.snd.at(g.position, 0, 0.3, 1); }
+    else { g.quaternion.slerp(P.q, k); if (P.m.spin) P.m.spin(dt); P.m.snd.at(g.position, 20, 0.5); }
   }
 }

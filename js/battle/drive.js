@@ -653,7 +653,7 @@ function dropStep(dt) {
 function shoot(from, dir, spread, dmg, V0, own, snd = "m2") {
   const d = dir.clone().add(new THREE.Vector3((R() - 0.5) * spread, (R() - 0.5) * spread, (R() - 0.5) * spread)).normalize();
   const h = B.cast(from, d, 700, B.player(), true), end = h.point || from.clone().addScaledVector(d, 700);
-  FX.shotSound(from, { snd: snd === "pkm" ? "m1917" : "svd", vol: own ? 1.25 : 1.05, suppressed: false }, own);
+  FX.shotSound(from, { snd: snd === "pkm" ? "m1917" : "svd", vol: own ? 1.25 : 1.05, suppressed: false }, own); FX.sendFx(["g", Math.round(from.x * 10) / 10, Math.round(from.y * 10) / 10, Math.round(from.z * 10) / 10, Math.round(end.x * 10) / 10, Math.round(end.y * 10) / 10, Math.round(end.z * 10) / 10, snd === "pkm" ? 1 : 3]);
   // (the heavy gun's flash at the muzzle, every round: a big star by day, bigger by night)
   FX.flash(from, dir, 1.8, 1.3);
   if (R() < 0.5) FX.tracer(from, end);
@@ -843,7 +843,7 @@ function cannon(T, mz, dir) {
   FX.flash(mz, dir, 4, 1.4); FX.boomSound(mz, 1.3); FX.column(mz.clone(), 0.7, 3, 0x6d675e);
   B.VIEW.shake = Math.max(B.VIEW.shake, 1.6); T.speed -= 0.6;
   const h = B.cast(mz.clone().addScaledVector(dir, 0.5), dir, 900, B.player(), true), p = h.point || mz.clone().addScaledVector(dir, 900);
-  FX.tracer(mz, p);
+  FX.tracer(mz, p); FX.sendFx(["c", Math.round(mz.x * 10) / 10, Math.round(mz.y * 10) / 10, Math.round(mz.z * 10) / 10, Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10]);
   setTimeout(() => {
     if (h.target && h.target.armour && h.target !== T) { h.target.hp -= 45; h.target.strike ? h.target.strike(p) : explode(p, 7, 200, B.player(), 1.4); return; }
     if (h.target && h.target.air && h.target.onHit) h.target.onHit(900, B.player(), p);
@@ -950,7 +950,7 @@ function nestRound(n, by, spread, own) {
   const from = n.g.gun.muzzle.getWorldPosition(new THREE.Vector3()), gd = boreDir(n);
   const d = gd.clone().add(new THREE.Vector3((R() - 0.5) * spread, (R() - 0.5) * spread, (R() - 0.5) * spread)).normalize();
   const h = B.cast(from.clone().addScaledVector(d, 0.3), d, 700, by, true), end = h.point || from.clone().addScaledVector(d, 700);
-  FX.shotSound(from, NEST_ST, own); FX.flash(from, gd, 1.1, 1);
+  FX.shotSound(from, NEST_ST, own); FX.flash(from, gd, 1.1, 1); FX.sendFx(["g", Math.round(from.x * 10) / 10, Math.round(from.y * 10) / 10, Math.round(from.z * 10) / 10, Math.round(end.x * 10) / 10, Math.round(end.y * 10) / 10, Math.round(end.z * 10) / 10, 1]);
   if (R() < 0.4) FX.tracer(from, end);
   if (h.point) FX.impact(h.point, h.normal, h.kind || "dirt");
   if (h.unit && h.unit.team === "red") { h.unit.lastHit = { dir: d.clone(), at: h.point.clone(), k: 1.2, t: performance.now() }; B.hurt(h.unit, NEST_DMG, by); }

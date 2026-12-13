@@ -68,6 +68,11 @@ const sideGeo = (() => { const g = new THREE.PlaneGeometry(1, 1); g.rotateY(-Mat
 const _z = new THREE.Vector3(0, 0, 1);
 // a shot's flash at the muzzle `at`, the bore along `dir`. size: the gun's (a G3's long fireball, a pistol's short
 // one); k: what the muzzle device leaves of it (a suppressor almost nothing, a compensator more)
+// co-op: a blast, a whistle, a machine gun's or a cannon's round, as it happens here, passed on to the other players
+// (coop.js); soldiers' own rifle shots go with their men, not this way
+let NETFX = null;
+export const netFx = fn => { NETFX = fn; };
+export function sendFx(ev) { if (NETFX) NETFX(ev); }
 export function flash(at, dir, size = 1, k = 1) {
   if (k > 0.05) {
     const g = new THREE.Group(); g.position.copy(at); g.quaternion.setFromUnitVectors(_z, dir); g.rotateZ(Math.random() * Math.PI);

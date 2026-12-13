@@ -1053,8 +1053,9 @@ async function base(stat, place) {
   sandbags(stat, B.x - 3.6, B.z + B.hd + 1.4, 0, 2.6, 4); sandbags(stat, B.x + 3.6, B.z + B.hd + 1.4, 0, 2.6, 4);
   // the base's machine guns: a nest outside each north corner, an L of sandbags round a gun on its tripod, laid out
   // over the ground toward the village and its side (a man of the base on each; you can take one: drive.js)
+  // (not when defending a town of ours: the base is in the town then, and no nests are dug there)
   B.mgs = [];
-  for (const sx of [-1, 1]) {
+  for (const sx of DEFENDING ? [] : [-1, 1]) {
     const gx = B.x + sx * (B.hw - 1.6), gz = B.z + B.hd + 2.4;
     sandbags(stat, gx, gz + 1.3, 0, 3.6, 4); sandbags(stat, gx + sx * 1.9, gz + 0.1, Math.PI / 2, 2.8, 4);
     const gp = new THREE.Vector3(gx, 0, gz); gp.y = height(gx, gz);

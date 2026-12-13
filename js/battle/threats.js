@@ -89,6 +89,7 @@ export function threatUpdate(dt) {
 export function explode(p, r, dmg, by, size = 1, frag = false) {
   CO.blast(p);
   FX.blast(p, size, p.y - height(p.x, p.z) < 1.5); FX.boomSound(p, size); DO.blast(p, r);
+  FX.sendFx(["b", Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10, size, p.y - height(p.x, p.z) < 1.5 ? 1 : 0]);
   const cam = B.camera.position; B.VIEW.shake = Math.max(B.VIEW.shake, 2.2 * size * Math.max(0, 1 - cam.distanceTo(p) / (60 * size)));
   for (const u of B.units) { if (!u.alive) continue; const c = u.chest, d = c.distanceTo(p); if (d > r) continue;
     const o = p.clone().add(new THREE.Vector3(0, 0.4, 0)), dir = c.clone().sub(o), L = dir.length(); dir.normalize();
@@ -122,7 +123,7 @@ function mortars(dt) {
     if (WATER && Math.abs(p.z - WATER.z) < WATER.w) return;
     // (the whistle a full two seconds before it lands: time to get down)
     if (ROOF.on) roofShot();
-    FX.whistleSound(p, 2); setTimeout(() => { if (!B.S.over) explode(p, 7, 95, shooter("MORTAR", p), 1.1); }, 2000);
+    FX.whistleSound(p, 2); FX.sendFx(["w", Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10]); setTimeout(() => { if (!B.S.over) explode(p, 7, 95, shooter("MORTAR", p), 1.1); }, 2000);
   }, i * 1100 + R() * 500);
   M.spread = Math.max(9, M.spread * (spotter ? 0.65 : 0.8));
 }
@@ -403,7 +404,7 @@ function mainGun(T) {
   FX.blast(m, 0.55, false); FX.boomSound(m, 1.8); B.VIEW.shake = Math.max(B.VIEW.shake, 0.6);
   const sp = 0.008, d = dir.clone().add(new THREE.Vector3((R() - 0.5) * sp, (R() - 0.5) * sp, (R() - 0.5) * sp)).normalize();
   const h = B.cast(m.clone().addScaledVector(d, 1), d, 600, null, true), p = h.point || m.clone().addScaledVector(d, 600);
-  FX.tracer(m, p);
+  FX.tracer(m, p); FX.sendFx(["c", Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, Math.round(m.z * 10) / 10, Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10]);
   setTimeout(() => explode(p, 8, 170, T, 1.3), (h.t / 1500) * 1000);
 }
 // the compound's machine guns: each on anyone outside the walls it can see in its arc (the near ones first), turned to
@@ -443,7 +444,7 @@ function nestUpdate(g, dt) {
 function mgRound(from, at, spread, by, dmg) {
   const d = at.clone().sub(from).normalize().add(new THREE.Vector3((R() - 0.5) * spread, (R() - 0.5) * spread, (R() - 0.5) * spread)).normalize();
   const h = B.cast(from.clone().addScaledVector(d, 0.3), d, 600, by, true), end = h.point || from.clone().addScaledVector(d, 600);
-  FX.shotSound(from, MG_ST, false);
+  FX.shotSound(from, MG_ST, false); FX.sendFx(["g", Math.round(from.x * 10) / 10, Math.round(from.y * 10) / 10, Math.round(from.z * 10) / 10, Math.round(end.x * 10) / 10, Math.round(end.y * 10) / 10, Math.round(end.z * 10) / 10, 1]);
   if (R() < 0.4) FX.tracer(from, end);
   if (h.point) FX.impact(h.point, h.normal, h.kind || "dirt");
   if (h.unit) { FX.blood(h.point, d, 1); h.unit.lastHit = { dir: d.clone(), at: h.point.clone(), k: 1.2, t: performance.now() }; B.hurt(h.unit, dmg, by); }
@@ -453,7 +454,7 @@ function mgRound(from, at, spread, by, dmg) {
 function mg(from, at, spread, by, dmg) {
   const d = at.clone().sub(from).normalize().add(new THREE.Vector3((R() - 0.5) * spread, (R() - 0.5) * spread, (R() - 0.5) * spread)).normalize();
   const h = B.cast(from, d, 600, null, true), end = h.point || from.clone().addScaledVector(d, 600);
-  FX.shotSound(from, { snd: "svd", vol: 1.1, suppressed: false }, false);
+  FX.shotSound(from, { snd: "svd", vol: 1.1, suppressed: false }, false); FX.sendFx(["g", Math.round(from.x * 10) / 10, Math.round(from.y * 10) / 10, Math.round(from.z * 10) / 10, Math.round(end.x * 10) / 10, Math.round(end.y * 10) / 10, Math.round(end.z * 10) / 10, 2]);
   if (R() < 0.5) FX.tracer(from, end);
   if (h.point) FX.impact(h.point, h.normal, h.kind || "dirt");
   if (h.unit) B.hurt(h.unit, dmg, by);
@@ -595,6 +596,25 @@ function pilotBoom(at, target, dir = null) {
 }
 // co-op: the drone you're flying, as the others are told of it; and another player's drone drawn here (coop.js)
 export function myDrone() { const D = PILOT.D; return D && !D.lost ? { p: D.pos, q: D.g.quaternion, recon: !!PILOT.recon } : null; }
+// co-op: the enemy's armour and aircraft as they are on the host's screen, for his guests' — the tank (hull, turret,
+// gun, whether it's burning), each helicopter and each drone: [kind, id, x, y, z, then its own]
+let TNID = 0; const tn = o => o.nid || (o.nid = ++TNID); const r2 = v => Math.round(v * 100) / 100;
+export function threatList() {
+  const out = [];
+  for (const T of [ST.tank, ...(ST.oldT || [])]) { if (!T || !T.g || out.some(o => o[1] === tn(T))) continue;
+    out.push(["T", tn(T), r2(T.pos.x), r2(T.pos.y), r2(T.pos.z), r2(T.g.rotation.y), r2(T.g.rotation.x), r2(T.tur ? T.tur.rotation.y : 0), r2(T.mant ? T.mant.rotation.x : 0), T.alive ? 1 : 0]); }
+  for (const H of [ST.heli, ...(ST.oldH || [])]) { if (!H || !H.g || H.state === "gone" || out.some(o => o[1] === tn(H))) continue; const q = H.g.quaternion;
+    out.push(["H", tn(H), r2(H.pos.x), r2(H.pos.y), r2(H.pos.z), r2(q.x), r2(q.y), r2(q.z), r2(q.w), H.alive ? 1 : 0]); }
+  for (const D of ST.drones || []) { if (D.friendly || !D.alive || !D.g) continue; const q = D.g.quaternion;
+    out.push(["D", tn(D), r2(D.pos.x), r2(D.pos.y), r2(D.pos.z), r2(q.x), r2(q.y), r2(q.z), r2(q.w), D.recon ? 1 : 0]); }
+  return out;
+}
+// (a guest's stand-in for one: the same model, its engine heard)
+export function threatProxy(kind, recon) {
+  if (kind === "D") return droneProxy(recon);
+  const m = kind === "T" ? (V.tank(FRONT.enemy.flag) || tankModel()) : heliRig(); B.scene.add(m.g);
+  return { ...m, snd: FX.engineLoop(kind === "T" ? "tank" : "heli"), gone() { this.snd.stop(); B.scene.remove(m.g); } };
+}
 export function droneProxy(recon) {
   const m = (!recon && V.fpv()) || droneModel(recon); B.scene.add(m.g);
   return { ...m, recon, snd: FX.engineLoop("drone"), spin(dt) { for (const p of m.props) if (m.spinY) p.rotation.y += dt * 90; else p.rotation.z += dt * 90; },
