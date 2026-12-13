@@ -16,6 +16,8 @@ Peacekeeper is made by DeadlyDog Productions. Everything not listed here is its 
   Reckoning with ElevenLabs sound generation.
 - **First aid** (sounds/heal: a wrapper torn open, gauze wound on, tape, a tourniquet's strap) — made for the game
   with ElevenLabs sound generation.
+- **Radio** (sounds/radio: a handset's static, its key clicked and released) — made for the game with ElevenLabs sound
+  generation.
 - **Country outlines** — Natural Earth, public domain.
 - **three.js** — MIT licence (`lib/`).
 - **meshoptimizer** (its decoder and simplifier, `lib/libs/meshopt_*.module.js`) — Arseny Kapoulkine, MIT licence

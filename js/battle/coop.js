@@ -33,7 +33,9 @@ let namesT = 0; const tags = new Map();
 // ctx: { role, code, units, player(), Unit, guestT, redT(i), hurt, end, leave, toast, FX, S, animate, sector, name, gunKey() }
 export function initCoop(ctx) {
   X = ctx; role = ctx.role;
-  R = room(ctx.code, role); V.start(R, role, ctx.toast);
+  R = room(ctx.code, role);
+  // (the voices: whose each is, and where he stands)
+  V.start(R, role, ctx.toast, { me: () => X.player(), id: u => id(u), unit: n => byId.get(n), seatUnit: s => remotes[s] || null, selfId: () => selfId, camera: X.camera });
   if (role === "host") {
     R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} · OPEN`))
      .on("join", j => { const i = j.from; drop(i); everJoined = true; const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
@@ -102,7 +104,7 @@ export function coopEnd(won) { if (role === "host") R.send({ t: "end", won }); }
 
 // each frame: the stand-ins eased to where they were sent, walking as they go; ten times a second, the news sent
 export function coopUpdate(dt) {
-  if (!role) return;
+  if (!role) return; V.frame();
   const k = 1 - Math.exp(-dt * 12);
   for (const u of X.units) { if (!u.net || !u.alive || !(u.proxy || u.remote)) continue;
     const before = u.pos.clone(); u.pos.lerp(u.net.p, k); if (u.pos.distanceTo(u.net.p) > 12) u.pos.copy(u.net.p);
@@ -153,6 +155,9 @@ export function sendChat(text) {
 }
 export const talk = on => { if (role) V.ptt(on); };
 export const talking = () => V.isTalking();
+// [ : the radio on or off (voice.js)
+export const radioOn = () => V.radio();
+export const toggleRadio = () => { V.setRadio(!V.radio()); return V.radio(); };
 export const leaveVoice = () => V.stop();
 
 // ---- the other players' drones: where each is flying (sent ten times a second with his man), drawn here with its

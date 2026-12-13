@@ -238,6 +238,7 @@ export async function loadSounds() {
     for (const [d, n] of Object.entries(sets)) for (let i = 0; i < n; i++) jobs.push(fetch(`sounds/guns/${k}_${d}_${i}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => BUF[k][d].push(b)).catch(e => console.warn("sound", k, d, i, e))); }
   for (const k of ["rifle", "pistol"]) jobs.push(fetch(`sounds/guns/reload_${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { RELOAD[k] = b; }).catch(e => console.warn("sound reload", k, e)));
   for (const k of HEAL_SET) jobs.push(fetch(`sounds/heal/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["heal_" + k] = b; }).catch(e => console.warn("sound heal", k, e)));
+  for (const k of RADIO_SET) jobs.push(fetch(`sounds/radio/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["rd_" + k] = b; }).catch(e => console.warn("sound radio", k, e)));
   for (const k of DRIVE_SET) jobs.push(fetch(`sounds/drive/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE[k] = b; }).catch(e => console.warn("sound drive", k, e)));
   for (const [k, n] of Object.entries(STEPS)) for (let i = 0; i < n; i++) jobs.push(fetch(`sounds/steps/${k}_${i}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => (STEP[k] ||= []).push(b)).catch(e => console.warn("sound step", k, i, e)));
   await Promise.all(jobs);
@@ -251,6 +252,29 @@ const DRIVE = {}, DRIVE_SET = ["hmv_idle", "hmv_drive", "tank_idle", "tank_drive
 // first aid heard: the wrapper torn, the gauze wound on, the tape or the strap (sounds/heal, made with ElevenLabs)
 const HEAL_SET = ["tear", "wrap", "tape", "velcro"];
 export function healSound(name, at, vol = 1) { driveSound("heal_" + name, at, vol); }
+// the co-op voices (voice.js): each a voice heard where its man is, and the same voice through a radio handset — thin,
+// boxed, a little broken up; the handset's key and squelch; the carrier's static while someone's on
+const RADIO_SET = ["static", "key_on", "key_off"];
+let RCURVE = null;
+export function voiceChain(stream) {
+  if (!ctx) return null; let src; try { src = ctx.createMediaStreamSource(stream); } catch (e) { return null; }
+  const nearG = ctx.createGain(); nearG.gain.value = 0; const pan = ctx.createStereoPanner(); src.connect(nearG); nearG.connect(pan); pan.connect(master);
+  if (!RCURVE) { RCURVE = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; RCURVE[i] = Math.tanh(x * 2.6) / Math.tanh(2.6); } }
+  const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 480; const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2600;
+  const mid = ctx.createBiquadFilter(); mid.type = "peaking"; mid.frequency.value = 1500; mid.gain.value = 6; const sh = ctx.createWaveShaper(); sh.curve = RCURVE;
+  const rg = ctx.createGain(); rg.gain.value = 0; src.connect(hp); hp.connect(lp); lp.connect(mid); mid.connect(sh); sh.connect(rg); rg.connect(master);
+  return { set(near, rad, at) { const t = ctx.currentTime; nearG.gain.setTargetAtTime(near * 1.4, t, 0.06); rg.gain.setTargetAtTime(rad * 0.9, t, 0.03); if (at && cam) pan.pan.setTargetAtTime(pan3(at), t, 0.06); },
+    stop() { try { src.disconnect(); } catch (e) {} } };
+}
+export function radioKey(name, vol = 1) { driveSound("rd_" + name, null, vol); }
+const HISS = new Map();
+export function radioHiss(key, level) {
+  if (!ctx || !DRIVE.rd_static) return; let h = HISS.get(key);
+  if (!h) { if (!level) return; const s = ctx.createBufferSource(); s.buffer = DRIVE.rd_static; s.loop = true; const g = ctx.createGain(); g.gain.value = 0; s.connect(g); g.connect(master);
+    s.start(0, Math.random() * 4); h = { s, g, l: 0 }; HISS.set(key, h); }
+  if (h.l === level) return; h.l = level; h.g.gain.setTargetAtTime(level, ctx.currentTime, 0.04); clearTimeout(h.off);
+  if (!level) h.off = setTimeout(() => { if (h.l) return; try { h.s.stop(); } catch (e) {} HISS.delete(key); }, 500);
+}
 export function driveSound(name, at, vol = 1) {
   if (!ctx || !DRIVE[name]) return;
   const d = at ? cam.position.distanceTo(at) : 0; if (d > 60) return;

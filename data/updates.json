@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.42",
+  "date": "2026-12-13",
+  "title": "Voices near and on the radio",
+  "notes": [
+   "In co-op you hear each player from where he stands: loud beside you, fading out by 40 metres, from his side",
+   "[ turns your radio on or off: on, everyone with theirs on hears you wherever they are, through the handset with its static, a click as you key it and the squelch as you let go",
+   "With your radio off, only those near you hear you, and you hear nothing on the radio"
+  ]
+ },
+ {
   "v": "0.3.41",
   "date": "2026-12-13",
   "title": "Callsigns, door guns and the war map",

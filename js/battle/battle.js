@@ -34,7 +34,7 @@ import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, 
 import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
 import * as MI from "./missions.js";
-import { initCoop, sendUse, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests } from "./coop.js";
+import { initCoop, sendUse, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests, radioOn, toggleRadio } from "./coop.js";
 import { postResult } from "../net.js";
 import * as W from "../war.js";
 import { bakeLight, lightScene, GI } from "./light.js";
@@ -143,6 +143,7 @@ async function start() {
     newMark: (u, t) => { u.wantMk = t || u.name; }, sendUse });
   // (the lobby told where you are: a friend sees you're in a battle, and, hosting or in one, its room to join)
   LB.connect({ where: "battle", room: COOP ? COOP.code : null, point: Q.get("point") || "", town: Q.get("name") || "" });
+  if (COOP) setTimeout(() => { radioTag(); const st = document.createElement("style"); st.textContent = "body:has(#pause.on) #radioTag { opacity: 0 !important; }"; document.head.appendChild(st); }, 0);
   if (COOP) initCoop({ role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate, mission: () => MI.net(`${MISSION.name} · ${VILLAGE}`), takeMission: MI.take, useMission: MI.use,
     sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
     layout: TH.layout, seed: TH.seed, chat: chatLine, point: Q.get("point") || "", defend: DEFENDING,
@@ -762,7 +763,9 @@ function controls() {
     // (typing a line of chat: the game's keys are the box's until Enter sends it or Escape drops it)
     if (CH.on) { if (e.code === "Enter") { e.preventDefault(); chatClose(true); } else if (e.code === "Escape") { e.preventDefault(); chatClose(false); } return; }
     if (COOP && e.code === "Enter" && !S.paused && !S.over && !S.armoury) { e.preventDefault(); chatOpen(); return; }
-    if (COOP && e.code === "KeyT" && !e.repeat && !S.paused) { talk(true); $("talk").classList.add("on"); return; }
+    if (COOP && e.code === "KeyT" && !e.repeat && !S.paused) { talk(true); $("talk").textContent = radioOn() ? "● TALKING · ON THE RADIO" : "● TALKING · NEARBY"; $("talk").classList.add("on"); return; }
+    if (COOP && e.code === "BracketLeft" && !e.repeat && !S.paused) { const on = toggleRadio(); radioTag(); toast(on ? "RADIO ON · T TALKS TO EVERYONE ON THE RADIO" : "RADIO OFF · T TALKS ONLY TO THOSE NEAR YOU");
+      if ($("talk").classList.contains("on")) $("talk").textContent = on ? "● TALKING · ON THE RADIO" : "● TALKING · NEARBY"; return; }
     if (e.code === "Tab") { e.preventDefault(); if (!e.repeat && !S.paused && !S.over && !S.armoury && player.alive && (!driving() || airDrop())) { if (WH.on) WH.close(); else { WH.open(wheelNodes()); WH.t0 = performance.now(); IN.fire = false; IN.aim = false; } } return; }
     // (in the armoury or at the vehicle tablet: F, tapped, closes it — as Escape does)
     if (S.armoury) { if (e.code === "KeyF" && !e.repeat) { const b = $("armoury").querySelector("[data-close]"); if (b && $("armoury").classList.contains("on")) b.click(); else { const pt = document.querySelector("#portal.on .pt-x"); if (pt) pt.click(); } return; } if (e.code === "Escape") { const b = $("armoury").querySelector("[data-close]"); if (b) b.click(); } return; }
@@ -874,6 +877,10 @@ function fWhat() {
   if (!driving() && nearArmoury()) return "OPENING THE ARMOURY";
   const dp = drivePrompt(); return dp && dp.includes("<b>F</b>") ? dp.replace(/<[^>]+>/g, "").replace(/^\s*HOLD F\s*/, "") : null;
 }
+// (in co-op: whether your radio's on, under the talk light — [ to switch it)
+function radioTag() { if (!COOP) return; let el = $("radioTag");
+  if (!el) { el = document.createElement("div"); el.id = "radioTag"; el.style.cssText = "position:fixed;left:28px;bottom:166px;font-size:10px;letter-spacing:.22em;opacity:.75;pointer-events:none;text-shadow:0 1px 2px #000"; document.body.appendChild(el); }
+  const on = radioOn(); el.innerHTML = `<b style="border:1px solid currentColor;padding:0 4px;margin-right:6px">[</b>RADIO ${on ? "ON" : "OFF · NEARBY ONLY"}`; el.style.color = on ? "#cfe3c4" : "#d6a46a"; }
 function startHold() {
   if (fHold || (player && player.healing)) return;
   const what = fWhat(); if (!what) { driveKey(); return; }
