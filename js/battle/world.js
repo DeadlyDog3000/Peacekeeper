@@ -348,7 +348,10 @@ function house(parent, x, z, ry, o = {}) {
     const steel = TRIM.rebar || (TRIM.rebar = new THREE.MeshStandardMaterial({ color: 0x4a3a2e, roughness: 0.8, metalness: 0.5 }));
     for (const [cx, cz] of [[w / 2 - 0.2, d / 2 - 0.2], [-w / 2 + 0.2, d / 2 - 0.2], [w / 2 - 0.2, -d / 2 + 0.2], [-w / 2 + 0.2, -d / 2 + 0.2]]) if (rng() < 0.7)
       for (const [ox, oz] of [[-0.06, -0.06], [0.06, -0.06], [-0.06, 0.06], [0.06, 0.06]]) { const b = add(g, boxGeo(0.025, R(0.9, 1.6), 0.025), steel, cx + ox, h + slab + P + 0.5, cz + oz); b.rotation.z = R(-0.12, 0.12); }
-    if (!o.ruined) { const tk = TRIM.tank || (TRIM.tank = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.55 })), tx = w * R(-0.3, 0.1), tz = R(-0.8, 0.8);
+    const tower = YE && !o.ruined && rng() < 0.55;
+    if (YE) for (const s of [-1, 1]) { add(g, boxGeo(w + 0.26, 0.1, 0.24), GYPSUM(), 0, h + slab + P + 0.03, s * (d / 2 + 0.01)); add(g, boxGeo(0.24, 0.1, d + 0.26), GYPSUM(), s * (w / 2 + 0.01), h + slab + P + 0.03, 0); }
+    if (tower) yTower(g, w, d, h, wall, x, z, y, ry, W2);
+    if (!o.ruined && !tower) { const tk = TRIM.tank || (TRIM.tank = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.55 })), tx = w * R(-0.3, 0.1), tz = R(-0.8, 0.8);
       for (const [a, b] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) add(g, boxGeo(0.06, 0.8, 0.06), TRIM.metal, tx + a, h + slab + 0.4, tz + b);
       const t = add(g, new THREE.CylinderGeometry(0.62, 0.62, 1.15, 18), tk, tx, h + slab + 0.8 + 0.58, tz); t.castShadow = true;
       if (rng() < 0.45) { add(g, boxGeo(2.4, 2.3, 2.2), wall, w / 2 - 1.5, h + slab + 1.15, -d / 2 + 1.3); add(g, boxGeo(2.6, 0.16, 2.4), con, w / 2 - 1.5, h + slab + 2.35, -d / 2 + 1.3); } }
@@ -386,6 +389,8 @@ function house(parent, x, z, ry, o = {}) {
   }
   // windows on the long sides, the door at the front (standing open, against the wall inside)
   PANE_RUIN = !!o.ruined; for (const s of [-1, 1]) for (const wx of wins(s)) window_(g, wx, h * 0.55, s * (d / 2), s, fr);
+  if (!ME && !o.ruined && rng() < 0.5) { const ends = [-1, 1].filter(e => { if (!o.vz) return true; const zs = [w / 2, w / 2 + 2.6].map(a => W2(e * a, 0)[1]); return Math.min(...zs) > o.vz[0] && Math.max(...zs) < o.vz[1]; });
+    if (ends.length) veranda(g, ends[Math.floor(rng() * ends.length)], w, d, h, fr, roofM, x, z, y, ry, W2); }
   // (the door, hung in its frame: shut; some locked, more in the compound; a ruined house's kicked in long ago. Its own
   //  dice — the house's place — so the town's are the same as ever)
   { const k = dhash(x, z), [hx, hz] = W2(0.4, d / 2 - T / 2), [mx, mz] = W2(0.9, d / 2 - T / 2);
@@ -551,6 +556,10 @@ function flats(parent, x, z, ry, ruin = 0, stairs = false) {
 const dhash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 const DOOR_MAT = () => pbr("weathered_planks");
 let PANE_RUIN = false;
+const YE = TH.style === "yemen";
+// (Yemen's gypsum: the white that edges every window and runs round the roofs; the coloured glass of the half-moon over a window)
+const GYPSUM = () => TRIM.gyp || (TRIM.gyp = new THREE.MeshStandardMaterial({ color: 0xf1ece2, roughness: 0.85 }));
+const QAMAR = () => TRIM.qam || (TRIM.qam = new THREE.MeshStandardMaterial({ color: 0xb8c8d0, emissive: 0xffb060, emissiveIntensity: 0.15, roughness: 0.3, side: THREE.DoubleSide }));
 function window_(g, x, y, z, s, fr) {
   const W = 1.1, H = 1.25, t = 0.08;
   // (the glass: a pane of its own, to break — most of a ruined house's broken already)
@@ -560,7 +569,65 @@ function window_(g, x, y, z, s, fr) {
     add(g, boxGeo(ww, hh, 0.07), fr, x + dx, y + dy, z + s * 0.03);
   // (the sill, and the shutters open against the wall)
   add(g, boxGeo(W + 0.3, 0.05, 0.18), fr, x, y - H / 2 - 0.05, z + s * 0.09);
+  if (YE) { // (no shutters: a broad band of white gypsum round it, and over it the half-moon of coloured glass in its white arch)
+    const gy = GYPSUM(); for (const [dx, dy, ww, hh] of [[-W / 2 - 0.13, 0, 0.18, H + 0.1], [W / 2 + 0.13, 0, 0.18, H + 0.1], [0, -H / 2 - 0.12, W + 0.44, 0.14]]) add(g, boxGeo(ww, hh, 0.04), gy, x + dx, y + dy, z + s * 0.02);
+    const fan = add(g, new THREE.CircleGeometry(W / 2, 16, 0, Math.PI), QAMAR(), x, y + H / 2 + 0.06, z + s * 0.025); fan.rotation.y = s > 0 ? 0 : Math.PI;
+    const arch = add(g, new THREE.RingGeometry(W / 2, W / 2 + 0.16, 16, 1, 0, Math.PI), gy, x, y + H / 2 + 0.06, z + s * 0.03); arch.rotation.y = s > 0 ? 0 : Math.PI;
+    return; }
   for (const sx of [-1, 1]) add(g, boxGeo(0.5, H, 0.03), fr, x + sx * (W / 2 + 0.3), y, z + s * 0.03);
+  // (a Ukrainian village window's surround: flat boards, white on a coloured frame or blue on a white one, and over the
+  //  top the carved board, a little gable of stepped boards)
+  if (!ME) { const sm = SURROUND(fr), C = W / 2 + 0.11;
+    for (const [dx, dy, ww, hh] of [[-C, 0, 0.12, H + 0.2], [C, 0, 0.12, H + 0.2], [0, H / 2 + 0.12, W + 0.36, 0.14], [0, H / 2 + 0.25, W + 0.2, 0.1], [0, H / 2 + 0.34, W * 0.6, 0.08], [0, H / 2 + 0.41, W * 0.25, 0.06]])
+      add(g, boxGeo(ww, hh, 0.035), sm, x + dx, y + dy, z + s * 0.045); }
+}
+const SURROUND = fr => fr.color.getHex() === 0xe7e4da ? (TRIM.surB || (TRIM.surB = new THREE.MeshStandardMaterial({ color: 0x3d6e9a, roughness: 0.6 }))) : (TRIM.surW || (TRIM.surW = new THREE.MeshStandardMaterial({ color: 0xeeebe2, roughness: 0.6 })));
+// a village house's glazed veranda on its end: a plinth of brick, boarded to the waist, then glazing in many small panes
+// in painted frames, under a lean-to roof off the gable wall. The boards stop rounds; the glass doesn't
+function veranda(g, e, w, d, h, fr, roofM, x, z, y, ry, W2) {
+  const VD = 2.3, vw = Math.min(d - 1.2, 4.4), zc = (d - vw) / 2 - 0.5, x0 = e * w / 2, x1 = e * (w / 2 + VD), xm = (x0 + x1) / 2, ph = 0.5, Wst = 0.95, top = 2.35;
+  const brick = pbr("red_brick_03"), plank = pbr("weathered_planks", { color: 0xb5a48a });
+  add(g, boxGeo(VD, ph + 0.6, vw), brick, xm, -0.3 + 0.02, zc);
+  add(g, boxGeo(VD, 0.05, vw), plank, xm, 0.06, zc);
+  // (boarded to the waist on its three sides)
+  for (const [px, pz, sw, sd] of [[x1 - e * 0.05, zc, 0.08, vw], [xm, zc + vw / 2 - 0.04, VD, 0.08], [xm, zc - vw / 2 + 0.04, VD, 0.08]]) add(g, boxGeo(sw, Wst, sd, 1.5), plank, px, 0.08 + Wst / 2, pz);
+  // (the glazing: frames every half metre or so, two bars across, and the glass)
+  const gTop = top - 0.05, gh = gTop - (0.08 + Wst);
+  const side = (len, at) => { const n = Math.max(3, Math.round(len / 0.5));
+    for (let i = 0; i <= n; i++) { const t = -len / 2 + i * len / n; at(t, 0.06, gh, 0.07); }
+    for (const yy of [0.08 + Wst + 0.02, 0.08 + Wst + gh * 0.62, gTop]) at(0, len + 0.06, 0.06, 0.07, yy); };
+  side(vw, (t, ww, hh, dd, yy) => add(g, boxGeo(dd, hh, ww === 0.06 && yy === undefined ? 0.06 : ww), fr, x1 - e * 0.05, yy ?? 0.08 + Wst + gh / 2, zc + (yy === undefined ? t : 0)));
+  for (const sz of [-1, 1]) side(VD - 0.1, (t, ww, hh, dd, yy) => add(g, boxGeo(yy === undefined ? 0.06 : ww, hh, dd), fr, xm + (yy === undefined ? t : 0), yy ?? 0.08 + Wst + gh / 2, zc + sz * (vw / 2 - 0.04)));
+  for (const [px, pz, sw, sd] of [[x1 - e * 0.05, zc, 0.02, vw - 0.1], [xm, zc + vw / 2 - 0.04, VD - 0.12, 0.02], [xm, zc - vw / 2 + 0.04, VD - 0.12, 0.02]]) {
+    const gl = add(g, boxGeo(sw, gh - 0.04, sd), glassMat, px, 0.08 + Wst + gh / 2, pz); gl.castShadow = false; }
+  // (the lean-to roof, from under the eaves down to over the glazing, its edge board)
+  const drop = (h - 0.2) - (top + 0.12), len = Math.hypot(VD + 0.35, drop), r = add(g, boxGeo(len, 0.05, vw + 0.5, 2), roofM, e * (w / 2 + (VD + 0.35) / 2), top + 0.12 + drop / 2, zc);
+  r.rotation.z = -e * Math.atan2(drop, VD + 0.35);
+  add(g, boxGeo(0.04, 0.18, vw + 0.5), fr, x1 + e * 0.33, top + 0.06, zc);
+  // (to the game: a room you can't go into, its boards cover, the glass not)
+  const [cx, cz] = W2(xm, zc); aabb(COLLIDE, cx, cz, VD / 2, vw / 2, y - 0.5, y + top + 0.2, ry, "wood"); aabb(BLOCK, cx, cz, VD / 2, vw / 2, y - 0.5, y + 0.08 + Wst, ry, "wood");
+  const [ox, oz] = W2(x1 + e * 0.7, zc); COVER.push({ p: new THREE.Vector3(ox, 0, oz), low: true });
+}
+// a Yemeni highland house's tower: another storey or two on one end of the roof, stone-grey below and rendered above,
+// small windows edged in gypsum with their half-moons, a white frieze round each floor and along the top, the parapet's
+// corners stepped up. Solid: fought round, not in
+function yTower(g, w, d, h, wall, x, z, y, ry, W2) {
+  const tw = w * R(0.42, 0.55), td = d - 0.6, tx = w / 2 - tw / 2 - 0.1, fl = rng() < 0.4 ? 2 : 1, FH = 2.9, base = h + 0.24, gy = GYPSUM();
+  for (let f = 0; f < fl; f++) {
+    const fy = base + f * FH; add(g, boxGeo(tw, FH, td), wall, tx, fy + FH / 2, 0);
+    add(g, boxGeo(tw + 0.08, 0.16, td + 0.08), gy, tx, fy + FH - 0.06, 0);
+    // (its windows, front and back: dark glass, the gypsum round them, the half-moon over)
+    for (const s of [-1, 1]) for (const wx of tw > 4 ? [-tw / 4, tw / 4] : [0]) { const wy = fy + 1.35, zz = s * (td / 2 + 0.01);
+      const gl = add(g, boxGeo(0.7, 0.95, 0.02), darkMat, tx + wx, wy, zz);
+      for (const [dx, dy, ww, hh] of [[-0.43, 0, 0.16, 1.1], [0.43, 0, 0.16, 1.1], [0, -0.55, 1.0, 0.13]]) add(g, boxGeo(ww, hh, 0.04), gy, tx + wx + dx, wy + dy, zz + s * 0.015);
+      const fan = add(g, new THREE.CircleGeometry(0.35, 14, 0, Math.PI), QAMAR(), tx + wx, wy + 0.5, zz + s * 0.02); fan.rotation.y = s > 0 ? 0 : Math.PI;
+      const arch = add(g, new THREE.RingGeometry(0.35, 0.49, 14, 1, 0, Math.PI), gy, tx + wx, wy + 0.5, zz + s * 0.03); arch.rotation.y = s > 0 ? 0 : Math.PI; } }
+  const top = base + fl * FH;
+  add(g, boxGeo(tw + 0.1, 0.2, td + 0.1), pbr("white_rough_plaster", { color: 0xa8a296 }), tx, top + 0.1, 0);
+  for (const s of [-1, 1]) { add(g, boxGeo(tw + 0.1, 0.7, 0.16), wall, tx, top + 0.55, s * (td / 2)); add(g, boxGeo(0.16, 0.7, td + 0.1), wall, tx + s * tw / 2, top + 0.55, 0); }
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(g, boxGeo(0.4, 0.5, 0.4), gy, tx + a * (tw / 2 - 0.12), top + 1.05, b * (td / 2 - 0.12));
+  add(g, boxGeo(tw + 0.14, 0.1, td + 0.14), gy, tx, top + 0.92, 0);
+  const [cx, cz] = W2(tx, 0); for (const L of [COLLIDE, BLOCK]) aabb(L, cx, cz, tw / 2, td / 2, y + base, y + top + 0.9, ry, "wall");
 }
 function shed(parent, x, z, ry, w = 5, d = 4, h = 2.4) {
   const y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
@@ -704,7 +771,7 @@ function village(stat) {
       if (rng() < 0.12) continue;
       const rx = roadX(z), x = rx + side * R(15, 19), ry = side < 0 ? Math.PI / 2 : -Math.PI / 2;
       const ruined = (i === 2 && side === 1) || (i === 4 && side === -1) || rng() < TH.ruin;
-      house(stat, x, z + R(-2, 2), ry, { ruined }); HOUSES.push(new THREE.Vector3(x, 0, z));
+      house(stat, x, z + R(-2, 2), ry, { ruined, vz: [z - 8.1, z + 11.2] }); HOUSES.push(new THREE.Vector3(x, 0, z));
       // the garden: a picket fence along the road with a gate, and the sides back to the shed
       const fx = rx + side * 7.5;
       fence(stat, fx, z - 8.5, fx, z + 8.5, 0.5, [x, z]);
@@ -961,13 +1028,21 @@ function checkpoint(stat) {
 // of the road, its doorway east); hw, hd its half width (x) and half length (z)
 function barn(stat, x, z, o = {}) {
   const hw = o.hw || 6, hd = o.hd || 12, f = o.flip ? -1 : 1, H = o.h || 6, y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); stat.add(g);
-  const tin = pbr("rusty_corrugated_iron", { metal: true, side: THREE.DoubleSide }), T = 0.12;
+  // (in the Middle East not tin but cement block, rendered and washed in the sand's colour: a warehouse, not a barn)
+  const tin = ME ? pbr("white_rough_plaster", { color: 0xcdb48e }) : pbr("rusty_corrugated_iron", { metal: true, side: THREE.DoubleSide }), T = 0.12;
   const wallBox = (x0, x1, z0, z1, y0, y1) => { if (f < 0) [x0, x1] = [-x1, -x0];
     add(g, boxGeo(x1 - x0, y1 - y0, z1 - z0), tin, (x0 + x1) / 2, (y0 + y1) / 2 - 0.5, (z0 + z1) / 2);
     for (const L of [COLLIDE, BLOCK]) L.push({ min: new THREE.Vector3(x + x0, y + y0 - 0.5, z + z0), max: new THREE.Vector3(x + x1, y + y1 - 0.5, z + z1), kind: "metal" }); };
   wallBox(hw - T, hw, -hd, hd, 0, H + 0.5); wallBox(-hw, hw, -hd, -hd + T, 0, H + 0.5); wallBox(-hw, hw, hd - T, hd, 0, H + 0.5);
   wallBox(-hw, -hw + T, -hd, -2.5, 0, H + 0.5); wallBox(-hw, -hw + T, 2.5, hd, 0, H + 0.5); wallBox(-hw, -hw + T, -2.5, 2.5, 4.5, H + 0.5);
-  add(g, boxGeo(hw * 2 + 0.6, 0.06, hd * 2 + 0.6), pbr("grey_roof_01"), 0, H + 0.05, 0); BLOCK.push({ min: new THREE.Vector3(x - hw, y + H - 0.1, z - hd), max: new THREE.Vector3(x + hw, y + H + 0.1, z + hd), kind: "metal" });
+  if (ME) { // (a flat slab and its parapet; over the doorway its roll-up shutter, half up, under a concrete awning; a band painted along its foot)
+    const con = pbr("white_rough_plaster", { color: 0xa8a296 }), sh = TRIM.shutter || (TRIM.shutter = pbr("rusty_corrugated_iron", { color: 0x5f8a7a, metal: true })), band = TRIM.band || (TRIM.band = new THREE.MeshStandardMaterial({ color: 0x3f7f86, roughness: 0.8 })), dx = -f * (hw + 0.03);
+    add(g, boxGeo(hw * 2 + 0.2, 0.22, hd * 2 + 0.2), con, 0, H - 0.4, 0);
+    for (const s of [-1, 1]) { add(g, boxGeo(hw * 2 + 0.2, 0.7, 0.16), tin, 0, H - 0.4 + 0.45, s * (hd + 0.02)); add(g, boxGeo(0.16, 0.7, hd * 2 + 0.2), tin, s * (hw + 0.02), H - 0.4 + 0.45, 0); }
+    add(g, boxGeo(0.06, 1.4, 5.0), sh, dx - f * 0.02, 3.2, 0); add(g, boxGeo(0.32, 0.36, 5.3), sh, dx - f * 0.12, 4.05, 0);
+    add(g, boxGeo(1.3, 0.12, hd * 1.4), con, dx - f * 0.62, 4.15, 0);
+    for (const s of [-1, 1]) add(g, boxGeo(0.03, 0.95, hd - 2.6), band, dx - f * 0.01, -0.02, s * (hd / 2 + 1.25));
+  } else add(g, boxGeo(hw * 2 + 0.6, 0.06, hd * 2 + 0.6), pbr("grey_roof_01"), 0, H + 0.05, 0); BLOCK.push({ min: new THREE.Vector3(x - hw, y + H - 0.1, z - hd), max: new THREE.Vector3(x + hw, y + H + 0.1, z + hd), kind: "metal" });
   add(g, boxGeo(hw * 2 - 2 * T, 0.08, hd * 2 - 2 * T), pbr("brown_mud_02"), 0, 0.04, 0);
   // (bales stacked inside)
   for (const [bx, bz, bh] of [[hw - 2.5, -hd + 4, 2.2], [hw - 2.5, -hd + 6.6, 1.1], [-hw + 3, hd - 4, 1.1], [hw - 2.2, hd - 5, 2.2]]) { const X = bx * f; add(g, boxGeo(2.2, bh, 1.4, 1.5), pbr("weathered_planks"), X, bh / 2, bz);
