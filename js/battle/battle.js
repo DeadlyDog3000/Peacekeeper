@@ -103,7 +103,7 @@ $("ldTip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 
 async function start() {
   ld(0.04, "STARTING RENDERER");
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" }); renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(devicePixelRatio, GFX.pixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
   renderer.shadowMap.enabled = GFX.shadows; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -351,15 +351,23 @@ function animate(u, f, s, run, lowered = false) {
   u.op.prone = !!u.prone;
   // (crawling: the legs' side-step, laid flat, draws the knees up along the ground in turn)
   if (u.prone) { u.op.play(sp > 0.15 ? "Strafe" : "Idle", sp > 0.15 ? sp / 0.9 : 1); u.op.lower += (0 - u.op.lower) * 0.15; u.op.footfall = 0; u.step += sp * 0.01; if (u.step > 1.6) { u.step = 0; FX.stepSound(u.pos, false, groundAt(u.pos.x, u.pos.z), 0.4); } return; }
-  if (u.crouch) u.op.play(sp > 0.3 ? "CrouchWalk" : "Crouch", sp > 0.3 ? Math.sign(f || 1) * sp / 1.3 : 1);
-  else if (sp < (u.gait === "Idle" ? 0.45 : 0.25)) { u.gait = "Idle"; u.op.play("Idle", 1); }
-  else if (run) { u.gait = "Run"; u.op.play("Run", sp / 5.2); }
-  else {
-    // (walking or side-stepping: changed over only when it's clearly the other, so it doesn't flicker between them)
-    const strafe = u.gait === "Strafe" ? Math.abs(s) > Math.abs(f) * 0.75 : Math.abs(s) > Math.abs(f) * 1.4;
-    u.gait = strafe ? "Strafe" : "Walk";
-    if (strafe) u.op.play("Strafe", -Math.sign(s) * sp / 1.6); else u.op.play("Walk", Math.sign(f || 1) * sp / 1.5);
-  }
+  let clip;
+  if (u.crouch) clip = sp > (u.gait === "CrouchWalk" ? 0.2 : 0.35) ? "CrouchWalk" : "Crouch";
+  else if (sp < (u.gait === "Idle" ? 0.45 : 0.25)) clip = "Idle";
+  else if (run) clip = "Run";
+  // (walking or side-stepping: changed over only when it's clearly the other, so it doesn't flicker between them)
+  else clip = (u.gait === "Strafe" ? Math.abs(s) > Math.abs(f) * 0.75 : Math.abs(s) > Math.abs(f) * 1.4) ? "Strafe" : "Walk";
+  // (and on his feet, a new way of moving taken up only once it's been wanted a moment: a frame's stop or start, a
+  //  glance, no longer blends a sliver of another clip into his legs — the twitch. Crouching and standing go at once)
+  const now = performance.now(), feet = c => c === "Idle" || c === "Walk" || c === "Strafe" || c === "Run";
+  if (clip !== u.gait && u.gait && feet(clip) && feet(u.gait)) {
+    if (u.gaitWant !== clip) { u.gaitWant = clip; u.gaitSince = now; }
+    if (now - u.gaitSince < 130) clip = u.gait;
+  } else u.gaitWant = null;
+  u.gait = clip;
+  const rate = clip === "Run" ? sp / 5.2 : clip === "Strafe" ? -Math.sign(s || 1) * Math.max(sp, 0.6) / 1.6 : clip === "Walk" ? Math.sign(f || 1) * Math.max(sp, 0.5) / 1.5
+    : clip === "CrouchWalk" ? Math.sign(f || 1) * sp / 1.3 : 1;
+  u.op.play(clip, clip === "Run" ? Math.max(rate, 0.5) : rate);
   u.op.lower += (Math.max(run ? 1 : 0, +lowered) - u.op.lower) * 0.15;
   // (each footfall the clip makes, heard as it lands)
   if (u.op.footfall) { if (sp > 0.3 && !u.op.prone) FX.stepSound(u.pos, run, groundAt(u.pos.x, u.pos.z), u.crouch ? 0.5 : 1); u.op.footfall = 0; }
@@ -565,6 +573,9 @@ function think(u, dt) {
       // (the compound doesn't know you're here yet: the man who sees you goes for his radio, intel.js)
       if (u.team === "red" && !S.alarm) radioStart(u); }
     if (best && !A.target) CO.contact(u, best);
+    // (he's just seen him: so he sees him. The last look, from before, said otherwise and dropped him the next frame,
+    //  ten times a second — each time the body turned to him and back and the legs went from running to walking)
+    if (best) { A.sees = true; A.visT = 0.1 + Math.random() * 0.05; }
     A.target = best;
   }
   const T = A.target && A.target.alive ? A.target : null;
@@ -663,7 +674,9 @@ function think(u, dt) {
     const fw = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw)), rt = new THREE.Vector3(-Math.cos(u.yaw), 0, Math.sin(u.yaw));
     f = to.dot(fw) * u.speed; s = to.dot(rt) * u.speed;
   } else { A.sp = (A.sp || 0) * Math.max(0, 1 - dt * 6); u.speed *= Math.max(0, 1 - dt * 8); if (u.speed < 0.05) u.speed = 0; move(u, 0, 0); if (!T && A.heard && A.alert > 0) turnTo(u, Math.atan2(A.heard.x - u.pos.x, A.heard.z - u.pos.z), dt * 2); }
-  animate(u, f, s, run && !T, T || (u.team === "blue" && S.sq.fireT > 0) ? 0 : A.alert > 0 ? 0.35 : 0.6);
+  // (the rifle up and the run down to a walk while he's had someone to shoot just now, not only this very frame)
+  A.aimT = T ? 0.6 : (A.aimT || 0) - dt;
+  animate(u, f, s, run && !(A.aimT > 0), T || (u.team === "blue" && S.sq.fireT > 0) ? 0 : A.alert > 0 ? 0.35 : 0.6);
   // shooting
   if (T) {
     const c = T.chest, to = c.clone().sub(u.eye); const want = Math.atan2(to.x, to.z);
@@ -1146,6 +1159,7 @@ function placeCamera(dt) {
     else { const k = Math.sin(Math.PI * Math.min(1, p * 1.15)); camera.rotateX(-0.62 * k * f); camera.position.addScaledVector(dir, -0.06 * k * f); } }
   if (VIEW.shake) camera.rotateZ((Math.random() - 0.5) * 0.004 * VIEW.shake);
   if (VIEW.lean) camera.rotateZ(-VIEW.lean * (0.05 + f * 0.13));
+  op.fpClip(f > 0.5 && u.alive && !u.aboard ? camera : null);
   const tpFov = 62 - a * 24, fpFov = 72 + (72 / st.zoom - 72) * a;
   camera.fov = tpFov + (fpFov - tpFov) * f; camera.near = f > 0.5 ? 0.02 : 0.08; camera.updateProjectionMatrix();
   // looking through a scope: the scope's picture (its reticle, the black round it) instead of the gun

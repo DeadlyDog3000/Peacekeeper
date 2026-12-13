@@ -330,6 +330,19 @@ export class Operator {
     const z = UP.clone().multiplyScalar(0.75).addScaledVector(left, 0.66).normalize(), y = fw.clone().negate(), x = new THREE.Vector3().crossVectors(y, z);
     _m.makeBasis(x, y, z); g.quaternion.setFromRotationMatrix(_m); g.updateMatrixWorld(true);
   }
+  // through his own eyes, nothing of his body nearer the eye than a hand's breadth is drawn: crouched and looking down,
+  // the top of his vest and its straps came up to the eye and filled the view from the inside. (His gun and gloves are
+  // their own pieces, kept.) cam: the camera, or null to draw all of him again
+  fpClip(cam) {
+    if (!cam && !this._clipOn) return;
+    if (!this._clip) { this._clip = new THREE.Plane(); this._clipMats = [];
+      this.root.traverse(m => { if (!m.isMesh || m.name === "manshade") return;
+        m.material = Array.isArray(m.material) ? m.material.map(x => x.clone()) : m.material.clone();
+        for (const x of Array.isArray(m.material) ? m.material : [m.material]) this._clipMats.push(x); }); }
+    const on = !!cam;
+    if (on) { cam.updateMatrixWorld(); const n = cam.getWorldDirection(new THREE.Vector3()); this._clip.set(n, -(n.dot(cam.position) + 0.14)); }
+    if (on !== this._clipOn) { this._clipOn = on; for (const x of this._clipMats) { x.clippingPlanes = on ? [this._clip] : null; x.needsUpdate = true; } }
+  }
   set position(v) { this.root.position.copy(v); }
   get position() { return this.root.position; }
   // which clip plays (blended over a fifth of a second), and how fast
@@ -447,6 +460,12 @@ export class Operator {
       // (the butt in the pocket 11 cm ahead of the shoulder joint; the iron sights' line 9 cm over it, at his eye)
       const sh = this.bones.upper_armR.getWorldPosition(new THREE.Vector3()), w = this.w;
       at = sh.addScaledVector(fwd, 0.112 - w.butt - this.kick * 0.035 * w.recoil - this.lower * 0.05).addScaledVector(right, -0.075 - this.lower * 0.06).addScaledVector(up, 0.093 - w.sight[0] - this.lower * 0.06);
+      // (through his own eyes, the rifle and the eye behind it never inside him: crouched, the clip hunches his chest and
+      //  neck forward over the stock, and the eye sat in his collar, looking at the inside of his vest. The gun is brought
+      //  forward until his neck is back where it is standing, a quarter metre behind it. The shoulder it leaves is behind the eye)
+      if (this.fpView && this.bones.neck) { const ahead = Math.max(0, this.bones.neck.getWorldPosition(new THREE.Vector3()).sub(at).dot(fwd) + 0.25);
+        this.fpPush = dt ? (this.fpPush || 0) + (ahead - (this.fpPush || 0)) * Math.min(1, dt * 12) : this.fpPush || 0; at.addScaledVector(fwd, this.fpPush); }
+      else this.fpPush = 0;
     }
     // where his eye is, looking down the sights (as if the gun weren't kicking or lowered): for the first-person view
     {

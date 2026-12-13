@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.72",
+  "date": "2026-12-13",
+  "title": "No more twitching soldiers",
+  "notes": [
+   "Soldiers no longer twitch and wobble as they move. A man who had just spotted you dropped you again the next instant on an old look, ten times a second: each time his body swung toward you and back, and his legs jumped from a run to a walk. He now keeps you once he's seen you",
+   "Every soldier's legs now change between standing, walking, side-stepping and running only once the new pace has lasted a moment, so a single stumble no longer shows",
+   "Co-op: your friends move smoothly. Each one is drawn a tenth of a second behind, between two places he really was, so the net's hiccups no longer make him lurch, rush and stop",
+   "Crouched and aiming, you no longer see the inside of your vest: the eye sits behind the sights where it does standing, and nothing of your own body right against your eye is drawn"
+  ]
+ },
+ {
   "v": "0.3.71",
   "date": "2026-12-13",
   "title": "Real roads, lived-in towns",
