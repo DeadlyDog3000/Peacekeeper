@@ -20,6 +20,7 @@ import { height, roadX, WATER, COMPOUND, inCompound, DEFENDING } from "./world.j
 import * as FX from "./fx.js";
 import * as C from "../campaign.js";
 import * as V from "./vehicles.js";
+import { FRONT, FRONT_ID } from "../nation.js";
 
 // things a round can hit that aren't men: { pos, r, alive, air, armour, onHit(dmg, by, point) } (cast() in battle.js
 // tries them, and the squad shoots at the air ones). Duck-typed as targets for the AI: pos, chest, speed, crouch.
@@ -44,7 +45,8 @@ export function initThreats(ctx) {
   ST.fpvLeft = 2 + B.ORDER.diff;
   B.S.threats = ST;
 }
-const has = t => ST.list.includes(t);
+// (the newer fronts' enemy have no helicopters)
+const has = t => ST.list.includes(t) && !(t === "heli" && FRONT_ID !== "east");
 export function threatUpdate(dt) {
   if (!B) return;
   const t = B.S.time, P = B.player();
@@ -310,7 +312,7 @@ function tankModel() {
   return { g, tur, mant, muzzle, hull };
 }
 function tank() {
-  const m = V.tank("ru") || tankModel(), z = 230; m.g.position.set(roadX(z), height(roadX(z), z), z); m.g.rotation.y = Math.PI; B.scene.add(m.g);
+  const m = V.tank(FRONT.enemy.flag) || tankModel(), z = 230; m.g.position.set(roadX(z), height(roadX(z), z), z); m.g.rotation.y = Math.PI; B.scene.add(m.g);
   const T = { ...m, pos: m.g.position, z, hp: 100, alive: true, air: false, armour: true, r: 3.2, speed: 0, stopZ: -45 + R() * 15, reload: 6, coax: 0, coaxN: 0, aim: null, seen: false,
     snd: FX.engineLoop("tank"), team: "red", name: "TANK", get chest() { return this.pos.clone().add(new THREE.Vector3(0, 1.6, 0)); }, crouch: false };
   T.top = () => T.tur.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.1, 0));

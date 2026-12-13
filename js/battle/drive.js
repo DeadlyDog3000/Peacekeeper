@@ -153,7 +153,7 @@ function post(kind, x, z, text) {
 function spawn(kind) {
   clearWrecks(kind);
   if (kind === "bird") {
-    const m = V.bird("ua"); if (!m) { B.toast("NO LITTLE BIRD ON THIS FRONT"); return; }
+    const m = V.bird(); if (!m) { B.toast("NO LITTLE BIRD ON THIS FRONT"); return; }
     const { x, z } = DV.small, y = height(x, z);
     m.g.position.set(x, y, z); B.scene.add(m.g);
     DV.bird = vehicle({ kind, m, frail: 1.3, r: 3, air: true, centre: new THREE.Vector3(0, 1.5, 0),
@@ -161,7 +161,7 @@ function spawn(kind) {
       snd: FX.engineLoop("heli"), aboard: [] });
     B.toast("THE LITTLE BIRD IS ON ITS PAD · HOLD F BESIDE IT TO GET IN");
   } else if (kind === "heli") {
-    const m = V.hawk("ua"); if (!m) { B.toast("NO HELICOPTER ON THIS FRONT"); return; }
+    const m = V.hawk(); if (!m) { B.toast("NO HELICOPTER ON THIS FRONT"); return; }
     const { x, z } = MOTOR.pad, y = height(x, z);
     m.g.position.set(x, y, z); B.scene.add(m.g);
     DV.heli = vehicle({ kind, m, r: 4.2, air: true, centre: new THREE.Vector3(0, 1.6, -0.5),
@@ -953,7 +953,7 @@ const CARDS = [
   { k: "jeepA", cat: "light", name: "M1151 HUMVEE · GPK", sub: "the gunner behind a steel shield", armour: "MEDIUM", seats: "4 + GUNNER", speed: 95, arm: "M2 .50 CAL · SHIELD", need: "tank" },
   { k: "bird", cat: "air", name: "MH-6 LITTLE BIRD", sub: "six on the benches, outside", armour: "NONE", seats: "2 + 6", speed: 175, arm: "THE SQUAD'S RIFLES", need: "heli" },
   { k: "heli", cat: "air", name: "UH-60 BLACK HAWK", sub: "eight in the doors, door guns both sides", armour: "LIGHT", seats: "2 + 8", speed: 150, arm: "2 × M240 DOOR GUNS", need: "heli" },
-  { k: "tank", cat: "armour", name: "T-80U", sub: "a main battle tank, Ukrainian crew", armour: "HEAVY", seats: "3", speed: 60, arm: "125 mm · PKT COAX", need: "tank" },
+  { k: "tank", cat: "armour", name: "T-80U", sub: "a main battle tank, its crew our own", armour: "HEAVY", seats: "3", speed: 60, arm: "125 mm · PKT COAX", need: "tank" },
 ];
 const PIC = {};
 // a repair at the motor pool: brought back near her pad or bay and stopped, the damage put right for money — about a
@@ -967,7 +967,7 @@ function pictures() {
   let R3; try { R3 = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch (e) { return; }
   R3.setSize(360, 200); R3.outputColorSpace = THREE.SRGBColorSpace; R3.toneMapping = THREE.ACESFilmicToneMapping; R3.toneMappingExposure = 1.15;
   const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xdfe6ee, 0x3a3428, 1.4)); const sun = new THREE.DirectionalLight(0xfff2dd, 2.4); sun.position.set(4, 8, 6); sc.add(sun);
-  const build = { jeep: () => V.jeep(false), jeepA: () => V.jeep(true), bird: () => V.bird("ua"), heli: () => V.hawk("ua"), tank: () => V.tank() };
+  const build = { jeep: () => V.jeep(false), jeepA: () => V.jeep(true), bird: () => V.bird(), heli: () => V.hawk(), tank: () => V.tank() };
   for (const c of CARDS) {
     const m = build[c.k] && build[c.k](); if (!m) continue;
     sc.add(m.g); m.g.rotation.y = -0.7; m.g.updateMatrixWorld(true);

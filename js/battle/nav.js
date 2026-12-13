@@ -70,7 +70,10 @@ const heap = { a: new Int32Array(1 << 16), n: 0, f: null,
 
 // the route from `from` to `to`: a list of points to walk to in turn (the last is `to`), or null if there's none within
 // the search's reach. Partial: when the goal can't be reached, as near to it as the search got.
+let warned = false;
 export function findPath(from, to, most = 24000) {
+  // (a point off the map — not a number — has no route; once said, so it's found)
+  if (!Number.isFinite(from.x + from.z + to.x + to.z)) { if (!warned) { warned = true; console.warn("nav: no route for a point not on the map", from, to, new Error().stack); } NAV.failed++; return null; }
   ready();
   const s = nearestFree(ci(from.x), cj(from.z)), g = nearestFree(ci(to.x), cj(to.z)); if (!s || !g) { NAV.failed++; return null; }
   const S = s[1] * NX + s[0], T = g[1] * NX + g[0]; if (S === T) return [to.clone()];
@@ -91,7 +94,10 @@ export function findPath(from, to, most = 24000) {
     }
   }
   const end = found ? T : best; if (end === S) { NAV.failed++; return null; }
-  const cells = []; for (let c = end; c !== -1; c = P[c]) cells.push(c); cells.reverse();
+  // (walked back to the start; never longer than the grid has cells, so a broken parent chain can't run away)
+  const cells = []; for (let c = end; c !== -1 && c !== undefined && cells.length <= NX * NZ; c = P[c]) cells.push(c);
+  if (cells.length > NX * NZ) { NAV.failed++; return null; }
+  cells.reverse();
   const pts = cells.map(c => new THREE.Vector3(cx(c % NX), 0, cz((c / NX) | 0)));
   // (the goal itself at the end, when it was reached or lies out in the open field past the grid)
   if (found || clearLine(pts[pts.length - 1], to)) pts.push(to.clone());

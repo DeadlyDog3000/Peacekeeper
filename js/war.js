@@ -9,11 +9,12 @@
 //   we attack: deploying on one of their towns beside our ground turns it gray until the battle there ends; won, it's ours
 //
 // state: { own: {town: "ua"|"ru"}, ops: {town: {kind: "assault"|"push", phase: "hold"|"open", end}}, next, war, history }
+import { nk, FRONT, FRONT_ID } from "./nation.js";
 export const HOLD_MS = 2 * 60e3;
 export let POINTS = [], BY = {}, NB = {};
 export async function loadPoints() {
   if (POINTS.length) return POINTS;
-  const raw = await (await fetch("data/points.json")).json();
+  const raw = await (await fetch(FRONT.points)).json();   // (the chosen nation's front: nation.js)
   POINTS = raw.map(([id, name, lon, lat, side, sector]) => ({ id, name, at: [lon, lat], start: side, sector }));
   BY = Object.fromEntries(POINTS.map(p => [p.id, p]));
   NB = neighbours(POINTS);
@@ -21,8 +22,14 @@ export async function loadPoints() {
 }
 // (two towns are neighbours within about 45 km of each other)
 export function neighbours(P) {
-  const d = (a, b) => Math.hypot((a.at[0] - b.at[0]) * Math.cos(48 * Math.PI / 180), a.at[1] - b.at[1]);
-  return Object.fromEntries(P.map(a => [a.id, P.filter(b => b !== a && d(a, b) < 0.62).map(b => b.id)]));
+  // (each front at its own scale: Gaza's towns a few km apart, Yemen's a day's drive — FRONT.near, in degrees)
+  const lat = FRONT.lat || 48, near = FRONT.near || 0.62, d = (a, b) => Math.hypot((a.at[0] - b.at[0]) * Math.cos(lat * Math.PI / 180), a.at[1] - b.at[1]);
+  if (FRONT_ID === "east") return Object.fromEntries(P.map(a => [a.id, P.filter(b => b !== a && d(a, b) < near).map(b => b.id)]));
+  // (the newer fronts' towns are close-packed at the border and spread out behind it: each joined to those within reach
+  // and to its three nearest, both ways, so the war can roll on across the country)
+  const N = Object.fromEntries(P.map(a => [a.id, new Set(P.filter(b => b !== a && d(a, b) < near).map(b => b.id))]));
+  for (const a of P) for (const b of P.filter(b => b !== a).sort((x, y) => d(a, x) - d(a, y)).slice(0, 3)) { N[a.id].add(b.id); N[b.id].add(a.id); }
+  return Object.fromEntries(P.map(a => [a.id, [...N[a.id]]]));
 }
 // a town on the line: one of its neighbours is the other side's
 export const onLine = (S, id) => NB[id].some(n => S.own[n] !== S.own[id]);
@@ -90,7 +97,9 @@ export function result(S, id, won, now = Date.now(), R = RULES.solo) {
 // the war won: they're down to three towns, or we are down to eight; written down, and the next begins
 function over(S, now, R) {
   const ua = POINTS.filter(p => S.own[p.id] === "ua").length, ru = POINTS.length - ua;
-  const winner = ru <= 3 ? "ukraine" : ua <= 8 ? "russia" : null; if (!winner) return [];
+  const winner = ru <= 3 ? "ukraine" : ua <= (FRONT_ID === "east" ? 8 : Math.max(2, Math.round(POINTS.filter(p => p.start === "ua").length * 0.4))) ? "russia" : null;
+  // ("ukraine"/"russia": ours/theirs, whatever the front)
+  if (!winner) return [];
   const war = S.war + 1, history = [{ war: S.war, winner, ended: now }, ...S.history].slice(0, 10);
   Object.assign(S, fresh(now, R), { war, history });
   return [{ t: "war", winner }];
@@ -105,7 +114,7 @@ export function intensity(S, id) {
 // ---------------------------------------------------------------------------------------------------- the solo war
 // Kept on this machine. Its clock runs only while the game's menu is open on the solo war: time away, in a battle, or
 // on the global war is not time the enemy gets
-const KEY = "peacekeeper.solowar";
+const KEY = nk("peacekeeper.solowar");
 let SOLO = null;
 export function solo() {
   if (SOLO) return SOLO;

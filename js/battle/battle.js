@@ -40,12 +40,14 @@ import * as W from "../war.js";
 import { bakeLight, lightScene, GI } from "./light.js";
 import { initDaylight, updateDaylight, daylightCamera, night } from "./daylight.js";
 
+import { nk, ME as NAT, FRONT } from "../nation.js";
 const Q = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
 const SECTOR = (Q.get("name") || "Kharkiv").toUpperCase(), VILLAGE = TH.village;
 // co-op: hosting (?host=CODE) or a guest in the host's battle (?join=CODE: he brings no squad, the hostiles are the host's)
 const COOP = Q.get("host") ? { role: "host", code: Q.get("host").toUpperCase() } : Q.get("join") ? { role: "guest", code: Q.get("join").toUpperCase() } : null, GUEST = COOP && COOP.role === "guest";
-const KIT = (() => { try { return Object.assign({ camo: "marpat", helmet: "camo" }, JSON.parse(localStorage.getItem("peacekeeper.kit") || "{}")); } catch { return { camo: "marpat", helmet: "camo" }; } })();
+// (the nation's kit, its own save: nation.js)
+const KIT = (() => { const d = { camo: NAT.camo, helmet: "camo" }; try { return Object.assign(d, JSON.parse(localStorage.getItem(nk("peacekeeper.kit")) || "{}")); } catch { return d; } })();
 // the career: money, what you own and carry, the squad, the orders (campaign.js); the battle's order from ?order=
 const PRO = C.load(), LOADOUT = PRO.loadout, GEARK = C.gearStats(LOADOUT);
 // (the pack as it went into the battle, or as it left the armoury: what it's packed back to afterwards)
@@ -114,17 +116,19 @@ async function start() {
   ld(0.68, "ISSUING KIT");
   // (each man his own face: a template for each)
   const cover = KIT.helmet === "camo" ? null : { tan: 0x9c8a68, black: 0x1d1f22, green: 0x4a5240 }[KIT.helmet] || null;
-  const blue = await operatorTemplate("blue", { camo: KIT.camo, cover, gun: LOADOUT.primary, att: LOADOUT.pAtt, head: "soldier", gear: LOADOUT.gear });
+  const FL = NAT.flag, ISS = C.ISSUE[0], EN = FRONT.enemy;
+  const blue = await operatorTemplate("blue", { camo: KIT.camo, cover, gun: LOADOUT.primary, att: LOADOUT.pAtt, head: "soldier", gear: LOADOUT.gear, flag: FL });
   const mates = [];
   // (no squad left: the base still has its own men on the guns)
-  if (!PRO.squad.length) S.guardT = await operatorTemplate("blue", { camo: KIT.camo, cover, gun: "m4", head: "soldier3" });
-  for (const m of PRO.squad) mates.push(await operatorTemplate("blue", { camo: KIT.camo, cover, gun: "m4", head: m.face }));
+  if (!PRO.squad.length) S.guardT = await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: "soldier3", flag: FL });
+  for (const m of PRO.squad) mates.push(await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: m.face, flag: FL }));
   ld(0.78, "HOSTILE FORCES");
-  const red = []; for (const f of RED_FACES) red.push(await operatorTemplate("red", { camo: "flecktarn", cover: 0x4a5240, gun: "akm", head: f }));
+  // (the enemy as the front has them: each face in one of its looks, no insignia on the newer fronts)
+  const red = []; for (const [i, f] of RED_FACES.entries()) { const L = EN.looks[i % EN.looks.length]; red.push(await operatorTemplate("red", { camo: L.camo, cover: L.cover || 0x4a5240, gun: EN.gun, head: f, flag: EN.flag, wrap: L.wrap || null, vest: L.vest || null })); }
   await loadVehicles((Q.get("threat") ? Q.get("threat").split(",") : ORDER.threats || []).concat(MOTOR.heli ? ["hawk", "bird"] : [], MOTOR.tank ? ["armour", "jeep"] : [], ORDER.kind === "recover" ? ["jeep"] : [], ORDER.kind === "pilot" ? ["bird"] : []));
-  if ((ORDER.threats || []).includes("snipers") || Q.get("threat")) S.sniperT = await operatorTemplate("red", { camo: "flecktarn", cover: 0x4a5240, gun: "svd", head: "soldier6" });
+  if ((ORDER.threats || []).includes("snipers") || Q.get("threat")) S.sniperT = await operatorTemplate("red", { camo: EN.looks[0].camo, cover: EN.looks[0].cover || 0x4a5240, gun: EN.sniper, head: "soldier6", flag: EN.flag, wrap: EN.looks[0].wrap || null, vest: EN.looks[0].vest || null });
   ld(0.86, "DEPLOYING SQUAD");
-  const guestT = COOP || ["rescue", "pilot"].includes(ORDER.kind) ? await operatorTemplate("blue", { camo: KIT.camo, cover, gun: "m4", head: "soldier3" }) : null;
+  const guestT = COOP || ["rescue", "pilot"].includes(ORDER.kind) ? await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: "soldier3", flag: FL }) : null;
   spawn(blue, GUEST ? [] : mates, red);
   initThreats({ scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER, visible,
     fpvs: () => PRO.pack.filter(i => i.kind === "fpv").length, useFpv: () => MED.use("fpv"),
@@ -1325,7 +1329,7 @@ function end(won) {
   if (POINT && !GUEST) { if (Q.get("war") === "solo") W.loadPoints().then(() => W.soloResult(POINT, won)).catch(() => {}); else postResult(POINT, won); }
   const secs = Math.round((performance.now() - S.t0) / 1000);
   $("endTitle").textContent = won ? "SECTOR SECURED" : "KILLED IN ACTION"; $("end").classList.toggle("won", won);
-  $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
+  $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES ${FRONT.global ? "EAST" : "ON"}.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
   const men = units.filter(u => u.man), res = C.settle({ won, banked: true, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER, town: !!Q.get("point"), coop: !!COOP && hadGuests(), squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
   // (back at the base the pack is made up again as it went in; what it cost comes off the pay shown)
   const rs = C.restock(PACK0); if (rs.cost || rs.short) { res.lines.push({ t: `PACK RESTOCKED${rs.bought ? ` · ${rs.bought} BOUGHT AGAIN` : ""}${rs.short ? ` · ${rs.short} NOT AFFORDED` : ""}`, v: -rs.cost }); res.pay -= rs.cost; res.money -= rs.cost; }
@@ -1333,7 +1337,7 @@ function end(won) {
   // the report: who, where, what it was; the stamp; the numbers; the pay, line by line; the squad, each man
   const TOWN = Q.get("point") ? (Q.get("name") || "").toUpperCase() : null, DEF = Q.get("kind") === "defend";
   let sub = TOWN ? (won ? (DEF ? `${TOWN} HOLDS. THE ATTACK IS THROWN BACK.` : `${TOWN} IS OURS. THE LINE MOVES.`) : (DEF ? `${TOWN} HAS FALLEN. THE LINE MOVES BACK.` : `${TOWN} STAYS IN THEIR HANDS.`))
-    : won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES EAST.` : player.alive ? `${VILLAGE} REMAINS IN HOSTILE HANDS.` : `YOU FELL AT ${VILLAGE}. IT REMAINS IN HOSTILE HANDS.`;
+    : won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES ${FRONT.global ? "EAST" : "ON"}.` : player.alive ? `${VILLAGE} REMAINS IN HOSTILE HANDS.` : `YOU FELL AT ${VILLAGE}. IT REMAINS IN HOSTILE HANDS.`;
   if (TOWN && Q.get("war") === "global") sub += GUEST ? " THE HOST REPORTS IT TO THE WAR." : " THE WHOLE FRONT SEES IT.";
   if (!won && S.why) sub = S.why + ". " + sub;
   if (S.met.length) sub += ` MET: ${S.met.map(t => C.THREATS[t].name).join(", ")}.`;

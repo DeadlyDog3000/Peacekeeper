@@ -17,7 +17,7 @@ import { camoTexture } from "./camo.js";
 import { GFX } from "./gfx.js";
 import { fitHead } from "./face.js";
 import { makeGlove, wrap, meshDist } from "./hands.js";
-import { initMats, helmet, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse, mesh } from "./kit.js";
+import { initMats, helmet, headWrap, wrapSkin, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse, mesh } from "./kit.js";
 import { WEAPONS, buildGun, defaultAtt } from "./arms.js";
 
 const D = Math.PI / 180;
@@ -120,8 +120,9 @@ function flagPatch(k) {
   const t = new THREE.CanvasTexture(flagCanvas(k, "patch", 108, 72)); t.colorSpace = THREE.SRGBColorSpace;
   return PATCHES[k] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, metalness: 0, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
 }
-export async function operatorTemplate(key, { camo = "marpat", cover = null, gun = "m4", att = null, head = "soldier", gear = null } = {}) {
-  const ck = key + ":" + head + ":" + gun + ":" + camo + (gear ? ":" + gear.pack + gear.radio + gear.helmet + gear.vest : "");
+export async function operatorTemplate(key, { camo = "marpat", cover = null, gun = "m4", att = null, head = "soldier", gear = null, flag = undefined, wrap = null, vest = null } = {}) {
+  // (flag: the side's on the sleeves, none if null; wrap: a head wrap instead of the helmet; vest: the rig's kind)
+  const ck = key + ":" + head + ":" + gun + ":" + camo + ":" + cover + ":" + flag + ":" + wrap + ":" + vest + (gear ? ":" + gear.pack + gear.radio + gear.helmet + gear.vest : "");
   if (A.templates[ck]) return A.templates[ck];
   const scene = new THREE.Scene(), bones = {};
   const model = SkeletonUtils.clone(A.gltf.scene); scene.add(model);
@@ -144,6 +145,8 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
   // the face (its own copy of the head: fitting it takes its meshes)
   try { const hd = await A.loader.loadAsync(head === "soldier" ? "models/soldier_head.glb" : `models/heads/${head}.glb`); fitHead({ modelScene: model }, "soldier", hd); } catch (e) { console.warn("head", e); }
   earsUnderCups(model);
+  // (a head wrap: cut from his own head, so it fits: kit.js)
+  if (wrap) { const heads = []; model.traverse(o => { if (o.isSkinnedMesh && /_head_skin$/.test(o.name)) heads.push(o); }); for (const o of heads) o.parent.add(wrapSkin(o, wrap)); }
   model.updateMatrixWorld(true);
   // the kit, in the rest pose, hung on the bones
   initMats();
@@ -152,14 +155,14 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
     scene.add(obj); obj.updateMatrixWorld(true); b.attach(obj); return bake(obj); };
   const helmetCover = new THREE.MeshStandardMaterial({ color: cover || 0xcfcfcf, roughness: 0.85, map: cover ? null : camoTexture(camo, 1.2) });
   const cam = camoGear(camoTexture(camo, 2.4));
-  wear(helmet(helmetCover, gear ? gear.helmet : "fast"), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
-  wear(carrier(cam, null, gear ? gear.vest : "plate3"), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
+  wear(wrap ? headWrap(wrap) : helmet(helmetCover, gear ? gear.helmet : "fast"), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
+  wear(carrier(cam, null, vest || (gear ? gear.vest : "plate3")), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
   // (the side's flag on each shoulder: Ukraine's blue and yellow on ours, Russia's tricolour on theirs)
-  const flag = flagPatch(key === "red" ? "ru" : "ua");
+  const fk = flag === undefined ? (key === "red" ? "ru" : "ua") : flag, flagM = fk ? flagPatch(fk) : null;
   //  sewn onto the sleeve: where the sleeve's cloth is (found from outside, on the man himself) and bent round the arm,
   //  so there's no gap under it — a flat card at a set distance stood off thin arms and at its own edges
   model.traverse(o => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.update(); });
-  for (const [bone, sx] of [["upper_armL", 1], ["upper_armR", -1]]) {
+  if (flagM) for (const [bone, sx] of [["upper_armL", 1], ["upper_armR", -1]]) {
     const b = bones[bone]; b.updateWorldMatrix(true, false); const B = b.getWorldPosition(new THREE.Vector3());
     const from = B.clone().add(new THREE.Vector3(sx * 0.25, -0.075, 0.004));
     const hit = new THREE.Raycaster(from, new THREE.Vector3(-sx, 0, 0), 0, 0.3).intersectObject(model, true).find(h => h.object.isSkinnedMesh && h.object.visible && h.object.material && h.object.material.visible !== false);
@@ -168,7 +171,7 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
     const r = Math.max(0.035, Math.min(0.075, out)), geo = new THREE.PlaneGeometry(0.072, 0.048, 12, 1), P = geo.attributes.position;
     for (let i = 0; i < P.count; i++) { const a = P.getX(i) / r; P.setX(i, Math.sin(a) * r); P.setZ(i, Math.cos(a) * r - r); }
     geo.computeVertexNormals();
-    wear(new THREE.Mesh(geo, flag), bone, [sx * (out + 0.0012), -0.075, 0.004], [0, sx * Math.PI / 2, 0]);
+    wear(new THREE.Mesh(geo, flagM), bone, [sx * (out + 0.0012), -0.075, 0.004], [0, sx * Math.PI / 2, 0]);
   }
   // (the pack as big as the loadout's, the radio on it)
   const PS = { assault: 0.88, patrol: 0.96, ruck: 1.08 }[gear ? gear.pack : "assault"] || 0.88;

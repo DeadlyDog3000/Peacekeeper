@@ -13,9 +13,28 @@ import { getWar, lastWar, keepBeating, room, newCode, deployTo, LIVE, STALE, tes
 import * as LB from "./lobby.js";
 import { watchSpeed } from "./browser.js";
 import * as W from "./war.js";
+import { NATIONS, NATION, ME, FRONT, FRONTS, nk, played, setNation } from "./nation.js";
+import { flagCanvas } from "./flags.js";
 
 const $ = id => document.getElementById(id);
-const SAVE = "peacekeeper.kit";
+const SAVE = nk("peacekeeper.kit");
+// (the front's name wherever the menu shows it, and a nation's first career dressed in its army's uniform)
+for (const e of document.querySelectorAll("#brand .sub, #loading .sub, #pMap .cardhead:first-child b, .wm-head > div > b")) e.textContent = FRONT.name;
+if (!localStorage.getItem(SAVE) && NATION !== "ua") { S.kit.camo = ME.camo; }
+document.documentElement.dataset.nation = NATION;
+// ---- the nation: picked under the name at the top left; each its own front and its own career, so the menu starts
+// again on the one picked
+{ const sub = document.querySelector("#brand .sub"), flag = k => flagCanvas(NATIONS[k].flag, "patch", 54, 36).toDataURL();
+  sub.classList.add("nation-pick"); sub.tabIndex = 0; sub.setAttribute("role", "button"); sub.title = "Choose your nation";
+  sub.innerHTML = `<img src="${flag(NATION)}" alt="">${ME.name} · ${FRONT.name}<i>▾</i>`;
+  const box = document.createElement("div"); box.id = "nationBox"; box.hidden = true;
+  box.innerHTML = `<b>CHOOSE YOUR NATION</b><p>Each nation fights on its own front, with its own career: its own money, guns, squad and war. What you earn for one stays with it.</p>` +
+    Object.entries(NATIONS).map(([k, n]) => `<button data-n="${k}" class="${k === NATION ? "on" : ""}"><img src="${flag(k)}" alt=""><span>${n.name}<small>${n.army}</small></span><em>${FRONTS[n.front].name}<small>${k === NATION ? "PLAYING NOW" : played(k) ? "CAREER UNDER WAY" : "NEW CAREER"}</small></em></button>`).join("");
+  document.body.appendChild(box);
+  const open = on => { box.hidden = !on; sub.classList.toggle("on", on); };
+  sub.onclick = e => { e.stopPropagation(); open(box.hidden); }; sub.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(box.hidden); } };
+  box.onclick = e => e.stopPropagation(); addEventListener("click", () => open(false)); addEventListener("keydown", e => { if (e.key === "Escape") open(false); });
+  for (const b of box.querySelectorAll("[data-n]")) b.onclick = () => { if (b.dataset.n === NATION) return open(false); setNation(b.dataset.n); }; }
 // (carried over from before the name was put right)
 if (!localStorage.getItem(SAVE) && localStorage.getItem("peacemaker.kit")) localStorage.setItem(SAVE, localStorage.getItem("peacemaker.kit"));
 try { Object.assign(S.kit, JSON.parse(localStorage.getItem(SAVE) || "{}")); } catch {}
@@ -64,11 +83,13 @@ document.querySelector(".tab.on").dataset.was = "map";
 // went. The enemy attacks in both: a town's garrison holds out two minutes, then calls for reinforcements (a card at
 // the top right, wherever you are in the menu, with a button to go)
 await loadProjection(); await W.loadPoints();
-const MODE_KEY = "peacekeeper.warmode";
-let mode = (() => { try { return localStorage.getItem(MODE_KEY) || "global"; } catch { return "global"; } })();
+const MODE_KEY = nk("peacekeeper.warmode");
+// (the global war is the eastern front's only: the newer fronts are each player's own war, alone or co-op)
+let mode = !FRONT.global ? "solo" : (() => { try { return localStorage.getItem(MODE_KEY) || "global"; } catch { return "global"; } })();
+if (!FRONT.global) for (const b of document.querySelectorAll('[data-war="global"]')) b.hidden = true;
 // (the global war as the server last told it, its clock against ours)
 let GLOBAL = null, skew = 0;
-const fromServer = w => { if (!w || !w.points) return; GLOBAL = { own: { ...Object.fromEntries(W.POINTS.map(p => [p.id, p.start])), ...w.points }, ops: w.ops || {}, war: w.war || 1, history: w.history || [], online: w.online };
+const fromServer = w => { if (!w || !w.points || !FRONT.global) return; GLOBAL = { own: { ...Object.fromEntries(W.POINTS.map(p => [p.id, p.start])), ...w.points }, ops: w.ops || {}, war: w.war || 1, history: w.history || [], online: w.online };
   if (w.now) skew = w.now - Date.now(); };
 fromServer(lastWar());
 fromServer(await Promise.race([getWar(), new Promise(r => setTimeout(r, 1500))]));
@@ -79,7 +100,7 @@ const mini = buildMap($("miniMap"), { onHover: p => { $("miniSector").textConten
 const hoverLine = p => { const S = war(), op = S.ops[p.id], a = W.action(S, p.id);
   return `${p.name} — ${S.own[p.id] === "ua" ? "OURS" : "THEIRS"}` + (op ? (op.kind === "assault" ? (op.phase === "hold" ? " · UNDER ATTACK, HOLDING" : " · REINFORCEMENTS NEEDED") : " · OUR ATTACK UNDER WAY") : a === "attack" ? " · CAN BE ATTACKED" : ""); };
 const warLine = () => { const S = war(), n = Object.keys(S.ops).length;
-  return `${mode === "global" ? "GLOBAL" : "SOLO"} · WAR ${S.war || 1}` + (S.history && S.history[0] ? ` · THE LAST WON BY ${S.history[0].winner === "ukraine" ? "UKRAINE" : "RUSSIA"}` : "") + (n ? ` · ${n} TOWN${n > 1 ? "S" : ""} FOUGHT FOR` : ""); };
+  return `${mode === "global" ? "GLOBAL" : "SOLO"} · WAR ${S.war || 1}` + (S.history && S.history[0] ? ` · THE LAST WON BY ${S.history[0].winner === "ukraine" ? FRONT.ours : FRONT.theirs}` : "") + (n ? ` · ${n} TOWN${n > 1 ? "S" : ""} FOUGHT FOR` : ""); };
 let drawnKey = "";
 function redraw(force) {
   const S = war(), now = clock(), key = mode + JSON.stringify(S.own) + JSON.stringify(S.ops);
@@ -118,7 +139,7 @@ function battles() {
 const showBattles = on => { $("battleList").hidden = !on; $("wmBattles").setAttribute("aria-expanded", String(on)); $("wmBattles").classList.toggle("on", on); $("blRows").dataset.k = ""; battles(); };
 $("wmBattles").onclick = () => showBattles($("battleList").hidden);
 $("blClose").onclick = () => showBattles(false);
-function setMode(m) { mode = m; try { localStorage.setItem(MODE_KEY, m); } catch {}
+function setMode(m) { if (!FRONT.global) m = "solo"; mode = m; try { localStorage.setItem(MODE_KEY, m); } catch {}
   for (const b of document.querySelectorAll("[data-war]")) b.classList.toggle("on", b.dataset.war === m);
   $("coopBox").hidden = m === "global"; redraw(true); }
 for (const b of document.querySelectorAll("[data-war]")) b.onclick = () => setMode(b.dataset.war);

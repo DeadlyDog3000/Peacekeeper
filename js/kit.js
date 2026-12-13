@@ -248,6 +248,78 @@ function subdivide(geo, max) {
 
 // kind: "rig" (a chest rig: the pouches on a panel and straps, no plates), "plate3" (the plate carrier), "plate4" (heavier
 // plates, with side plates on the cummerbund, a flap down over the belly and pads over the shoulders)
+// a head wrap, in place of a helmet: a hood over the crown and down the back of the neck, the cloth drawn across the face
+// below the eyes (an eye slit between), gathered at the neck. look: a colour (a scarf or a balaclava), or "shemagh_bw" /
+// "shemagh_rw", the woven chequered scarf, its tail hung down the back. Worn as the helmet is (wear(..., "head"))
+const WRAPS = {};
+function shemaghMap(col) {
+  const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
+  c.fillStyle = "#d6cfbd"; c.fillRect(0, 0, S, S); c.fillStyle = col; c.globalAlpha = 0.85;
+  // (the woven lattice: fine lines both ways, each crossing a little woven diamond, the squares between them with a
+  //  dot; then the cotton's grain and a little dirt over it)
+  // (on the diagonal, as it's woven: lines both ways at 45 degrees, tiling seamlessly as the tile is whole squares)
+  const P = 16; c.strokeStyle = col; c.lineWidth = 1.6;
+  for (let k = -S; k <= 2 * S; k += P) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k + S, S); c.stroke(); c.beginPath(); c.moveTo(k, 0); c.lineTo(k - S, S); c.stroke(); }
+  // (a small woven knot at each crossing, a dot in each diamond)
+  for (let y = 0; y < S; y += P / 2) for (let x = ((y / (P / 2)) % 2) * (P / 2); x < S; x += P) { c.fillRect(x - 1.5, y - 1.5, 3, 3); }
+  for (let y = P / 2; y < S; y += P) for (let x = 0; x < S; x += P) c.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
+  c.globalAlpha = 1;
+  const img = c.getImageData(0, 0, S, S), d = img.data; let sd = 7; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < d.length; k += 4) { const n = (R() - 0.5) * 18 + ((k >> 2) % S % 2 ? -4 : 0); d[k] += n; d[k + 1] += n; d[k + 2] += n - 2; }
+  c.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+function wrapMat(look) {
+  const SH = typeof look === "string" && look.startsWith("shemagh");
+  return WRAPS[look] || (WRAPS[look] = new THREE.MeshStandardMaterial({ name: "wrap", color: SH ? 0xffffff : look, map: SH ? shemaghMap(look === "shemagh_rw" ? "#8e2a24" : "#1c1c1e") : null,
+    roughness: 0.96, normalMap: nylonNormal(), normalScale: new THREE.Vector2(0.4, 0.4) }));
+}
+// the wrap itself, cut from the man's own head: its skin from the neck up, stood off a few millimetres along the
+// surface (a shemagh's thicker, in heavier folds) and the eye band left open, skinned to the same bones, so it fits his
+// face and moves with it. src: the head's "_head_skin" mesh
+export function wrapSkin(src, look) {
+  const SH = typeof look === "string" && look.startsWith("shemagh");
+  const g = src.geometry.clone(); g.morphAttributes = {}; g.morphTargetsRelative = false;
+  const p = g.attributes.position, n = g.attributes.normal, T = SH ? 0.0085 : 0.005, NECK = 1.345;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y < NECK - 0.03) continue;
+    const a = Math.atan2(x, z), fold = (Math.sin(a * 9 + y * 40) * 0.5 + Math.sin(a * 23 - y * 70) * 0.25 + 0.4) * (SH ? 0.0045 : 0.0012) * (z < 0 ? 1.5 : 1);
+    const k = T + fold; let nx = x + n.getX(i) * k, nz = z + n.getZ(i) * k;
+    // (a shemagh hangs from the bridge of the nose to the chin, not into the face: below the nose the front drawn out to
+    //  that line, less so toward the cheeks)
+    if (SH && y < 1.6 && z > 0) { const w = Math.max(0, 1 - Math.pow(Math.abs(x) / 0.075, 2)), line = 0.128 - (1.6 - y) * 0.18; if (nz < line) nz += (line - nz) * w; }
+    p.setXYZ(i, nx, y + n.getY(i) * k, nz); }
+  // (the triangles kept: the neck up, less the slit the eyes look out of)
+  const src_i = g.index ? g.index.array : Array.from({ length: p.count }, (_, i) => i), keep = [];
+  // (the slit a rounded oblong across both eyes: a superellipse, so its corners round off)
+  const E = SH ? { y: 1.63, h: 0.03, x: 0.08 } : { y: 1.629, h: 0.0215, x: 0.071 };
+  for (let t = 0; t < src_i.length; t += 3) { const a = src_i[t], b = src_i[t + 1], c = src_i[t + 2];
+    if (p.getY(a) < NECK || p.getY(b) < NECK || p.getY(c) < NECK) continue;
+    const cy = (p.getY(a) + p.getY(b) + p.getY(c)) / 3, cz = (p.getZ(a) + p.getZ(b) + p.getZ(c)) / 3, cx = (p.getX(a) + p.getX(b) + p.getX(c)) / 3;
+    if (cz > 0.035 && Math.pow(Math.abs(cx) / E.x, 4) + Math.pow(Math.abs(cy - E.y) / E.h, 4) < 1) continue;
+    keep.push(a, b, c); }
+  // (its own UVs, wound round the head and up it, so the weave keeps one size all over: about 2 cm a square)
+  const uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = (Math.atan2(p.getX(i), p.getZ(i)) / (Math.PI * 2) + 0.5) * 2; uv[i * 2 + 1] = p.getY(i) * 3.6; }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.setIndex(keep); g.computeVertexNormals();
+  const m = new THREE.SkinnedMesh(g, wrapMat(look)); m.name = "wrap_cloth";
+  m.position.copy(src.position); m.quaternion.copy(src.quaternion); m.scale.copy(src.scale);
+  m.bind(src.skeleton, src.bindMatrix); m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
+  return m;
+}
+// what hangs off it, worn on the head bone as a helmet is: a shemagh's knot at the back and its tail down between the
+// shoulders (a balaclava has nothing)
+export function headWrap(look = 0x2a2b2c) {
+  initMats();
+  const SH = typeof look === "string" && look.startsWith("shemagh"), g = new THREE.Group(); if (!SH) return g;
+  const mat = wrapMat(look), R0 = 0.121 * 1.15, DY = -0.03;
+  const tail = new THREE.PlaneGeometry(0.15, 0.24, 6, 12), q = tail.attributes.position;
+  for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), v = (0.12 - y) / 0.24; q.setZ(i, -v * v * 0.06 + Math.sin(x * 40 + y * 18) * 0.005); q.setX(i, x * (1 - v * 0.35)); }
+  tail.computeVertexNormals();
+  const tm = mat.userData.two || (mat.userData.two = Object.assign(mat.clone(), { side: THREE.DoubleSide }));
+  mesh(tail, tm, 0, DY - 0.2, -R0 - 0.012, g);
+  mesh(new THREE.SphereGeometry(0.028, 12, 8), mat, 0, DY - 0.05, -R0 - 0.004, g).scale.set(1.3, 0.8, 0.7);
+  return g;
+}
 export function carrier(cam, mag, kind = "plate3") {
   initMats();
   const g = new THREE.Group(), K = 1.3, RIG = kind === "rig", P4 = kind === "plate4";

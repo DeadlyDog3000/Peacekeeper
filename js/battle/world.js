@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { forestInstances, SWAY } from "./trees.js";
 import { TH } from "./theatre.js";
+import { ME as NAT } from "../nation.js";
 import { GLTFLoader } from "../../lib/loaders/GLTFLoader.js";
 import { mergeGeometries } from "../../lib/utils/BufferGeometryUtils.js";
 import { MeshoptSimplifier } from "../../lib/libs/meshopt_simplifier.module.js";
@@ -245,6 +246,11 @@ function terrain(scene) {
 // ---- houses
 const WALLS = ["white_rough_plaster", "painted_plaster_wall", "blue_plaster_weathered", "yellow_plaster", "white_rough_plaster"];
 const ROOFS = ["rusty_corrugated_iron", "grey_roof_01"];
+// (the Middle East's houses: rendered block and concrete, flat-roofed — sand and whitewash in the Levant, the brown of
+// mud brick and stone in Yemen; TH.style)
+const ME = TH.style === "levant" || TH.style === "yemen";
+const ME_WALLS = TH.style === "yemen" ? [["brown_mud_02", { color: 0xd8b48c }], ["yellow_plaster", { color: 0xc9a27a }], ["white_rough_plaster", { color: 0xd9c9a8 }]]
+  : [["white_rough_plaster", { color: 0xe3d6bb }], ["yellow_plaster", { color: 0xe6d4ae }], ["white_rough_plaster", { color: 0xcfc7b8 }], ["painted_plaster_wall", { color: 0xe8dcc4 }]];
 const glassMat = new THREE.MeshStandardMaterial({ color: 0x15191c, roughness: 0.08, metalness: 0.4, envMapIntensity: 1.2, transparent: true, opacity: 0.38, depthWrite: false });
 const TRIM = { metal: new THREE.MeshStandardMaterial({ color: 0x5c6064, roughness: 0.55, metalness: 0.6 }) };
 const frameMats = [0x3d6e9a, 0xe7e4da, 0x4f7a54, 0x8a3a2e].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
@@ -260,7 +266,7 @@ function house(parent, x, z, ry, o = {}) {
   const c0 = Math.cos(ry), s0 = Math.sin(ry), W2 = (lx, lz) => [x + lx * c0 + lz * s0, z - lx * s0 + lz * c0];
   const y = Math.max(...[[0, 0], [w / 2, d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([a, b]) => height(...W2(a, b)))) - 0.04;
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
-  const wall = pbr(o.wall || WALLS[Math.floor(rng() * WALLS.length)]), roofM = pbr(o.roof || ROOFS[Math.floor(rng() * ROOFS.length)], { side: THREE.DoubleSide });
+  const wall = ME && !o.wall ? pbr(...ME_WALLS[Math.floor(rng() * ME_WALLS.length)]) : pbr(o.wall || WALLS[Math.floor(rng() * WALLS.length)]), roofM = pbr(o.roof || ROOFS[Math.floor(rng() * ROOFS.length)], { side: THREE.DoubleSide });
   const fr = frameMats[Math.floor(rng() * frameMats.length)];
   // the walls on a plinth a metre deep (the ground slopes under some), and the plinth's darker band
   // the walls (20 cm, their outer faces where the old solid block's were), open at the door and the windows; the plinth
@@ -276,7 +282,7 @@ function house(parent, x, z, ry, o = {}) {
     piece(cx, w / 2, 0, h, z0, z1); };
   for (const s of [-1, 1]) longWall(s, wins(s).map(wx => ({ x0: wx - WIN.w / 2, x1: wx + WIN.w / 2, y0: WIN.y0, y1: WIN.y1 })).concat(s === 1 ? [{ x0: 0.38, x1: 1.42, y0: 0, y1: 2.12 }] : []));
   for (const s of [-1, 1]) piece(s > 0 ? w / 2 - T : -w / 2, s > 0 ? w / 2 : -w / 2 + T, 0, h, -d / 2 + T, d / 2 - T);
-  add(g, boxGeo(w + 0.08, 1.1, d + 0.08), pbr("red_brick_03"), 0, -0.55, 0);
+  add(g, boxGeo(w + 0.08, 1.1, d + 0.08), ME ? pbr("white_rough_plaster", { color: 0x9a948a }) : pbr("red_brick_03"), 0, -0.55, 0);
   add(g, boxGeo(w - 2 * T, 0.06, d - 2 * T), pbr("weathered_planks"), 0, 0.03, 0);
   add(g, boxGeo(w - 2 * T, 0.05, d - 2 * T), wall, 0, h - 0.02, 0);
   // inside: a wall across with a doorway, a table by the front windows, a bed and a cupboard in the far room
@@ -292,6 +298,24 @@ function house(parent, x, z, ry, o = {}) {
   // (places to fight from inside: the front windows, and the back ones looking the other way)
   for (const wx of wins(1).slice(0, o.posts || 2)) { const [cx, cz] = W2(wx, d / 2 - 0.75); COVER.push({ p: new THREE.Vector3(cx, 0, cz), in: F }); }
   for (const wx of wins(-1).slice(0, o.posts || 2)) { const [cx, cz] = W2(wx, -d / 2 + 0.75); COVER.push({ p: new THREE.Vector3(cx, 0, cz), in: F, face: ry + Math.PI }); }
+  // the Middle East's: a flat concrete roof behind a parapet; a black water tank on its stand, the rebar left standing
+  // for the next storey, on some a stair hut; shelled, the slab broken and hanging in
+  const flatRoof = () => { const con = pbr("white_rough_plaster", { color: 0xa8a296 }), slab = 0.24, P = 0.85;
+    if (!o.ruined) add(g, boxGeo(w + 0.2, slab, d + 0.2), con, 0, h + slab / 2, 0);
+    else { add(g, boxGeo(w * 0.55, slab, d + 0.2), con, -w * 0.22, h + slab / 2, 0); const hang = add(g, boxGeo(w * 0.42, slab, d * 0.7), con, w * 0.27, h - 0.9, 0.3); hang.rotation.z = 0.5;
+      for (let i = 0; i < 16; i++) add(g, boxGeo(R(0.2, 0.8), R(0.1, 0.5), R(0.2, 0.7)), wall, R(-w / 2, w / 2), R(0.05, 0.3), d / 2 + R(0.3, 2.2), R(0, 3)); }
+    for (const s of [-1, 1]) { add(g, boxGeo(w + 0.2, P, 0.18), wall, 0, h + slab + P / 2, s * (d / 2 + 0.01)); add(g, boxGeo(0.18, P, d + 0.2), wall, s * (w / 2 + 0.01), h + slab + P / 2, 0); }
+    const steel = TRIM.rebar || (TRIM.rebar = new THREE.MeshStandardMaterial({ color: 0x4a3a2e, roughness: 0.8, metalness: 0.5 }));
+    for (const [cx, cz] of [[w / 2 - 0.2, d / 2 - 0.2], [-w / 2 + 0.2, d / 2 - 0.2], [w / 2 - 0.2, -d / 2 + 0.2], [-w / 2 + 0.2, -d / 2 + 0.2]]) if (rng() < 0.7)
+      for (const [ox, oz] of [[-0.06, -0.06], [0.06, -0.06], [-0.06, 0.06], [0.06, 0.06]]) { const b = add(g, boxGeo(0.025, R(0.9, 1.6), 0.025), steel, cx + ox, h + slab + P + 0.5, cz + oz); b.rotation.z = R(-0.12, 0.12); }
+    if (!o.ruined) { const tk = TRIM.tank || (TRIM.tank = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.55 })), tx = w * R(-0.3, 0.1), tz = R(-0.8, 0.8);
+      for (const [a, b] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) add(g, boxGeo(0.06, 0.8, 0.06), TRIM.metal, tx + a, h + slab + 0.4, tz + b);
+      const t = add(g, new THREE.CylinderGeometry(0.62, 0.62, 1.15, 18), tk, tx, h + slab + 0.8 + 0.58, tz); t.castShadow = true;
+      if (rng() < 0.45) { add(g, boxGeo(2.4, 2.3, 2.2), wall, w / 2 - 1.5, h + slab + 1.15, -d / 2 + 1.3); add(g, boxGeo(2.6, 0.16, 2.4), con, w / 2 - 1.5, h + slab + 2.35, -d / 2 + 1.3); } }
+    aabb(BLOCK, x, z, w / 2, d / 2, y + h, y + h + slab + P, ry, "wall");
+    // (a concrete canopy over the door)
+    add(g, boxGeo(2.0, 0.14, 1.2), con, 0.9, 2.5, d / 2 + 0.6); };
+  if (ME) flatRoof(); else {
   // the gable roof along its length: two slopes with eaves, the gable ends filled
   const rise = d * 0.42, half = d / 2 + 0.45, slope = Math.hypot(half, rise), ang = Math.atan2(rise, half);
   if (!o.ruined) {
@@ -319,12 +343,13 @@ function house(parent, x, z, ry, o = {}) {
   }
   { const pz = d / 2 + 0.75, ph = 2.45; for (const px of [0.05, 1.75]) add(g, boxGeo(0.1, ph, 0.1), fr, px, ph / 2, pz + 0.45);
     const pr = add(g, boxGeo(2.1, 0.05, 1.5, 2), roofM, 0.9, ph + 0.12, pz); pr.rotation.x = 0.22; }
+  }
   // windows on the long sides, the door at the front (standing open, against the wall inside)
   for (const s of [-1, 1]) for (const wx of wins(s)) window_(g, wx, h * 0.55, s * (d / 2), s, fr);
   const door = add(g, boxGeo(1.0, 2.1, 0.06), pbr("weathered_planks"), 0.42, 1.08, d / 2 - T - 0.5); door.rotation.y = Math.PI / 2 - 0.15;
-  add(g, boxGeo(1.6, 0.12, 1.2), pbr("red_brick_03"), 0.9, 0.06, d / 2 + 0.6);
+  add(g, boxGeo(1.6, 0.12, 1.2), ME ? pbr("white_rough_plaster", { color: 0x9a948a }) : pbr("red_brick_03"), 0.9, 0.06, d / 2 + 0.6);
   // the roof: a lid for bullets from above
-  aabb(BLOCK, x, z, w / 2, d / 2, y + h, y + h + rise * 0.7, ry, "wall");
+  if (!ME) aabb(BLOCK, x, z, w / 2, d / 2, y + h, y + h + d * 0.42 * 0.7, ry, "wall");
   INTERIORS.push(F);
   const c = Math.cos(ry), s_ = Math.sin(ry);
   for (const [lx, lz] of [[w / 2 + 0.6, d / 2 + 0.6], [-w / 2 - 0.6, d / 2 + 0.6], [w / 2 + 0.6, -d / 2 - 0.6], [-w / 2 - 0.6, -d / 2 - 0.6]])
@@ -1015,7 +1040,7 @@ async function camp(stat, place, cloth) {
 
   // the keep: the flag by the north gate, the radio mast and its guys by the quarters
   { const x = B.x - 4.2, z = B.z + 8.4, g = grp(x, z); add(g, new THREE.CylinderGeometry(0.04, 0.06, 8, 8), M.steel, 0, 4, 0);
-    const fc = flagCanvas("ua", "cloth", 256, 170), ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
+    const fc = flagCanvas(NAT.flag, "cloth", 256, 170), ft = new THREE.CanvasTexture(fc); ft.colorSpace = THREE.SRGBColorSpace;
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.0, 8, 4), new THREE.MeshStandardMaterial({ map: ft, side: THREE.DoubleSide, roughness: 0.9 }));
     const fp = fl.geometry.attributes.position; for (let i = 0; i < fp.count; i++) { const u = fp.getX(i) + 0.75; fp.setZ(i, Math.sin(u * 4.2) * 0.12 * u); fp.setY(i, fp.getY(i) - u * u * 0.12); }
     fl.geometry.computeVertexNormals(); fl.position.set(0.77, 7.4, 0); g.add(fl); solid(x, z, 0.1, 0.1, 8, 0, "metal"); }
@@ -1204,7 +1229,7 @@ function plant(scene, kinds, list, shadow = true) {
 async function trees(scene) {
   const KB = [treeGeo(5, true), treeGeo(9, true)];
   const L = [], S = [];
-  const TRUNK = { oak: 0.4, birch: 0.16, pine: 0.28, spruce: 0.3 };
+  const TRUNK = { oak: 0.4, birch: 0.16, pine: 0.28, spruce: 0.3, palm: 0.22, acacia: 0.24, scrub: 0.12, jungle: 0.35 };   // (the Middle East's too)
   const tree = (x, z, kind, h) => { if (blocked(x, z, 1.5)) return; const y = height(x, z), r = TRUNK[kind] * (h / 12);
     L.push({ x, y, z, h, kind, rot: R(0, 6.28) });
     BLOCK.push({ min: new THREE.Vector3(x - r, y, z - r), max: new THREE.Vector3(x + r, y + h * 0.55, z + r), kind: "wood" });
@@ -1216,7 +1241,7 @@ async function trees(scene) {
   for (const [x, z, k, h] of PLANT) tree(x, z, k, h);
   for (const B of BELTS) for (let x = -90; x < 94; x += R(3.2, 4.6)) { if (B.gaps.some(g => Math.abs(x - g) < 6)) continue; const k = pick(TH.trees.belt); tree(x, B.z + R(-1.5, 1.5), k, k === "oak" ? R(10, 14) : R(13, 18)); }
   // shelter belts: lines of trees along the field edges, west and east, and one across the south where the squad starts
-  const TK = TH.trees.k, belt = () => pick(TH.trees.belt), bh = k => k === "oak" ? R(10, 14) : k === "pine" || k === "spruce" ? R(14, 19) : R(13, 18);
+  const TK = TH.trees.k, belt = () => pick(TH.trees.belt), bh = k => k === "oak" ? R(10, 14) : k === "pine" || k === "spruce" ? R(14, 19) : k === "palm" ? R(9, 14) : k === "acacia" ? R(6, 9) : k === "scrub" ? R(2.5, 4) : R(13, 18);
   const wet = z => WATER && Math.abs(z - WATER.z) < WATER.w + 3;
   for (let z = -165; z < 120; z += R(4, 6.5) / TK) { if (wet(z)) continue; let k = belt(); tree(-92 + R(-3, 3), z, k, bh(k)); k = belt(); tree(96 + R(-3, 3), z, k, bh(k)); }
   // (the shelter belt where the squad comes in stays on every front: it hides the base)

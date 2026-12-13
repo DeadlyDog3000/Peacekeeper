@@ -11,8 +11,12 @@
 //   orders    the contracts on offer for the next battle: what to do, how hard, what it pays
 import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt } from "./arms.js";
 import { EXTRA_PRICE } from "./parts.js";
+import { nk, NATION, ARMOURY } from "./nation.js";
 
-const KEY = "peacekeeper.profile";
+const KEY = nk("peacekeeper.profile");   // (each nation its own career: nation.js)
+// the guns each nation issues free (the rest are bought), the first the squad's too
+export const ISSUE = { ua: ["m4", "pistol"], il: ["m4", "glock"], ye: ["akm", "makarov"], sa: ["g3", "glock"] }[NATION] || ["m4", "pistol"];
+const MAN_ISSUE = ISSUE[0];
 export const PRICE = {
   gun: { m4: 0, pistol: 0, makarov: 200, glock: 400, grach: 550, deagle: 1200, akm: 700, ak12: 1300, vityaz: 900, l85: 1100, g3: 1600, mp133: 800, saiga: 1500, mosin: 600, svd: 2600, rpg7: 3500 },
   att: { muzzle: { flash: 0, none: 0, comp: 250, supp: 600, supp2: 1100 }, optic: { iron: 0, pso: 0, dot: 300, holo: 450, rmr: 350, acog: 900, scope: 1400 },
@@ -25,6 +29,8 @@ export const PRICE = {
 // unlocks the better guns and vehicles. Not there yet, you can still buy one, but dearer: a quarter on its price for
 // each level short (two and a half times it at most)
 for (const s in EXTRA_PRICE) PRICE.att[s] = Object.assign(PRICE.att[s] || {}, EXTRA_PRICE[s]);
+// (another nation's issue guns are bought like the rest; its own are free)
+if (NATION !== "ua") { PRICE.gun.m4 = 900; PRICE.gun.pistol = 300; for (const k of ISSUE) PRICE.gun[k] = 0; }
 export const XP = { battle: 100, win: 400, kill: 40, head: 20, town: 300 };
 export const LEVEL_MAX = 30;
 export const xpFor = n => 250 * (n - 1) * n;                  // (the experience level n starts at: 2 at 500, 5 at 5,000, 10 at 22,500)
@@ -46,7 +52,9 @@ export const PAY = { kill: 25, head: 15, survivor: 150, squad: 15 };   // (a kil
 export const SQUAD_MAX = 6;
 // (how many men he may lead: one to begin with, and a place more for every battle won, up to six)
 export const squadCap = (p = load()) => Math.min(SQUAD_MAX, 1 + (p.won || 0));
-const NAMES = ["HAWK", "MILLER", "REYES", "KOVAL", "OKAFOR", "TANAKA", "BRANDT", "MORAN", "SILVA", "NOWAK", "DUBOIS", "ASANTE", "PARK", "HALE", "IVANOV", "QUINN"];
+const NAMES = { il: ["COHEN", "LEVI", "MIZRAHI", "PERETZ", "BITON", "DAHAN", "AVRAHAM", "FRIEDMAN", "AZULAI", "KATZ", "YOSEF", "AMAR", "OHANA", "HADAD", "SHAPIRO", "GOLAN"],
+  ye: ["AL-HADDAD", "SALEH", "AL-AHMAR", "BAWAZIR", "AL-YAFII", "QASSEM", "NASSER", "AL-AMRI", "HUSSEIN", "ABDULLAH", "AL-MAQTARI", "SAEED", "AL-ZUBAIDI", "MANSOUR", "AL-SHAMI", "YAHYA"],
+  sa: ["AL-OTAIBI", "AL-QAHTANI", "AL-GHAMDI", "AL-HARBI", "AL-SHAMMARI", "AL-DOSARI", "AL-ZAHRANI", "AL-MUTAIRI", "AL-ANAZI", "AL-SUBAIE", "AL-SHEHRI", "AL-ASMARI", "AL-JOHANI", "AL-MALKI", "AL-BUQAMI", "AL-RASHEED"] }[NATION] || ["HAWK", "MILLER", "REYES", "KOVAL", "OKAFOR", "TANAKA", "BRANDT", "MORAN", "SILVA", "NOWAK", "DUBOIS", "ASANTE", "PARK", "HALE", "IVANOV", "QUINN"];
 const FACES = ["soldier2", "soldier3", "soldier4", "soldier5", "soldier6", "soldier7", "soldier8", "soldier9"];
 
 // ---------------------------------------------------------------------------------------------------- the pack
@@ -156,7 +164,7 @@ export const ORDERS = {
   flank: { name: "FLANK", key: "Y", price: 900, desc: "Round the side of where you're looking, then in." },
 };
 export const LOADOUT_PRICE = [0, 1500, 3000, 5000, 8000], LOADOUT_MAX = 5;
-const newLoadout = (name, from) => { const lo = from ? JSON.parse(JSON.stringify(from)) : { primary: "m4", pAtt: defaultAtt("m4"), secondary: "pistol", sAtt: defaultAtt("pistol"),
+const newLoadout = (name, from) => { const lo = from ? JSON.parse(JSON.stringify(from)) : { primary: ISSUE[0], pAtt: defaultAtt(ISSUE[0]), secondary: ISSUE[1], sAtt: defaultAtt(ISSUE[1]),
   gear: { helmet: "ach", vest: "rig", pack: "assault", radio: "hand" }, orders: ["follow", "hold"] };
   lo.name = name; if (!from) lo.pack = defaultPack(lo); return lo; };
 
@@ -164,14 +172,14 @@ const newLoadout = (name, from) => { const lo = from ? JSON.parse(JSON.stringify
 function fresh() {
   // (packV: the layout's version, 2 since guns grew)
   return { v: 2, money: 1200, earned: 0, battles: 0, won: 0, kills: 0,
-    owned: { guns: ["m4", "pistol"], att: ["flash", "none", "iron", "std", "pso"], gear: ["ach", "rig", "assault", "hand"], orders: ["follow", "hold"] },
+    owned: { guns: [...ISSUE], att: ["flash", "none", "iron", "std", "pso"], gear: ["ach", "rig", "assault", "hand"], orders: ["follow", "hold"] },
     loadouts: [null], cur: 0,
     squad: [Object.assign(recruit(0), { name: NAMES[0], face: FACES[0] })],
     nextName: 1, orders: null, packV: 2 };
 }
 // (a new man's worth isn't known until he's been under fire: green, steady or a veteran, found out after his first fight)
 export const GRADES = { green: { name: "GREEN", k: 0.82 }, steady: { name: "STEADY", k: 1 }, veteran: { name: "VETERAN", k: 1.22 } };
-export function recruit(i = 0) { const r = Math.random(); return { id: Math.random().toString(36).slice(2, 8), name: NAMES[i % NAMES.length], face: FACES[i % FACES.length], aim: 0, armour: 0, gun: "m4", att: { ...defaultAtt("m4"), optic: "dot" }, kills: 0, battles: 0, grade: r < 0.35 ? "green" : r < 0.82 ? "steady" : "veteran" }; }
+export function recruit(i = 0) { const r = Math.random(); return { id: Math.random().toString(36).slice(2, 8), name: NAMES[i % NAMES.length], face: FACES[i % FACES.length], aim: 0, armour: 0, gun: MAN_ISSUE, att: { ...defaultAtt(MAN_ISSUE), optic: "dot" }, kills: 0, battles: 0, grade: r < 0.35 ? "green" : r < 0.82 ? "steady" : "veteran" }; }
 export const gradeKnown = m => (m.battles || 0) > 0;
 let P = null;
 export function load() {
@@ -188,7 +196,7 @@ export function load() {
   Object.defineProperty(P, "pack", { get() { return P.loadout.pack; }, configurable: true, enumerable: false });
   if (!P.loadouts[0]) { P.loadouts[0] = newLoadout("LOADOUT 1"); save(); }
   // (from before each man owned his own guns: he keeps the one he was carrying)
-  for (const m of P.squad || []) if (!m.guns) m.guns = m.gun === "m4" ? ["m4"] : ["m4", m.gun];
+  for (const m of P.squad || []) if (!m.guns) m.guns = m.gun === MAN_ISSUE ? [MAN_ISSUE] : [MAN_ISSUE, m.gun];
   // (packed when guns took less room: each loadout's pack laid out again, guns first, what no longer fits left out)
   if ((P.packV || 1) < 2) { const was = P.cur;
     P.loadouts.forEach((lo, i) => { P.cur = i; const old = (lo.pack || []).slice().sort((a, b) => (b.kind === "gun") - (a.kind === "gun")); lo.pack = [];
@@ -285,15 +293,16 @@ export function upgrade(m, what) {
 }
 // a squad man's guns: his own, each bought for him (the M4 he's issued free); he carries the one chosen, with
 // attachments you own
-export const SQUAD_GUNS = ["m4", "akm", "ak12", "vityaz", "l85", "g3", "mp133", "saiga", "mosin", "svd"];
-export const MAN_GUN = { m4: 0, akm: 450, ak12: 850, vityaz: 600, l85: 750, g3: 1100, mp133: 500, saiga: 950, mosin: 350, svd: 1800 };
+export const SQUAD_GUNS = ["m4", "akm", "ak12", "vityaz", "l85", "g3", "mp133", "saiga", "mosin", "svd"].filter(k => !ARMOURY[NATION] || ARMOURY[NATION].p.includes(k) || k === MAN_ISSUE).sort((a, b) => (b === MAN_ISSUE) - (a === MAN_ISSUE));
+export const MAN_GUN = { m4: 900, akm: 450, ak12: 850, vityaz: 600, l85: 750, g3: 1100, mp133: 500, saiga: 950, mosin: 350, svd: 1800 };
 // a squad man's drones: FPVs and recon quads bought for him, carried in his kit and flown by him in battle (threats.js),
 // two of each at most. One flown is gone (paid back when the battle's won, as yours are); a recon quad that lands comes back
 export const MAN_DRONES = 2;
 export function buyManDrone(m, kind) { const p = load(), c = PRICE[kind]; m.drones = m.drones || { fpv: 0, recon: 0 };
   if (!c || (m.drones[kind] || 0) >= MAN_DRONES || p.money < c) return false; p.money -= c; m.drones[kind] = (m.drones[kind] || 0) + 1; save(); return true; }
 export function sellManDrone(m, kind) { const p = load(); if (!m.drones || !(m.drones[kind] > 0)) return false; m.drones[kind]--; p.money += PRICE[kind]; save(); return true; }
-export const manOwns = (m, k) => k === "m4" || (m.guns || []).includes(k);
+MAN_GUN[MAN_ISSUE] = 0;
+export const manOwns = (m, k) => k === MAN_ISSUE || (m.guns || []).includes(k);
 export function equipMan(m, gun, att) { if (!manOwns(m, gun)) return false; m.gun = gun; m.att = att; save(); return true; }
 export function buyManGun(m, k) { const p = load(), c = MAN_GUN[k] === undefined ? undefined : manGunPrice(k); if (c === undefined || manOwns(m, k) || p.money < c) return false; p.money -= c; (m.guns = m.guns || ["m4"]).push(k); save(); return true; }
 
@@ -397,4 +406,7 @@ export function settle({ won, banked = false, kills, heads, squadKills = 0, bonu
   if (!p.orders || p.orders.length < 2) p.orders = null;
   save(); return { pay, lost: lost.length, lines, money: p.money, forfeit: dead && !coop, xp, level: level(p), up: level(p) > lvl0 };
 }
-export { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt };
+// (the guns this nation's armoury sells: nation.js)
+const shelf = (L, s) => ARMOURY[NATION] ? L.filter(k => ARMOURY[NATION][s].includes(k) || ISSUE.includes(k) || load().owned.guns.includes(k)) : L;
+const PRIMARIES_N = shelf(PRIMARIES, "p"), SECONDARIES_N = shelf(SECONDARIES, "s");
+export { WEAPONS, ATT, PRIMARIES_N as PRIMARIES, SECONDARIES_N as SECONDARIES, statsFor, defaultAtt };
