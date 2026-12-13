@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.66",
+  "date": "2026-12-13",
+  "title": "No names over the fallen",
+  "notes": [
+   "Co-op: a player's name is shown over him only while he's alive, not over his body once he's down or after he's gone back to the base"
+  ]
+ },
+ {
   "v": "0.3.65",
   "date": "2026-12-13",
   "title": "Pick your microphone in battle",

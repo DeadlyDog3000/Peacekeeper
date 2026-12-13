@@ -162,7 +162,8 @@ const _v = new THREE.Vector3();
 function drawTags() {
   const cam = X.camera && X.camera(); if (!cam) return;
   const live = new Set();
-  for (const u of X.units) { if (!u.tagName || !(u.proxy || u.remote) || u.op.root.visible === false) continue;
+  // (the living only: a man down, or the body left behind when he's back from the base, carries no name)
+  for (const u of X.units) { if (!u.tagName || !u.alive || !(u.proxy || u.remote) || u.op.root.visible === false) continue;
     _v.copy(u.pos); _v.y += u.prone ? 0.9 : u.crouch ? 1.6 : 2.05;
     const d = cam.position.distanceTo(_v); _v.project(cam);
     if (_v.z > 1 || d > 220 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) continue;
