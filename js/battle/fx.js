@@ -148,19 +148,14 @@ const BLOODC = new THREE.Color(0x480604), BLOOD_FLAT = new THREE.PlaneGeometry(1
 const MARKS = []; const MAX_MARKS = 160;
 function mark(at, r, grow = 0) {
   const m = new THREE.MeshStandardMaterial({ map: bloodTex, color: BLOODC, transparent: true, depthWrite: false, roughness: 0.35, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, opacity: 0.9 });
-  const o = new THREE.Mesh(BLOOD_FLAT, m); o.position.set(at.x, surface(at.x, at.z, at.y) + 0.012 + (MARKS.length % 40) * 2e-4, at.z); o.rotation.y = Math.random() * 7; o.receiveShadow = true;
+  const o = new THREE.Mesh(BLOOD_FLAT, m); o.position.set(at.x, surface(at.x, at.z) + 0.012 + (MARKS.length % 40) * 2e-4, at.z); o.rotation.y = Math.random() * 7; o.receiveShadow = true;
   o.scale.setScalar(grow ? 0.1 : r * 2); scene.add(o);   // (r: the mark's radius; the plane is a metre across)
   const M = { o, r, grow, t: 0 }; MARKS.push(M);
   if (MARKS.length > MAX_MARKS) { const old = MARKS.shift(); scene.remove(old.o); old.o.material.dispose(); }
   return M;
 }
-// (the drawn ground under a point: the baked terrain and floors, which sit a few centimetres off the height field)
-let SURF = null; const _rc = new THREE.Raycaster(), _down = new THREE.Vector3(0, -1, 0);
-function surface(x, z, near) {
-  if (!SURF || !SURF.length) { SURF = []; scene.traverse(o => { if (o.isMesh && o.name === "baked") SURF.push(o); }); }
-  const g = ground(x, z); _rc.set(new THREE.Vector3(x, Math.max(g, near ?? g) + 1.2, z), _down); _rc.far = 3;
-  const h = _rc.intersectObjects(SURF, false)[0]; return h ? h.point.y : g + 0.06;
-}
+// (the drawn ground under a point: the floors and paths sit a few centimetres off the height field)
+const surface = (x, z) => ground(x, z) + 0.06;
 const drops = [];
 export function blood(at, dir, k = 1) {
   for (let i = 0; i < 3; i++) {

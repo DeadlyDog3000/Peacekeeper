@@ -11,7 +11,8 @@ import { GLTFLoader } from "../lib/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "../lib/libs/meshopt_decoder.module.js";
 import { MeshoptSimplifier } from "../lib/libs/meshopt_simplifier.module.js";
 import * as SkeletonUtils from "../lib/utils/SkeletonUtils.js";
-import { mergeGeometries, mergeVertices } from "../lib/utils/BufferGeometryUtils.js";
+import { sew, dress, single, singleLod } from "./onebody.js";
+import { mergeGeometries } from "../lib/utils/BufferGeometryUtils.js";
 import { camoTexture } from "./camo.js";
 import { GFX } from "./gfx.js";
 import { fitHead } from "./face.js";
@@ -92,40 +93,8 @@ function bake(g) {
 }
 
 // ---------------------------------------------------------------------------------------------------- detail by distance
-// a copy of a mesh's shape with fewer triangles (about `ratio` of them), sharing every one of its points (so his skin,
-// bones and face still move it the same): made once for each shape there is, and kept
-let SIMPLE = false;
-const LODG = new Map(), LODM = new WeakMap();
-function simpler(g, ratio, err) {
-  const key = g.uuid + ":" + ratio; if (LODG.has(key)) return LODG.get(key);
-  let out = null;
-  try {
-    // (a shape kept as loose triangles (the baked kit) is first joined up where its corners meet, or nothing could go)
-    const src = g; if (!g.index) { g = mergeVertices(g, 1e-5); if (!src.boundingSphere) src.computeBoundingSphere(); g.boundingSphere = src.boundingSphere; }
-    const pos = g.attributes.position, n = pos.count, P = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { P[i * 3] = pos.getX(i); P[i * 3 + 1] = pos.getY(i); P[i * 3 + 2] = pos.getZ(i); }
-    const idx = g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i);
-    const groups = g.groups.length ? g.groups : [{ start: 0, count: idx.length, materialIndex: 0 }];
-    const parts = [], ng = []; let at = 0;
-    for (const gr of groups) {
-      const part = Uint32Array.from(idx.subarray(gr.start, gr.start + Math.min(gr.count, idx.length - gr.start)));
-      const target = Math.max(3, Math.floor(part.length * ratio / 3) * 3);
-      const [r] = MeshoptSimplifier.simplify(part, P, 3, target, err);
-      ng.push({ start: at, count: r.length, materialIndex: gr.materialIndex || 0 }); parts.push(r); at += r.length;
-    }
-    const all = new Uint32Array(at); let o = 0; for (const r of parts) { all.set(r, o); o += r.length; }
-    if (at < idx.length * 0.85) {
-      out = new THREE.BufferGeometry();
-      for (const k in g.attributes) out.setAttribute(k, g.attributes[k]);
-      out.morphAttributes = g.morphAttributes; out.morphTargetsRelative = g.morphTargetsRelative;
-      out.setIndex(new THREE.BufferAttribute(all, 1));
-      if (g.groups.length) for (const gr of ng) out.addGroup(gr.start, gr.count, gr.materialIndex);
-      if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingBox) g.computeBoundingBox();
-      out.boundingSphere = g.boundingSphere.clone(); out.boundingBox = g.boundingBox.clone();
-    }
-  } catch (e) { console.warn("Peacekeeper: a shape that wouldn't simplify", e); }
-  LODG.set(key, out); return out;
-}
+// (how far off each begins, in metres: lod() below; what's drawn there: onebody.js)
+let SIMPLE = false; const LODS = GFX.low ? [5, 13, 30] : [9, 20, 48];
 
 // ---------------------------------------------------------------------------------------------------- assets
 let A = null;
@@ -287,7 +256,9 @@ export class Operator {
   constructor(T, parent) {
     this.T = T; this.root = new THREE.Group(); parent.add(this.root);
     this.model = SkeletonUtils.clone(T.model); this.root.add(this.model);
-    this.bones = {}; this.model.traverse(o => { if (o.isBone) this.bones[o.name] = o; if (o.isMesh) o.frustumCulled = false; });
+    // (his body and kit sewn into a few pieces: onebody.js; once for each look)
+    this.one = dress(this.model, T.one || (T.one = sew(T.model, SIMPLE ? MeshoptSimplifier : null)));
+    this.bones = {}; this.model.traverse(o => { if (o.isBone) this.bones[o.name] = o; });
     // (each bone's rest turn: put back before the clips play each frame, so what lean() and the IK add never piles up)
     this.rest = Object.values(this.bones).map(b => [b, b.quaternion.clone()]);
     this.parent = parent; this.gun = null; this.gloves = {}; this.slung = null;
@@ -306,6 +277,7 @@ export class Operator {
     if (this.slung && this.slung.userData.info.key === key) { this.slung.parent && this.slung.parent.remove(this.slung); this.slung = null; }
     const { obj, info } = buildGun(A.guns, key, att); this.gun = obj; this.info = info; this.key = key; this.parent.add(obj);
     this.legs = undefined; this.alt = 0; this.kind = WEAPONS[key].kind; this.w = WEAPONS[key]; this.twist = this.kind === "pistol" ? 0.12 : 0.5;
+    single(obj, "gun:" + key + JSON.stringify(att), SIMPLE ? MeshoptSimplifier : null); this.lodBand = undefined;
     this.hold = HOLDS[key];
     // (the magazine: the model's own, if it has one apart, and a copy of it to carry in the left hand during a reload)
     this.mag = null; obj.traverse(o => { if (o.isMesh && /_mag$/.test(o.name)) this.mag = o; });
@@ -315,7 +287,7 @@ export class Operator {
     this.handMag.visible = false; this.handMag.castShadow = true; this.parent.add(this.handMag);
     this.rl = null;
     const gl = glovesFor(key);
-    for (const sd of ["R", "L"]) { if (this.gloves[sd]) this.gloves[sd].parent && this.gloves[sd].parent.remove(this.gloves[sd]); const g = gl[sd].clone(true); this.parent.add(g); this.gloves[sd] = g; }
+    for (const sd of ["R", "L"]) { if (this.gloves[sd]) this.gloves[sd].parent && this.gloves[sd].parent.remove(this.gloves[sd]); const g = gl[sd].clone(true); this.parent.add(g); this.gloves[sd] = g; single(g, "glove:" + key + sd, SIMPLE ? MeshoptSimplifier : null); }
     return info;
   }
   // the reload, played over `dur` seconds: the gun canted, the left hand off the handguard to strip the magazine, down
@@ -363,40 +335,19 @@ export class Operator {
   muzzle(out = new THREE.Vector3()) { return out.copy(this.info.muzzle).applyMatrix4(this.gun.matrixWorld); }
   aimDir(out = new THREE.Vector3()) { return out.set(0, 0, 1).transformDirection(this.gun.matrixWorld); }
   head(out = new THREE.Vector3()) { return this.bones.head.getWorldPosition(out); }
-  // how much of him is drawn, by how far he is from the camera (d, in metres): his teeth only close by; further off,
-  // copies of his meshes with fewer triangles (simpler()); his shadow only out to GFX.manShadow; and nothing of him
-  // that's off the screen (each mesh tested against the view; his skinned ones on a sphere grown to hold any pose he
-  // takes, lying down included). The teeth go by layers, not .visible, so nothing that hides a part of him is undone
+  // how much of him is drawn, by how far he is from the camera (d, in metres): band 0 (all of him) and 1 (no lashes), his
+  // own pieces; 2, the far copy of him with a fifth of the triangles, and one piece for his gun and each glove; 3, a
+  // twentieth. His shadow, always from its own plain shape, only out to GFX.manShadow. Nothing bigger than an eyelash is ever
+  // left out: through a scope a man without his helmet shows. A couple of metres' give at each edge, so a man walking along
+  // one doesn't flicker between the two
   lod(d) {
-    // bands: 0 within 10 m (all of him), 1 to 20 m (no teeth), 2 to 45 m (his body and kit at about a third of their
-    // triangles, his tiniest bits (under 6 cm) gone), 3 beyond (about an eighth, nothing under 23 cm across, no shadow). Nothing
-    // bigger is ever left out: through a scope a man without his helmet shows. (Each part left out is a draw saved.) A couple of metres' give at each edge, so a
-    // man walking along one doesn't flicker between the two
-    const b = this.lodBand ?? -1, T = [10, 20, 45];
-    let band = 0; for (let i = 0; i < 3; i++) if (d > T[i] - (b > i ? 2 : 0)) band = i + 1;
-    // (and his shadow, past GFX.manShadow metres)
+    const b = this.lodBand ?? -1, T = LODS; let band = 0; for (let i = 0; i < 3; i++) if (d > T[i] - (b > i ? 2 : 0)) band = i + 1;
     const sh = d < GFX.manShadow; if (band === b && sh === this.lodShadow) return; this.lodBand = band; this.lodShadow = sh;
-    // (what he carries changes (a gun picked up, kit put on), so he's looked over afresh each time)
-    this.model.traverse(o => {
-      if (!o.isMesh) return; let U = LODM.get(o);
-      if (!U) { LODM.set(o, U = {});
-        const g = o.geometry, tris = (g.index ? g.index.count : g.attributes.position.count) / 3;
-        if (!g.boundingSphere) g.computeBoundingSphere(); o.getWorldScale(_s);
-        U.lod = /_head_(teeth|tongue)/.test(o.name) ? "near" : SIMPLE && tris >= 600 ? "big" : "keep";
-        // (his size, as the radius round him: a buckle, a clip or an eyelash a few cm; a headset 12, a helmet 16)
-        U.r = /_head_lashes/.test(o.name) ? 0.05 : o.isSkinnedMesh ? 1 : g.boundingSphere.radius * _s.x;
-        if (U.lod === "big") U.lodFull = g;
-        if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.8; }
-        o.frustumCulled = true;
-      }
-      o.castShadow = band < 3 && sh;
-      if (U.lod === "near") o.layers.set(band === 0 ? 0 : 31);
-      else if (U.r < 0.115) o.layers.set(band === 3 || (band === 2 && U.r < 0.03) ? 31 : 0);
-      else if (U.lod === "big") {
-        if (band >= 2 && !U.lodLow) { U.lodMid = simpler(U.lodFull, 0.35, 0.01) || U.lodFull; U.lodLow = simpler(U.lodFull, 0.12, 0.04) || U.lodMid; }
-        o.geometry = band === 3 ? U.lodLow : band === 2 ? U.lodMid : U.lodFull;
-      }
-    });
+    const far = band >= 2;
+    for (const m of this.one.full) m.visible = !far && band < m.near;
+    for (const m of this.one.far) { m.visible = far; m.geometry = band === 3 ? m.low : m.mid; }
+    this.one.shade.visible = sh;
+    singleLod(this.gun, far, sh); singleLod(this.slung, far, sh); for (const k in this.gloves) singleLod(this.gloves[k], far, sh);
   }
   update(dt) {
     const k = Math.min(1, dt * 6);

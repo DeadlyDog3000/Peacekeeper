@@ -279,7 +279,7 @@ function ensure() {
   for (const t of [rt, bA, bB, rA, rB, aA, aB, sA, sB, wA, wB, vA, vB]) if (t) t.dispose();
   if (!lumT) { const o1 = { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }; lumT = new THREE.WebGLRenderTarget(1, 1, o1); adA = new THREE.WebGLRenderTarget(1, 1, o1); adB = new THREE.WebGLRenderTarget(1, 1, o1); }
   const o = { type: THREE.HalfFloatType, depthBuffer: false };
-  rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+  rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: post.samples ??= renderer.getPixelRatio() > 1 ? 2 : 4 });
   // (its depth kept, to read: for the shade where things meet, for ground mist, and for focus)
   rt.depthTexture = new THREE.DepthTexture(size.x, size.y); rt.depthTexture.type = THREE.UnsignedIntType;
   const hw = Math.max(1, size.x >> 1), hh = Math.max(1, size.y >> 1);

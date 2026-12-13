@@ -10,6 +10,7 @@ import { forestInstances, SWAY } from "./trees.js";
 import { TH } from "./theatre.js";
 import { GLTFLoader } from "../../lib/loaders/GLTFLoader.js";
 import { mergeGeometries } from "../../lib/utils/BufferGeometryUtils.js";
+import { MeshoptSimplifier } from "../../lib/libs/meshopt_simplifier.module.js";
 import { flagCanvas } from "../flags.js";
 import { GFX } from "../gfx.js";
 import { m2Gun } from "./mg.js";
@@ -187,7 +188,7 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   fieldworks(stat, scene);
   step(0.4, "PLACING COVER");
   await props(scene, stat);
-  mergeStatic(stat, scene);
+  await mergeStatic(stat, scene);
   scene.add(LIVE);
   step(0.5, "PLANTING TREES");
   await trees(scene);
@@ -363,11 +364,11 @@ function burlap() {
   const gr = c.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, "rgba(60,45,25,0)"); gr.addColorStop(1, "rgba(60,45,25,.18)"); c.fillStyle = gr; c.fillRect(0, 0, 256, 256);
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-function bagShapes() {
+function bagShapes(sw = 18, sh = 10) {
   // (a few shapes, each bag one of them, turned and tinted: a rounded box pinched to its tied end, the top settled)
   const out = [];
   for (let k = 0; k < 4; k++) {
-    const L = 0.31 + k * 0.012, H = 0.105, W = 0.17, g = new THREE.SphereGeometry(1, 22, 12), P = g.attributes.position, uv = g.attributes.uv;
+    const L = 0.31 + k * 0.012, H = 0.105, W = 0.17, g = new THREE.SphereGeometry(1, sw, sh), P = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < P.count; i++) {
       let nx = P.getX(i), ny = P.getY(i), nz = P.getZ(i);
       const sp = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
@@ -388,30 +389,31 @@ function bagShapes() {
 }
 function sandbags(parent, x, z, ry, len = 3.2, rows = 5, solid = true) {
   const m = SANDBAG || (SANDBAG = new THREE.MeshStandardMaterial({ map: burlap(), roughness: 0.97, vertexColors: true, normalMap: tex("brown_mud_02", "nor"), normalScale: new THREE.Vector2(0.35, 0.35) }));
-  BAGS = BAGS || bagShapes();
-  const g = [], y0 = height(x, z), c = Math.cos(ry), s = Math.sin(ry), step = 0.6, col = new THREE.Color();
+  // (each wall made twice: as it is close by, and plainer, for further off; mergeStatic gathers them by place)
+  BAGS = BAGS || [bagShapes(), bagShapes(8, 5)];
+  const g = [], gf = [], y0 = height(x, z), c = Math.cos(ry), s = Math.sin(ry), step = 0.6, col = new THREE.Color();
   // (the bags of a row overlap their neighbours a little, as they're pressed in; each row sits in the dips of the one under)
   for (let r = 0; r < rows; r++) {
     const top = r === rows - 1, deep = top ? [0] : [-0.155, 0.155];
     for (const dz of deep) for (let i = 0; ; i++) {
       const lx = -len / 2 + (i + (r % 2) * 0.5) * step * 0.98 + 0.3; if (lx > len / 2 - 0.05) break;
-      const b = BAGS[(rng() * BAGS.length) | 0].clone();
+      const kind = (rng() * BAGS[0].length) | 0, M = new THREE.Matrix4(), T = new THREE.Matrix4(), turn = (f, a) => M.premultiply(T[f](a));
       // (headers now and then in the back row: a bag laid across, binding the two rows)
       const header = !top && dz > 0 && rng() < 0.18;
-      b.scale(1 + R(-0.05, 0.05), 1 + R(-0.08, 0.1), 1 + R(-0.05, 0.05));
-      if (rng() < 0.5) b.rotateY(Math.PI);
-      b.rotateZ(R(-0.04, 0.04)); b.rotateX(R(-0.05, 0.05)); b.rotateY((header ? Math.PI / 2 : 0) + R(-0.07, 0.07));
+      M.makeScale(1 + R(-0.05, 0.05), 1 + R(-0.08, 0.1), 1 + R(-0.05, 0.05));
+      if (rng() < 0.5) turn("makeRotationY", Math.PI);
+      turn("makeRotationZ", R(-0.04, 0.04)); turn("makeRotationX", R(-0.05, 0.05)); turn("makeRotationY", (header ? Math.PI / 2 : 0) + R(-0.07, 0.07));
       // (each its own shade: new bags pale, old ones greyed, a few muddy)
       // (tan jute mostly, olive army bags among them, a few old ones bleached grey; some muddy)
       const q = rng(), v = R(0.78, 0.95), mud = rng() < 0.18 ? 0.72 : 1;
       if (q < 0.62) col.setRGB(0.86 * v, 0.76 * v, 0.6 * v); else if (q < 0.88) col.setRGB(0.6 * v, 0.6 * v, 0.44 * v); else col.setRGB(0.84 * v, 0.82 * v, 0.76 * v);
       col.multiplyScalar(mud);
-      const n = b.attributes.position.count, cols = new Float32Array(n * 3); for (let k = 0; k < n; k++) { cols[k * 3] = col.r; cols[k * 3 + 1] = col.g; cols[k * 3 + 2] = col.b; } b.setAttribute("color", new THREE.BufferAttribute(cols, 3));
       const lz = dz + R(-0.015, 0.015) + (top ? R(-0.03, 0.03) : 0);
-      b.rotateY(ry); b.translate(x + lx * c + lz * s, y0 + 0.08 + r * 0.19 + R(-0.01, 0.01), z - lx * s + lz * c); g.push(b);
+      turn("makeRotationY", ry); M.premultiply(T.makeTranslation(x + lx * c + lz * s, y0 + 0.08 + r * 0.19 + R(-0.01, 0.01), z - lx * s + lz * c));
+      BAGS.forEach((shapes, k) => { const b = shapes[kind].clone().applyMatrix4(M), n = b.attributes.position.count, cols = new Float32Array(n * 3); for (let k = 0; k < n; k++) { cols[k * 3] = col.r; cols[k * 3 + 1] = col.g; cols[k * 3 + 2] = col.b; } b.setAttribute("color", new THREE.BufferAttribute(cols, 3)); (k ? gf : g).push(b); });
     }
   }
-  const ms = new THREE.Mesh(mergeGeometries(g), m); ms.castShadow = ms.receiveShadow = true; parent.add(ms);
+  const ms = new THREE.Mesh(mergeGeometries(g), m); ms.userData.plain = mergeGeometries(gf); ms.castShadow = ms.receiveShadow = true; parent.add(ms);
   if (!solid) return;
   aabb(COLLIDE, x, z, len / 2, 0.3, y0 - 0.2, y0 + rows * 0.19 + 0.1, ry, "dirt"); aabb(BLOCK, x, z, len / 2, 0.3, y0 - 0.2, y0 + rows * 0.19 + 0.05, ry, "dirt");
   COVER.push({ p: new THREE.Vector3(x + Math.sin(ry) * 0.9, 0, z + Math.cos(ry) * 0.9), low: true });
@@ -942,25 +944,53 @@ function camoNet() {
 
 // all the static village merged by material (a handful of draws for the whole village; cut into squares as well, so
 // the ones off the screen could be left out, it was slower: the village has dozens of materials, each square a draw)
-function mergeStatic(stat, scene) {
+// (its corners shared, not drawn three to a triangle; the scanned props, made for close-ups in films, with a quarter of
+// their triangles, none of it more than a centimetre out; the sandbags apart, in squares, plainer ones further off: lodWorld)
+const LOD = { bags: [], trees: [], near: [] }, SQ = 36;
+const THIN = new Map();
+function thinned(g) {
+  if (THIN.has(g)) return THIN.get(g); let out = g; const tris = (g.index ? g.index.count : g.attributes.position.count) / 3;
+  if (THIN.ok && tris > 1500 && g.index) try { const P = g.attributes.position, A = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { A[i * 3] = P.getX(i); A[i * 3 + 1] = P.getY(i); A[i * 3 + 2] = P.getZ(i); }
+    if (!g.boundingSphere) g.computeBoundingSphere(); const [I] = MeshoptSimplifier.simplify(Uint32Array.from(g.index.array), A, 3, Math.floor(g.index.count * (GFX.low ? 0.15 : 0.28) / 3) * 3, 0.006);
+    out = new THREE.BufferGeometry(); for (const k in g.attributes) out.setAttribute(k, g.attributes[k]); out.setIndex(new THREE.BufferAttribute(I, 1)); } catch (e) { console.warn("a prop that wouldn't thin", e); }
+  THIN.set(g, out); return out;
+}
+// the points a set of triangles uses, and no others
+function compact(g) {
+  const I = g.index.array, n = g.attributes.position.count, map = new Int32Array(n).fill(-1), J = new Uint32Array(I.length); let c = 0; for (let i = 0; i < I.length; i++) { const v = I[i]; if (map[v] < 0) map[v] = c++; J[i] = map[v]; }
+  if (c === n) return g; const out = new THREE.BufferGeometry(); for (const k in g.attributes) { const a = g.attributes[k], s = a.itemSize, b = new Float32Array(c * s); for (let v = 0; v < n; v++) if (map[v] >= 0) for (let q = 0; q < s; q++) b[map[v] * s + q] = a.getComponent(v, q); out.setAttribute(k, new THREE.BufferAttribute(b, s)); }
+  out.setIndex(new THREE.BufferAttribute(J, 1)); return out;
+}
+async function mergeStatic(stat, scene) {
+  try { await MeshoptSimplifier.ready; THIN.ok = true; } catch {}
   stat.updateMatrixWorld(true);
-  const by = new Map();
+  const by = new Map(), bags = new Map();
   stat.traverse(o => {
     if (!o.isMesh) return;
-    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    if (o.userData.plain) { const a = o.geometry.applyMatrix4(o.matrixWorld), b = o.userData.plain.applyMatrix4(o.matrixWorld); a.computeBoundingSphere(); const c = a.boundingSphere.center, k = Math.floor(c.x / SQ) + ":" + Math.floor(c.z / SQ);
+      if (!bags.has(k)) bags.set(k, [[], [], o.material]); bags.get(k)[0].push(a); bags.get(k)[1].push(b); return; }
+    let g = thinned(o.geometry); g = g.index ? compact(g === o.geometry ? g.clone() : g) : g.clone();
     // (colours kept where the material uses them, as the sandbags' do; every other extra dropped, so all merge)
     const keep = o.material.vertexColors ? ["position", "normal", "uv", "color"] : ["position", "normal", "uv"];
-    for (const k of Object.keys(g.attributes)) if (!keep.includes(k)) g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (!keep.includes(k)) g.deleteAttribute(k); else if (!(g.attributes[k].array instanceof Float32Array) || g.attributes[k].isInterleavedBufferAttribute) { const a = g.attributes[k], s = a.itemSize, b = new Float32Array(a.count * s); for (let i = 0; i < a.count; i++) for (let q = 0; q < s; q++) b[i * s + q] = a.getComponent(i, q); g.setAttribute(k, new THREE.BufferAttribute(b, s)); }
+    if (!g.index) { const n = g.attributes.position.count, I = new Uint32Array(n); for (let i = 0; i < n; i++) I[i] = i; g.setIndex(new THREE.BufferAttribute(I, 1)); }
     if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
-    g.applyMatrix4(o.matrixWorld); g.morphAttributes = {};
+    g = g.clone(); g.applyMatrix4(o.matrixWorld); g.morphAttributes = {}; g.clearGroups();
     if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(g);
   });
-  for (const [m, geos] of by) {
-    const merged = mergeGeometries(geos); if (!merged) continue;
-    merged.setAttribute("uv1", merged.attributes.uv);
-    const ms = new THREE.Mesh(merged, m); ms.castShadow = ms.receiveShadow = true; ms.name = "village"; scene.add(ms);
-  }
+  const put = (geo, m) => { geo.setAttribute("uv1", geo.attributes.uv); const ms = new THREE.Mesh(geo, m); ms.castShadow = ms.receiveShadow = true; ms.name = "village"; scene.add(ms); return ms; };
+  for (const [m, geos] of by) { const merged = mergeGeometries(geos); if (merged) put(merged, m); else console.warn("village: a material that wouldn't merge", m.name); }
+  for (const [near, plain, m] of bags.values()) { const a = mergeGeometries(near), b = mergeGeometries(plain); a.setAttribute("uv1", a.attributes.uv); a.computeBoundingSphere(); const ms = put(b, m); LOD.bags.push({ ms, near: a, plain: b, c: a.boundingSphere.center, r: a.boundingSphere.radius, on: false }); }
+  THIN.clear();
+}
+// what's drawn of the world from where the camera is: asked every few frames (battle.js)
+export const onlyNear = (o, at, d) => LOD.near.push({ o, at, d });   // (a thing only worth drawing from within d metres)
+export function lodWorld(cam) {
+  const p = cam.position, z = Math.max(1, 50 / cam.fov), K = GFX.low ? 0.6 : 1;   // (through a scope, as if that much nearer)
+  for (const b of LOD.bags) { const d = (Math.hypot(b.c.x - p.x, b.c.z - p.z) - b.r) / z, on = d < (b.on ? 26 : 22) * K; if (on !== b.on) { b.on = on; b.ms.geometry = on ? b.near : b.plain; } }
+  for (const t of LOD.trees) { const d = Math.hypot(t.x - p.x, t.z - p.z) / z, on = d < (t.on ? 92 : 84) * K; if (on !== t.on) { t.on = on; for (const m of t.near) m.visible = on; for (const m of t.far) m.visible = !on; } }
+  for (const n of LOD.near) n.o.visible = n.at.distanceTo(p) / z < n.d;
 }
 
 // ---------------------------------------------------------------------------------------------------- instances
@@ -1069,7 +1099,10 @@ async function trees(scene) {
   if (TH.trees.woods) for (let i = 0; i < 9000 && L.length < 1100; i++) { const x = R(-180, 180), z = R(-140, 170);
     if (fbm(x * 0.018 + 40, z * 0.018) < 1 - TH.trees.woods * 0.75 || Math.hypot(x * 0.85, z * 0.6) < 68 || Math.abs(x - roadX(z)) < 9 || wet(z) || Math.hypot(x - BASE.x, z - BASE.z) < 32 || inCamp(x, z, 14) || inCompound(x, z, 14)) continue;
     const k = belt(); tree(x, z, k, bh(k)); }
-  for (const m of forestInstances(L)) addTiled(scene, m);
+  // (in squares of 60 m, so what's behind you isn't drawn, and each square plainer once it's far off)
+  const TS = 60, sq = new Map(); for (const t of L) { const k = Math.floor(t.x / TS) + ":" + Math.floor(t.z / TS); if (!sq.has(k)) sq.set(k, []); sq.get(k).push(t); }
+  const group = (list, far) => forestInstances(list.map(t => ({ ...t, slots: undefined })), far).map(m => { m.computeBoundingSphere(); m.boundingSphere.radius += 1.5; m.frustumCulled = true; scene.add(m); return m; });
+  for (const list of sq.values()) { const T = { x: 0, z: 0, on: false, near: group(list, false), far: group(list, true) }; for (const t of list) { T.x += t.x / list.length; T.z += t.z / list.length; } for (const m of T.near) m.visible = false; LOD.trees.push(T); }
   // bushes along the belts, the fences and the gardens
   for (let i = 0; i < 2400 && S.length < 420; i++) { const x = R(-110, 110), z = R(-170, 110); if (blocked(x, z, 0.8)) continue;
     const near = Math.abs(Math.abs(x) - 94) < 7 || Math.abs(z + 149) < 6 || HOUSES.some(h => Math.hypot(h.x - x, h.z - z) < 16); if (!near) continue;
@@ -1083,7 +1116,9 @@ async function trees(scene) {
     const kind = pick([["pine", 3], ["birch", 2], ["oak", 2], ["spruce", 1]]); far.push({ x, y: height(x, z), z, h: kind === "oak" ? R(11, 15) : R(14, 21), kind, rot: R(0, 6.28) }); }
   // (on the Performance setting, half of them: they're only the skyline, nothing stands behind them or hides in them)
   const farDrawn = GFX.low ? far.filter((_, i) => i % 2 === 0) : far;
-  for (const m of forestInstances(farDrawn, true)) { m.castShadow = false; addTiled(scene, m); }
+  // (the ring in eighths, as you only ever look at a few of them)
+  for (let q = 0; q < 8; q++) { const part = farDrawn.filter(t => Math.floor((Math.atan2(t.z, t.x) + Math.PI) / (Math.PI * 2) * 7.9999) === q); if (!part.length) continue;
+    for (const m of forestInstances(part, true)) { m.castShadow = false; m.computeBoundingSphere(); m.boundingSphere.radius += 1.5; m.frustumCulled = true; scene.add(m); } }
   scene.userData.sway = SWAY;
 }
 

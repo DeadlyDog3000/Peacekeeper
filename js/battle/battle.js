@@ -17,14 +17,15 @@ import { post, renderFrame } from "../rk/post.js";
 import { TH } from "./theatre.js";
 import { route, navFrame } from "./nav.js";
 import { wheel, ICON } from "./radial.js";
-import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound, DEFENDING, groundAt } from "./world.js";
+import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound, DEFENDING, groundAt, lodWorld, onlyNear } from "./world.js";
 import { loadOperatorAssets, operatorTemplate, Operator } from "../operator.js";
 import { GFX } from "../gfx.js";
 import * as C from "../campaign.js";
 import * as LB from "../lobby.js";
-import { watchSpeed } from "../browser.js";
+import { inBrowser, watchSpeed } from "../browser.js";
 import { loadVehicles } from "./vehicles.js";
 import { openArmoury as armouryUI } from "../armouryui.js";
+import { initEase, easeFrame, EASE } from "./ease.js";
 import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, dmgAt, handling } from "../arms.js";
 import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
@@ -100,6 +101,8 @@ async function start() {
   setRenderer(renderer); post.on = !Q.has("nopost"); post.keepAlpha = false; post.adapt = false;
   // (the Cinematic setting: the baked light, the sun's beams and glow in the air, the eye's adjustment; Standard without)
   CINE = GFX.cine;
+  // (in a browser, which draws slower than the app: the sun's shadows a step coarser, the edges smoothed a little less)
+  if (inBrowser) { GFX.shadowMap = Math.min(GFX.shadowMap, 2048); post.samples = GFX.low ? 0 : 2; }
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 900);
   addEventListener("resize", resize); resize();
@@ -166,6 +169,7 @@ async function start() {
   ld(1, "READY");
   // (the briefing once the loading screen has gone, not through it)
   setTimeout(() => { $("loading").classList.add("done"); setTimeout(() => pause(true, true), 750); }, 400);
+  if (!Q.has("noease")) initEase(renderer, resize);
   renderer.setAnimationLoop(frame);
 }
 function resize() { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -289,7 +293,7 @@ async function rackGuns() {
     const col = i % 2, row = Math.floor(i / 2), mid = (w.muzzle[2] + (w.butt || -0.1)) / 2;
     obj.quaternion.copy(q); obj.position.set(R.at.x + (col ? 0.78 : -0.78) - mid, R.at.y + 0.035, R.at.z - 0.27 + row * 0.27);
     obj.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.name === "beam") o.visible = false; } });
-    scene.add(obj);
+    scene.add(obj); onlyNear(obj, obj.position, 30);
   });
 }
 
@@ -1180,6 +1184,7 @@ function reissue() {
 
 // ---------------------------------------------------------------------------------------------------- each frame
 let lastHud = 0;
+let lodN = 0;   // (frames, for what's only looked over every few)
 let STEP_DT = 0;   // (tests: __bt.step(n) runs n frames of 1/30 s each, whatever the page's own frame rate)
 function frame() {
   const dt = STEP_DT || Math.min(clock.getDelta(), 0.05);
@@ -1217,8 +1222,10 @@ function frame() {
   FX.updateFx(dt); updateDaylight(dt);
   for (const m of [scene.userData.grassMat, scene.userData.leafMat]) if (m && m.userData.sh) m.userData.sh.uniforms.uT.value += dt;
   if (scene.userData.sway) scene.userData.sway.t.value += dt;
-  // (each man drawn in as much detail as his distance from the camera needs: operator.js lod)
-  for (const u of units) if (u.op && u.op.lod) u.op.lod(u.pos.distanceTo(camera.position));
+  // (each man drawn in as much detail as his distance from the camera needs: operator.js lod — checked every 6th frame)
+  if (++lodN % 6 === 1) lodWorld(camera);
+  if (lodN % 6 === 0) for (const u of units) if (u.op && u.op.lod) u.op.lod(u.pos.distanceTo(camera.position));
+  if (!STEP_DT) easeFrame(performance.now());
   if (!(STEP_DT && window.__dry)) renderFrame(scene, camera);   // (tests: __dry steps the battle without drawing it)
   const now = performance.now(); if (now - lastHud > 90) { lastHud = now; updateHud(); }
   markers();
@@ -1363,5 +1370,5 @@ function end(won) {
 function updateMoneyDead() { S.pay = 0; updateMoney(); const em = $("money").querySelector("em"); if (em) { em.textContent = "CONTRACT FORFEIT"; em.classList.add("on"); } }
 
 // the debug handle (as the menu has __pm)
-window.__bt = { get WH() { return WH; }, end: won => end(won), step(n) { STEP_DT = 1 / 30; try { for (let i = 0; i < n; i++) frame(); } finally { STEP_DT = 0; } }, meet, TARGETS, get player() { return player; }, units, S, VIEW, IN, MED, LOADOUT, PRO, ORDER, order, blowCache, via, inBase, get camera() { return camera; }, get scene() { return scene; }, cast, pause, end, switchTo, reload, treat, openArmoury, closeArmoury, scopeView, SCV, kill, get renderer() { return renderer; }, THREE };
+window.__bt = { EASE, get WH() { return WH; }, end: won => end(won), step(n) { STEP_DT = 1 / 30; try { for (let i = 0; i < n; i++) frame(); } finally { STEP_DT = 0; } }, meet, TARGETS, get player() { return player; }, units, S, VIEW, IN, MED, LOADOUT, PRO, ORDER, order, blowCache, via, inBase, get camera() { return camera; }, get scene() { return scene; }, cast, pause, end, switchTo, reload, treat, openArmoury, closeArmoury, scopeView, SCV, kill, get renderer() { return renderer; }, THREE };
 start().catch(e => { console.error(e); $("ldStep").textContent = "FAILED: " + e.message; });

@@ -1,5 +1,17 @@
 [
  {
+  "v": "0.3.33",
+  "date": "2026-12-12",
+  "title": "Much faster",
+  "notes": [
+   "A frame takes about half as long to draw as it did, so battles run far more smoothly, most of all on slower computers and in the browser",
+   "Every soldier is drawn in a handful of pieces instead of more than sixty, and looks the same close up",
+   "Sandbags, trees and props are drawn plainer far away, and whatever is behind you isn't drawn at all",
+   "If your computer still falls behind, the game lowers the picture's resolution a little by itself until it's smooth, and puts it back when it can",
+   "Blood on the ground no longer costs anything to place"
+  ]
+ },
+ {
   "v": "0.3.32",
   "date": "2026-12-12",
   "title": "Open beta: twelve new missions, night, and five pistols",
