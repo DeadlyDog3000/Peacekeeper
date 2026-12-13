@@ -102,8 +102,10 @@ function rawHeight(x, z) {
   const big = (fbm(x * 0.009 + 3, z * 0.009) - 0.5) * 16 * TH.hills, small = (fbm(x * 0.06, z * 0.06) - 0.5) * 0.9;
   const out = smooth(55, 120, Math.hypot(x * 0.85, z * 0.6));          // 0 in the village, 1 out in the fields
   let h = big * (0.18 + 0.82 * out) + small;
-  const dr = Math.abs(x - roadX(z)), rk = 1 - smooth(3, 7.5, dr);       // the road: smoothed and worn down a little
-  h = h * (1 - rk * 0.7) - rk * 0.18;
+  // the road's bed, graded: the ground's slow lie kept, its bumps taken out, crowned to shed the rain; the lane's too
+  const dr = Math.abs(x - roadX(z)), rk = 1 - smooth(4.0, 8.5, dr), bed = big * (0.18 + 0.82 * out) - 0.16 - 0.07 * Math.min(1, (dr / 3.35) ** 2);
+  h = h * (1 - rk) + bed * rk;
+  if (LANES.length) { const ld = laneD(x, z), lk = 1 - smooth(0.4, 3.5, ld); if (lk > 0) h = h * (1 - lk) + (big * (0.18 + 0.82 * out) - 0.12 - 0.05 * Math.min(1, Math.max(0, ld + 2.3) / 2.3)) * lk; }
   return features(x, z, h);
 }
 for (const F of FLATS) F.h = rawHeight(...(F.at || [F.x, F.z])) + 0.05;
@@ -289,7 +291,7 @@ const ROOFS = ["rusty_corrugated_iron", "grey_roof_01"];
 // (the Middle East's houses: rendered block and concrete, flat-roofed — sand and whitewash in the Levant, the brown of
 // mud brick and stone in Yemen; TH.style)
 const ME = TH.style === "levant" || TH.style === "yemen";
-const ME_WALLS = TH.style === "yemen" ? [["brown_mud_02", { color: 0xd8b48c }], ["yellow_plaster", { color: 0xc9a27a }], ["white_rough_plaster", { color: 0xd9c9a8 }]]
+const ME_WALLS = TH.style === "yemen" ? [["white_rough_plaster", { color: 0xb08a66 }], ["white_rough_plaster", { color: 0xa89078 }], ["yellow_plaster", { color: 0xb89a7e }], ["white_rough_plaster", { color: 0xd9c9a8 }]]
   : [["white_rough_plaster", { color: 0xe3d6bb }], ["yellow_plaster", { color: 0xe6d4ae }], ["white_rough_plaster", { color: 0xcfc7b8 }], ["painted_plaster_wall", { color: 0xe8dcc4 }]];
 const glassMat = new THREE.MeshStandardMaterial({ color: 0x15191c, roughness: 0.08, metalness: 0.4, envMapIntensity: 1.2, transparent: true, opacity: 0.38, depthWrite: false });
 const TRIM = { metal: new THREE.MeshStandardMaterial({ color: 0x5c6064, roughness: 0.55, metalness: 0.6 }) };
@@ -392,6 +394,7 @@ function house(parent, x, z, ry, o = {}) {
   PANE_RUIN = !!o.ruined; for (const s of [-1, 1]) for (const wx of wins(s)) window_(g, wx, h * 0.55, s * (d / 2), s, fr);
   if (!ME && !o.ruined && rng() < 0.5) { const ends = [-1, 1].filter(e => { if (!o.vz) return true; const zs = [w / 2, w / 2 + 2.6].map(a => W2(e * a, 0)[1]); return Math.min(...zs) > o.vz[0] && Math.max(...zs) < o.vz[1]; });
     if (ends.length) veranda(g, ends[Math.floor(rng() * ends.length)], w, d, h, fr, roofM, x, z, y, ry, W2); }
+  decor(g, w, d, h, o.ruined, wins);
   // (the door, hung in its frame: shut; some locked, more in the compound; a ruined house's kicked in long ago. Its own
   //  dice — the house's place — so the town's are the same as ever)
   { const k = dhash(x, z), [hx, hz] = W2(0.4, d / 2 - T / 2), [mx, mz] = W2(0.9, d / 2 - T / 2);
@@ -561,6 +564,45 @@ const YE = TH.style === "yemen";
 // (Yemen's gypsum: the white that edges every window and runs round the roofs; the coloured glass of the half-moon over a window)
 const GYPSUM = () => TRIM.gyp || (TRIM.gyp = new THREE.MeshStandardMaterial({ color: 0xf1ece2, roughness: 0.85 }));
 const QAMAR = () => TRIM.qam || (TRIM.qam = new THREE.MeshStandardMaterial({ color: 0xb8c8d0, emissive: 0xffb060, emissiveIntensity: 0.15, roughness: 0.3, side: THREE.DoubleSide }));
+// what a lived-in house has on it, and what the war leaves: in the east the old aerial on the roof and a dish on the
+// front, in Yemen the dishes up on the roof; on a burnt house the smoke black up the wall over its windows, and on any
+// the pocks of rounds and the scar of a shell (decals: painted on canvases, laid just off the wall)
+const DECAL = {};
+function decalMat(t) { return new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); }
+function sootTex() {
+  const S = 128, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d"); c.filter = "blur(5px)";
+  for (let i = 0; i < 46; i++) { const t = i / 46, y = S - 12 - t * (S - 26), r = 10 + t * 30 + rng() * 8, x = S / 2 + (rng() - 0.5) * (14 + t * 30);
+    c.fillStyle = `rgba(12,10,9,${0.22 - t * 0.12})`; c.beginPath(); c.ellipse(x, y, r, r * 0.8, 0, 0, Math.PI * 2); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function pockTex() {
+  const S = 128, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
+  // (the shell's scar: the render blown off, what's under it showing, a ragged edge and a dark heart)
+  if (rng() < 2) { c.beginPath(); for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI * 2, r = 18 + rng() * 12; c.lineTo(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r); } c.closePath();
+    c.fillStyle = ME ? "rgba(150,124,96,0.9)" : "rgba(116,100,90,0.9)"; c.fill(); c.filter = "blur(3px)"; c.fillStyle = "rgba(30,24,20,0.6)"; c.beginPath(); c.arc(S / 2, S / 2, 9, 0, Math.PI * 2); c.fill(); c.filter = "none"; }
+  // (the pocks round it: a dark hole, a pale ring where the render chipped)
+  for (let i = 0; i < 34; i++) { const a = rng() * Math.PI * 2, d = 22 + rng() * 36, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, r = 1.2 + rng() * 2.4;
+    c.fillStyle = "rgba(235,228,214,0.55)"; c.beginPath(); c.arc(x, y, r * 2, 0, Math.PI * 2); c.fill(); c.fillStyle = "rgba(28,24,20,0.9)"; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function dishAt(g, x, y, z, r) {
+  const m = DECAL.dish || (DECAL.dish = new THREE.MeshStandardMaterial({ color: 0xdcdad4, roughness: 0.5, side: THREE.DoubleSide }));
+  const d = add(g, new THREE.SphereGeometry(r, 14, 6, 0, Math.PI * 2, 0, 0.75), m, x, y + 0.4 * r, z + 0.9 * r); d.rotation.x = -1.98; d.castShadow = true;
+  add(g, boxGeo(0.04, 0.04, 0.4), TRIM.metal, x, y, z - 0.12); const arm = add(g, boxGeo(0.02, 0.02, r * 1.2), TRIM.metal, x, y + 0.12, z + r * 0.9); arm.rotation.x = -0.35;
+}
+function decor(g, w, d, h, ruined, wins) {
+  if (!ME) { const rise = d * 0.42;
+    if (!ruined && rng() < 0.5) { const ax = w * R(0.12, 0.35) * (rng() < 0.5 ? -1 : 1), top = h + rise + 1.95;
+      add(g, new THREE.CylinderGeometry(0.022, 0.03, 2.3, 5), TRIM.metal, ax, h + rise + 0.9, 0); add(g, boxGeo(0.025, 0.025, 1.4), TRIM.metal, ax, top, 0);
+      for (let i = 0; i < 6; i++) add(g, boxGeo(0.72 - i * 0.07, 0.018, 0.018), TRIM.metal, ax, top, -0.6 + i * 0.24); }
+    if (!ruined && rng() < 0.38) dishAt(g, w / 2 - 0.75, h - 0.55, d / 2 + 0.02, 0.32);
+  } else if (!ruined) { const n = rng() < 0.6 ? 1 + Math.floor(rng() * 2) : 0; for (let i = 0; i < n; i++) dishAt(g, R(-w / 2 + 0.9, -w / 2 + w * 0.4), h + 0.24 + 0.5, -d / 2 + 0.5, 0.4); }
+  const soot = DECAL.soot || (DECAL.soot = decalMat(sootTex())), pock = DECAL.pock || (DECAL.pock = decalMat(pockTex()));
+  if (ruined) for (const s of [-1, 1]) for (const wx of wins(s)) if (rng() < 0.6) { const p = add(g, new THREE.PlaneGeometry(1.7, 1.4), soot, wx + R(-0.08, 0.08), h * 0.55 + 0.6, s * (d / 2 + 0.025)); if (s < 0) p.rotation.y = Math.PI; p.castShadow = p.receiveShadow = false; }
+  const k = ruined ? 3 : rng() < 0.35 + TH.ruin ? 1 + Math.floor(rng() * 2) : 0;
+  for (let i = 0; i < k; i++) { const s = rng() < 0.5 ? -1 : 1, sz = R(1.0, 1.9), p = add(g, new THREE.PlaneGeometry(sz, sz), pock, R(-w / 2 + 0.9, w / 2 - 0.9), R(0.9, h - 0.7), s * (d / 2 + 0.03));
+    p.rotation.set(0, s < 0 ? Math.PI : 0, R(0, 6.28)); p.castShadow = p.receiveShadow = false; }
+}
 function window_(g, x, y, z, s, fr) {
   const W = 1.1, H = 1.25, t = 0.08;
   // (the glass: a pane of its own, to break — most of a ruined house's broken already)
@@ -586,28 +628,34 @@ const SURROUND = fr => fr.color.getHex() === 0xe7e4da ? (TRIM.surB || (TRIM.surB
 // a village house's glazed veranda on its end: a plinth of brick, boarded to the waist, then glazing in many small panes
 // in painted frames, under a lean-to roof off the gable wall. The boards stop rounds; the glass doesn't
 function veranda(g, e, w, d, h, fr, roofM, x, z, y, ry, W2) {
-  const VD = 2.3, vw = Math.min(d - 1.2, 4.4), zc = (d - vw) / 2 - 0.5, x0 = e * w / 2, x1 = e * (w / 2 + VD), xm = (x0 + x1) / 2, ph = 0.5, Wst = 0.95, top = 2.35;
+  const VD = 2.3, vw = Math.min(d - 1.2, 4.4), zc = (d - vw) / 2 - 0.5, x0 = e * w / 2, x1 = e * (w / 2 + VD), xm = (x0 + x1) / 2, ph = 0.5, Wst = 0.95, top = 2.35, DW = 0.95;
   const brick = pbr("red_brick_03"), plank = pbr("weathered_planks", { color: 0xb5a48a });
-  add(g, boxGeo(VD, ph + 0.6, vw), brick, xm, -0.3 + 0.02, zc);
-  add(g, boxGeo(VD, 0.05, vw), plank, xm, 0.06, zc);
-  // (boarded to the waist on its three sides)
-  for (const [px, pz, sw, sd] of [[x1 - e * 0.05, zc, 0.08, vw], [xm, zc + vw / 2 - 0.04, VD, 0.08], [xm, zc - vw / 2 + 0.04, VD, 0.08]]) add(g, boxGeo(sw, Wst, sd, 1.5), plank, px, 0.08 + Wst / 2, pz);
-  // (the glazing: frames every half metre or so, two bars across, and the glass)
-  const gTop = top - 0.05, gh = gTop - (0.08 + Wst);
-  const side = (len, at) => { const n = Math.max(3, Math.round(len / 0.5));
-    for (let i = 0; i <= n; i++) { const t = -len / 2 + i * len / n; at(t, 0.06, gh, 0.07); }
-    for (const yy of [0.08 + Wst + 0.02, 0.08 + Wst + gh * 0.62, gTop]) at(0, len + 0.06, 0.06, 0.07, yy); };
-  side(vw, (t, ww, hh, dd, yy) => add(g, boxGeo(dd, hh, ww === 0.06 && yy === undefined ? 0.06 : ww), fr, x1 - e * 0.05, yy ?? 0.08 + Wst + gh / 2, zc + (yy === undefined ? t : 0)));
-  for (const sz of [-1, 1]) side(VD - 0.1, (t, ww, hh, dd, yy) => add(g, boxGeo(yy === undefined ? 0.06 : ww, hh, dd), fr, xm + (yy === undefined ? t : 0), yy ?? 0.08 + Wst + gh / 2, zc + sz * (vw / 2 - 0.04)));
-  for (const [px, pz, sw, sd] of [[x1 - e * 0.05, zc, 0.02, vw - 0.1], [xm, zc + vw / 2 - 0.04, VD - 0.12, 0.02], [xm, zc - vw / 2 + 0.04, VD - 0.12, 0.02]]) {
-    const gl = add(g, boxGeo(sw, gh - 0.04, sd), glassMat, px, 0.08 + Wst + gh / 2, pz); gl.castShadow = false; }
-  // (the lean-to roof, from under the eaves down to over the glazing, its edge board)
+  add(g, boxGeo(VD, ph + 0.6, vw), brick, xm, 0.04 - (ph + 0.6) / 2, zc);
+  add(g, boxGeo(VD - 0.2, 0.05, vw - 0.2), plank, xm, 0.06, zc);
+  const gTop = top - 0.05, gh = gTop - (0.08 + Wst), gyc = 0.08 + Wst + gh / 2, ox = x1 - e * 0.05;
+  // (a glazed run of wall: boarded to the waist, small panes above in their frames; along x at z = at, or along z at x = at)
+  const run = (a, b, at, alongX) => { const len = b - a, mid = (a + b) / 2, n = Math.max(1, Math.round(len / 0.5)), B = (ww, hh, dd, px, py, pz) => alongX ? add(g, boxGeo(ww, hh, dd, 1.5), plank, px, py, pz) : add(g, boxGeo(dd, hh, ww, 1.5), plank, pz, py, px);
+    const Fm = (ww, hh, dd, pa, py) => alongX ? add(g, boxGeo(ww, hh, dd), fr, pa, py, at) : add(g, boxGeo(dd, hh, ww), fr, at, py, pa);
+    B(len, Wst, 0.08, mid, 0.08 + Wst / 2, at);
+    for (let i = 0; i <= n; i++) Fm(0.06, gh, 0.07, a + i * len / n, gyc);
+    for (const yy of [0.08 + Wst + 0.02, 0.08 + Wst + gh * 0.62, gTop]) Fm(len, 0.06, 0.07, mid, yy);
+    const gl = alongX ? add(g, boxGeo(len - 0.06, gh - 0.04, 0.02), glassMat, mid, gyc, at) : add(g, boxGeo(0.02, gh - 0.04, len - 0.06), glassMat, at, gyc, mid); gl.castShadow = false; };
+  for (const sz of [-1, 1]) run(Math.min(x0, x1) + 0.05, Math.max(x0, x1) - 0.05, zc + sz * (vw / 2 - 0.04), true);
+  // (the outer end: the door in the middle of it)
+  run(zc - vw / 2, zc - DW / 2, ox, false); run(zc + DW / 2, zc + vw / 2, ox, false);
+  add(g, boxGeo(0.07, top - 2.1, DW), fr, ox, (2.1 + top) / 2, zc); for (const sz of [-1, 1]) add(g, boxGeo(0.08, 2.1, 0.07), fr, ox, 1.05, zc + sz * DW / 2);
   const drop = (h - 0.2) - (top + 0.12), len = Math.hypot(VD + 0.35, drop), r = add(g, boxGeo(len, 0.05, vw + 0.5, 2), roofM, e * (w / 2 + (VD + 0.35) / 2), top + 0.12 + drop / 2, zc);
   r.rotation.z = -e * Math.atan2(drop, VD + 0.35);
   add(g, boxGeo(0.04, 0.18, vw + 0.5), fr, x1 + e * 0.33, top + 0.06, zc);
-  // (to the game: a room you can't go into, its boards cover, the glass not)
-  const [cx, cz] = W2(xm, zc); aabb(COLLIDE, cx, cz, VD / 2, vw / 2, y - 0.5, y + top + 0.2, ry, "wood"); aabb(BLOCK, cx, cz, VD / 2, vw / 2, y - 0.5, y + 0.08 + Wst, ry, "wood");
-  const [ox, oz] = W2(x1 + e * 0.7, zc); COVER.push({ p: new THREE.Vector3(ox, 0, oz), low: true });
+  // (to the game: a little room on the house's end, its door in its outer end; its boards stop rounds, its glass doesn't)
+  const xa = Math.min(x0, x1), xb = Math.max(x0, x1), col = (lx0, lx1, lz0, lz1) => { const [cx, cz] = W2((lx0 + lx1) / 2, (lz0 + lz1) / 2);
+    aabb(COLLIDE, cx, cz, (lx1 - lx0) / 2, (lz1 - lz0) / 2, y - 0.5, y + top + 0.2, ry, "wood"); aabb(BLOCK, cx, cz, (lx1 - lx0) / 2, (lz1 - lz0) / 2, y - 0.5, y + 0.08 + Wst, ry, "wood"); };
+  col(xa, xb, zc + vw / 2 - 0.08, zc + vw / 2); col(xa, xb, zc - vw / 2, zc - vw / 2 + 0.08);
+  col(e > 0 ? xb - 0.1 : xa, e > 0 ? xb : xa + 0.1, zc - vw / 2, zc - DW / 2); col(e > 0 ? xb - 0.1 : xa, e > 0 ? xb : xa + 0.1, zc + DW / 2, zc + vw / 2);
+  const [fx, fz] = W2(xm, zc), F = { x: fx, z: fz, y: y + 0.085, ry, c: Math.cos(ry), s: Math.sin(ry), hw: VD / 2 - 0.12, hd: vw / 2 - 0.12, r2: (VD * VD + vw * vw) / 4 + 1 };
+  INTERIORS.push(F);
+  lmDoor({ g, W2, ry, y }, F, { f: e > 0 ? "+x" : "-x", a: zc, w: DW, y0: 0, y1: 2.1, door: fr }, xa, xb, zc - vw / 2, zc + vw / 2, 0.1, { step: brick, land: 0.7 });
+  const [cx2, cz2] = W2(x1 + e * 0.7, zc + vw / 2 - 0.3); COVER.push({ p: new THREE.Vector3(cx2, 0, cz2), low: true });
 }
 // a Yemeni highland house's tower: another storey or two on one end of the roof, stone-grey below and rendered above,
 // small windows edged in gypsum with their half-moons, a white frieze round each floor and along the top, the parapet's
@@ -631,10 +679,19 @@ function yTower(g, w, d, h, wall, x, z, y, ry, W2) {
   const [cx, cz] = W2(tx, 0); for (const L of [COLLIDE, BLOCK]) aabb(L, cx, cz, tw / 2, td / 2, y + base, y + top + 0.9, ry, "wall");
 }
 function shed(parent, x, z, ry, w = 5, d = 4, h = 2.4) {
-  const y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
-  add(g, boxGeo(w, h + 0.6, d), pbr("weathered_planks"), 0, (h + 0.6) / 2 - 0.6, 0);
+  // (a plank shed: its door on its end, a window in its back; inside a bench, the firewood, a barrel. Squared to the
+  //  ground's axes, so its walls are where the game has them)
+  ry = Math.round(ry / (Math.PI / 2)) * (Math.PI / 2);
+  const L = lmAt(parent, x, z, ry, w / 2, d / 2), { g, solid } = L, plank = pbr("weathered_planks");
+  add(g, boxGeo(w, 1.0, d), plank, 0, -0.5, 0);
+  const F = lmRoom(L, plank, -w / 2, w / 2, -d / 2, d / 2, h, [{ f: "+x", a: 0, w: 1.0, y0: 0, y1: 2.0, door: lmMat("shedDoor", { color: 0x6a5a48, roughness: 0.9 }) }, { f: "-z", a: 1.0, w: 0.8, y0: 1.1, y1: 1.7 }], { T: 0.1, floor: plank, step: plank, land: 0.6 });
+  for (const s of [-1, 1]) { const gb = add(g, gableGeo(d + 0.1, 0.5), plank, s * w / 2, h, 0); gb.rotation.y = s * Math.PI / 2; }
   const r = add(g, boxGeo(w + 0.6, 0.05, d + 0.8, 2), pbr("rusty_corrugated_iron", { side: THREE.DoubleSide }), 0, h + 0.25, 0); r.rotation.x = 0.12;
-  aabb(COLLIDE, x, z, w / 2, d / 2, y - 1, y + h + 0.3, ry, "wood"); aabb(BLOCK, x, z, w / 2, d / 2, y - 1, y + h, ry, "wood");
+  lmFur(L, pbr("weathered_planks", { color: 0x7a6248 }), 1.8, 0.85, 0.6, -0.8, -d / 2 + 0.45);
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) { const lg = add(g, new THREE.CylinderGeometry(0.07, 0.07, 0.5, 6), pbr("weathered_planks", { color: 0x8a6a4a }), -w / 2 + 0.4, 0.15 + i * 0.14, -1.0 + k * 0.15); lg.rotation.x = Math.PI / 2; lg.rotation.z = Math.PI / 2; }
+  solid(-w / 2 + 0.4, -0.6, 0.3, 0.5, 0.06, 0.7, "wood");
+  add(g, new THREE.CylinderGeometry(0.28, 0.28, 0.85, 12), lmMat("barrel", { color: 0x3f5a48, roughness: 0.6, metalness: 0.4 }), w / 2 - 0.6, 0.49, d / 2 - 0.6); solid(w / 2 - 0.6, d / 2 - 0.6, 0.28, 0.28, 0.06, 0.9, "metal");
+  solid(0, 0, w / 2, d / 2, h, h + 0.4, "wood"); lmIn(L, F, 0.6, -d / 2 + 0.6, Math.PI);
 }
 // a plank fence from a to b (pickets), with gaps for gates; stops the feet, not bullets
 function fence(parent, ax, az, bx, bz, gate = -1, into = null) {
@@ -803,8 +860,75 @@ function lmAt(stat, x, z, ry, hw, hd) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; stat.add(g);
   const solid = (lx, lz, w2, d2, y0, y1, kind = "wall") => { const [cx, cz] = W2(lx, lz); for (const L of [COLLIDE, BLOCK]) aabb(L, cx, cz, w2, d2, y + y0, y + y1, ry, kind); };
   const cover = (lx, lz) => { const [cx, cz] = W2(lx, lz); COVER.push({ p: new THREE.Vector3(cx, 0, cz) }); };
-  return { g, y, W2, solid, cover };
+  return { g, y, W2, solid, cover, ry, x, z };
 }
+// an enterable room of a landmark (L from lmAt): walls T thick, their outer faces at x0..x1, z0..z1 (local), H high,
+// open at its holes [{ f: "+z" | "-z" | "+x" | "-x", a (its middle along the wall), w, y0, y1, door }] — a window up off
+// the floor, a doorway down to it; `door` hangs one there (true, or the leaf's material), null leaves the doorway open.
+// Its floor laid at 0.06; the room to the game (INTERIORS: its floor, and for the soldiers' routes its first doorway);
+// at each doorway the step out, and the flight down to the ground where the floor stands high
+const SIDE = { "+z": 0, "-z": Math.PI, "+x": Math.PI / 2, "-x": -Math.PI / 2 };
+function lmRoom(L, mat, x0, x1, z0, z1, H, holes, o = {}) {
+  const T = o.T || 0.22, P = (a0, a1, y0, y1, b0, b1, alongX) => alongX ? lmPiece(L.g, L.solid, mat, a0, a1, y0, y1, b0, b1) : lmPiece(L.g, L.solid, mat, b0, b1, y0, y1, a0, a1);
+  const wall = (f, lo, hi, b0, b1, alongX) => { let c = lo;
+    for (const h of holes.filter(h => h.f === f).sort((p, q) => p.a - q.a)) { const a0 = h.a - h.w / 2, a1 = h.a + h.w / 2; P(c, a0, 0, H, b0, b1, alongX); P(a0, a1, 0, h.y0, b0, b1, alongX); P(a0, a1, h.y1, H, b0, b1, alongX); c = a1; }
+    P(c, hi, 0, H, b0, b1, alongX); };
+  wall("+z", x0, x1, z1 - T, z1, true); wall("-z", x0, x1, z0, z0 + T, true); wall("+x", z0 + T, z1 - T, x1 - T, x1, false); wall("-x", z0 + T, z1 - T, x0, x0 + T, false);
+  if (!o.noFloor) add(L.g, boxGeo(x1 - x0 - 2 * T, 0.06, z1 - z0 - 2 * T), o.floor || pbr("weathered_planks"), (x0 + x1) / 2, 0.03, (z0 + z1) / 2);
+  const [fx, fz] = L.W2((x0 + x1) / 2, (z0 + z1) / 2), hw = (x1 - x0) / 2 - T, hd = (z1 - z0) / 2 - T;
+  const F = { x: fx, z: fz, y: L.y + 0.06, ry: L.ry, c: Math.cos(L.ry), s: Math.sin(L.ry), hw, hd, r2: hw * hw + hd * hd + 1, earth: !!o.earth };
+  INTERIORS.push(F);
+  for (const h of holes) if (h.door !== undefined) lmDoor(L, F, h, x0, x1, z0, z1, T, o);
+  return F;
+}
+function lmDoor(L, F, h, x0, x1, z0, z1, T, o = {}) {
+  // (the doorway's middle in the wall, the way out of it, its own turn: +z out)
+  const sa = SIDE[h.f], ox = Math.sin(sa), oz = Math.cos(sa), fa = L.ry + sa;
+  const face = h.f[1] === "z" ? [h.a, h.f[0] === "+" ? z1 : z0] : [h.f[0] === "+" ? x1 : x0, h.a], mid = [face[0] - ox * T / 2, face[1] - oz * T / 2];
+  const at = u => L.W2(mid[0] + ox * u, mid[1] + oz * u);
+  let dr = null;
+  if (h.door) { const [hx, hz] = L.W2(mid[0] - oz * h.w / 2, mid[1] + ox * h.w / 2);
+    dr = DO.addDoor({ kind: "door", style: "door", x: hx, y: F.y - 0.015, z: hz, ry: fa, w: h.w - 0.04, h: Math.min(2.2, h.y1 - 0.05), max: 1.5, c: L.W2(...mid), mat: h.door === true ? DOOR_MAT() : h.door,
+      locked: false, pins: 3, collide: COLLIDE, block: true, blockList: BLOCK }); }
+  // (the landing outside, level with the floor; a flight down from it where the ground falls away, each step 0.18 at most)
+  const LZ = T / 2 + (o.land || 0.9), TR = 0.28, fy = F.y, stm = o.step || pbr("white_rough_plaster", { color: 0x9a948a });
+  const dropAt = run => { const [px, pz] = at(LZ + run + 0.15); return Math.max(0, fy - height(px, pz)); };
+  let drop = dropAt(0), n = drop > 0.25 ? Math.ceil(drop / 0.18) : 0;
+  if (n) { drop = dropAt((n - 1) * TR); n = drop > 0.25 ? Math.ceil(drop / 0.18) : 0; }
+  const Ls = n ? (n - 1) * TR : 0, base = -drop - 0.45, sg = new THREE.Group(); sg.position.set(mid[0], 0, mid[1]); sg.rotation.y = sa; L.g.add(sg);
+  add(sg, boxGeo(h.w + 0.6, 0.06 - base, LZ - T / 2), stm, 0, (0.06 + base) / 2, (LZ + T / 2) / 2);
+  for (let k = 1; k < n; k++) { const top = 0.06 - k * drop / n; add(sg, boxGeo(h.w + 0.4, top - base, TR), stm, 0, (top + base) / 2, LZ + (k - 0.5) * TR); }
+  const [sx, sz] = L.W2(...mid);
+  STAIRS.push({ x: sx, z: sz, c: Math.cos(fa), s: Math.sin(fa), lx: 0, hw: h.w / 2 + 0.25, z0: -T / 2 - 0.06, zl: LZ, z1: LZ + (n ? Ls + 0.14 : 0), top: fy, foot: fy - drop, r2: (LZ + Ls + 2) ** 2 });
+  if (!F.din) { const [ix, iz] = at(-T / 2 - 0.9), [px, pz] = at(LZ + Ls + 0.7); F.din = new THREE.Vector3(ix, fy, iz); F.dout = new THREE.Vector3(px, height(px, pz), pz); }
+  return dr;
+}
+// (a doorway between two rooms: the floor carried through the wall's thickness)
+function lmGap(L, lx, lz, hw, hd, y, ry = 0) { const [x, z] = L.W2(lx, lz), a = L.ry + ry; STAIRS.push({ x, z, c: Math.cos(a), s: Math.sin(a), lx: 0, hw, z0: -hd, zl: hd, z1: hd, top: y, foot: y, r2: (hw + hd + 1) ** 2 }); }
+const lmIn = (L, F, lx, lz, face) => { const [x, z] = L.W2(lx, lz); COVER.push(face === undefined ? { p: new THREE.Vector3(x, 0, z), in: F } : { p: new THREE.Vector3(x, 0, z), in: F, face: L.ry + face }); };
+// (furniture: a box on the floor, solid)
+const lmFur = (L, m, fw, fh, fd, lx, lz, ly = 0.06) => { add(L.g, boxGeo(fw, fh, fd, 1), m, lx, ly + fh / 2, lz); L.solid(lx, lz, fw / 2, fd / 2, ly, ly + fh, "wood"); };
+// (shelves along a wall with goods on them: lx, lz their middle, len along x (turned: along z), the goods in colours)
+function lmShelves(L, lx, lz, len, turned, cols) { const wood = pbr("weathered_planks", { color: 0x8a6a4a });
+  lmFur(L, wood, turned ? 0.4 : len, 1.9, turned ? len : 0.4, lx, lz);
+  for (const yy of [0.55, 1.15, 1.75]) for (let t = -len / 2 + 0.15; t < len / 2 - 0.1; t += R(0.2, 0.32)) { if (rng() < 0.15) continue; const hh = R(0.14, 0.3), c = cols[Math.floor(rng() * cols.length)];
+    add(L.g, boxGeo(turned ? 0.22 : R(0.12, 0.22), hh, turned ? R(0.12, 0.22) : 0.22, 0.5), lmMat("good" + c, { color: c, roughness: 0.6 }), lx + (turned ? (lx > 0 ? -0.22 : 0.22) : t), yy + hh / 2, lz + (turned ? t : (lz > 0 ? -0.22 : 0.22))); } }
+const GOODS = [0xc8322a, 0x2a5ab8, 0xe0c040, 0x2a8a4a, 0xe8e2d4, 0xd87a2a, 0x7a3a8a];
+// a round tower's room at its foot: the shaft (r0 at y0 to r1 at y1) slit for the doorway, a square room inside it, the
+// door hung, the tunnel through the thick wall lined, the rest of the round solid to the game; its ceiling at H
+function roundRoom(L, mat, r0, r1, y0, y1, half, T, H, dw, dh, doorM, floorM, segs = 18) {
+  const rAt = y => r0 + (r1 - r0) * (y - y0) / (y1 - y0), gap = 2 * Math.asin(Math.min(0.95, (dw / 2 + 0.06) / rAt(dh)));
+  add(L.g, new THREE.CylinderGeometry(rAt(dh), r0, dh - y0, segs, 1, false, gap / 2, Math.PI * 2 - gap), mat, 0, (y0 + dh) / 2, 0);
+  add(L.g, new THREE.CylinderGeometry(r1, rAt(dh), y1 - dh, segs), mat, 0, (dh + y1) / 2, 0);
+  const F = lmRoom(L, mat, -half, half, -half, half, H, [{ f: "+z", a: 0, w: dw, y0: 0, y1: dh, door: doorM }], { floor: floorM, T, land: r0 - half + 0.9 });
+  const R0 = rAt(0) + 0.04;
+  for (const sx of [-1, 1]) lmPiece(L.g, L.solid, mat, Math.min(sx * dw / 2, sx * half), Math.max(sx * dw / 2, sx * half), 0, dh, half, R0);
+  lmPiece(L.g, L.solid, mat, -dw / 2, dw / 2, dh, H, half, R0);
+  L.solid(0, 0, half, half, H, y1); for (const sx of [-1, 1]) { L.solid(sx * (half + R0) / 2, 0, (R0 - half) / 2, half, y0, H); } L.solid(0, -(half + R0) / 2, half, (R0 - half) / 2, y0, H);
+  add(L.g, boxGeo(2 * half, 0.15, 2 * half), mat, 0, H + 0.075, 0);
+  return F;
+}
+const winLight = () => lmMat("winLight", { color: 0xc4ccd2, emissive: 0x8a96a0, emissiveIntensity: 0.5, roughness: 0.3 });
 const LM = {};
 const lmMat = (k, o) => LM[k] || (LM[k] = new THREE.MeshStandardMaterial(o));
 // (a painted signboard: its lettering as big as the board takes, a thin border, the paint faded and flaking a little)
@@ -828,98 +952,124 @@ function orthoCross(g, x, y, z, k, m) {
   add(g, boxGeo(0.06 * k, 1.3 * k, 0.06 * k), m, x, y + 0.65 * k, z); add(g, boxGeo(0.62 * k, 0.06 * k, 0.06 * k), m, x, y + 0.88 * k, z); add(g, boxGeo(0.32 * k, 0.05 * k, 0.05 * k), m, x, y + 1.12 * k, z);
   const f = add(g, boxGeo(0.4 * k, 0.05 * k, 0.05 * k), m, x, y + 0.36 * k, z); f.rotation.z = 0.4; }
 // (an arched window: the dark of the opening, the arch over it; in Yemen gypsum round it and the coloured half-moon)
-function archWin(g, lx, ly, lz, ry, ww, hh, edge, fan) {
+function archWin(g, lx, ly, lz, ry, ww, hh, edge, fan, open = false, pane = darkMat) {
   const p = new THREE.Group(); p.position.set(lx, ly, lz); p.rotation.y = ry; g.add(p);
-  add(p, boxGeo(ww, hh, 0.04), darkMat, 0, 0, 0); add(p, new THREE.CircleGeometry(ww / 2, 14, 0, Math.PI), fan || darkMat, 0, hh / 2, 0.021);
-  if (edge) { for (const sx of [-1, 1]) add(p, boxGeo(0.14, hh, 0.05), edge, sx * (ww / 2 + 0.07), 0, 0.01); add(p, boxGeo(ww + 0.34, 0.12, 0.07), edge, 0, -hh / 2 - 0.05, 0.02);
+  if (!open) add(p, boxGeo(ww, hh, 0.04), pane, 0, 0, 0); add(p, new THREE.CircleGeometry(ww / 2, 14, 0, Math.PI), fan || pane, 0, hh / 2, 0.021);
+  if (edge) { for (const sx of [-1, 1]) add(p, boxGeo(0.14, hh, 0.05), edge, sx * (ww / 2 + 0.07), 0, 0.01); if (!open) add(p, boxGeo(ww + 0.34, 0.12, 0.07), edge, 0, -hh / 2 - 0.05, 0.02);
     add(p, new THREE.RingGeometry(ww / 2, ww / 2 + 0.14, 14, 1, 0, Math.PI), edge, 0, hh / 2, 0.03); }
 }
 // the village shop: a brick-plinthed box in cream render, its window barred, its sign over the door, crates by the step
 function vShop(stat, x, z, ry) {
-  const w = 9, d = 6.5, h = 3.3, { g, solid, cover } = lmAt(stat, x, z, ry, w / 2, d / 2);
+  const w = 9, d = 6.5, h = 3.3, L = lmAt(stat, x, z, ry, w / 2, d / 2), { g, solid, cover } = L;
   const wall = pbr("white_rough_plaster", { color: 0xdccfb2 }), blue = lmMat("blue", { color: 0x3d6e9a, roughness: 0.6 }), conc = pbr("white_rough_plaster", { color: 0x9a948a }), fz = d / 2;
-  add(g, boxGeo(w + 0.12, 1.4, d + 0.12), pbr("red_brick_03"), 0, -0.62, 0);
-  add(g, boxGeo(w, h, d), wall, 0, h / 2, 0);
-  // (the window: dark behind glass, blue frames, steel bars across it, the sill)
-  add(g, boxGeo(4.2, 1.8, 0.04), darkMat, -1.6, 1.75, fz + 0.01); { const gl = add(g, boxGeo(4.1, 1.7, 0.02), glassMat, -1.6, 1.75, fz + 0.04); gl.castShadow = false; }
-  for (const dx of [-3.68, -2.28, -0.92, 0.48]) add(g, boxGeo(0.09, 1.86, 0.07), blue, dx, 1.75, fz + 0.04);
-  for (const dy of [0.85, 2.18, 2.66]) add(g, boxGeo(4.3, 0.08, 0.07), blue, -1.6, dy, fz + 0.04);
-  for (let i = 0; i <= 16; i++) add(g, boxGeo(0.025, 1.78, 0.025), TRIM.metal, -3.6 + i * 0.25, 1.75, fz + 0.16);
-  for (const dy of [1.2, 2.3]) add(g, boxGeo(4.1, 0.04, 0.04), TRIM.metal, -1.6, dy, fz + 0.16);
+  add(g, boxGeo(w + 0.12, 1.4, d + 0.12), pbr("red_brick_03"), 0, -0.7, 0);
+  const F = lmRoom(L, wall, -w / 2, w / 2, -d / 2, d / 2, h, [{ f: "+z", a: -1.6, w: 4.2, y0: 0.85, y1: 2.65 }, { f: "+z", a: 2.6, w: 1.0, y0: 0, y1: 2.15, door: lmMat("shopDoor", { color: 0x5f7f9a, roughness: 0.6 }) },
+    { f: "-z", a: -2.2, w: 1.2, y0: 1.3, y1: 2.3 }], { floor: pbr("white_rough_plaster", { color: 0x8a8478 }) });
+  // (the window: glass, blue frames, steel bars across it, the sill)
+  { const gl = add(g, boxGeo(4.1, 1.7, 0.02), glassMat, -1.6, 1.75, fz - 0.06); gl.castShadow = false; }
+  for (const dx of [-3.68, -2.28, -0.92, 0.48]) add(g, boxGeo(0.09, 1.86, 0.07), blue, dx, 1.75, fz + 0.02);
+  for (const dy of [0.85, 2.18, 2.66]) add(g, boxGeo(4.3, 0.08, 0.07), blue, -1.6, dy, fz + 0.02);
+  for (let i = 0; i <= 16; i++) add(g, boxGeo(0.025, 1.78, 0.025), TRIM.metal, -3.6 + i * 0.25, 1.75, fz + 0.14);
+  for (const dy of [1.2, 2.3]) add(g, boxGeo(4.1, 0.04, 0.04), TRIM.metal, -1.6, dy, fz + 0.14);
   add(g, boxGeo(4.5, 0.07, 0.24), conc, -1.6, 0.8, fz + 0.1);
-  // (the door, its frame, its step down to the ground; a tin hood over it)
-  add(g, boxGeo(1.24, 2.2, 0.05), blue, 2.6, 1.1, fz + 0.02); add(g, boxGeo(1.0, 2.05, 0.06), pbr("weathered_planks", { color: 0x5f7f9a }), 2.6, 1.03, fz + 0.04);
-  add(g, boxGeo(0.12, 0.04, 0.05), TRIM.metal, 2.25, 1.0, fz + 0.09);
-  add(g, boxGeo(1.8, 1.3, 1.1), conc, 2.6, -0.6, fz + 0.55); solid(2.6, fz + 0.55, 0.9, 0.55, -1.2, 0.05, "stone");
+  // (the back window, the door's frame and the tin hood over it)
+  for (const [dx, dy, ww, hh] of [[-0.62, 0, 0.08, 1.08], [0.62, 0, 0.08, 1.08], [0, 0.52, 1.32, 0.08], [0, -0.52, 1.32, 0.08]]) add(g, boxGeo(ww, hh, 0.06), blue, -2.2 + dx, 1.8 + dy, -fz - 0.01);
+  { const gl = add(g, boxGeo(1.2, 1.0, 0.02), glassMat, -2.2, 1.8, -fz + 0.1); gl.castShadow = false; }
+  for (const sx of [-1, 1]) add(g, boxGeo(0.1, 2.2, 0.06), blue, 2.6 + sx * 0.55, 1.1, fz + 0.02); add(g, boxGeo(1.2, 0.1, 0.06), blue, 2.6, 2.2, fz + 0.02);
   { const hood = add(g, boxGeo(1.9, 0.04, 0.9), pbr("rusty_corrugated_iron", { metal: true }), 2.6, 2.55, fz + 0.45); hood.rotation.x = 0.2; }
   // (the roof: a slab and tin over it running back, the fascia along the front its sign is on)
   add(g, boxGeo(w + 0.3, 0.18, d + 0.3), conc, 0, h + 0.09, 0);
   { const r = add(g, boxGeo(w + 0.5, 0.05, d + 0.7, 2), pbr("rusty_corrugated_iron", { metal: true, side: THREE.DoubleSide }), 0, h + 0.5, -0.1); r.rotation.x = 0.09; }
   add(g, boxGeo(w + 0.4, 0.95, 0.14), wall, 0, h + 0.5, fz + 0.12);
   add(g, new THREE.PlaneGeometry(5.6, 0.78), signMat("ПРОДУКТИ", "#2f5f8c", "#f1ede2", 720, 100), -0.4, h + 0.5, fz + 0.2);
-  // (a drainpipe; beer crates stacked by the step, a bench, a bin)
   add(g, boxGeo(0.09, h + 0.4, 0.09), TRIM.metal, w / 2 - 0.15, (h + 0.4) / 2, fz + 0.1);
   for (const [cx, cy, cz, col] of [[4.0, 0.17, fz + 0.5, 0xb8322a], [4.0, 0.5, fz + 0.5, 0xb8322a], [4.0, 0.17, fz + 0.9, 0x2a5ab8], [3.95, 0.83, fz + 0.52, 0x2a8a4a]])
     add(g, boxGeo(0.5, 0.32, 0.36, 0.5), lmMat("crate" + col, { color: col, roughness: 0.55 }), cx, cy - 0.04, cz);
   { const wood = pbr("weathered_planks"); add(g, boxGeo(1.6, 0.06, 0.4), wood, -2.0, 0.45, fz + 0.9); for (const sx of [-0.7, 0.7]) add(g, boxGeo(0.08, 0.45, 0.36), wood, -2.0 + sx, 0.22, fz + 0.9); }
-  solid(0, 0, w / 2, d / 2, -1.3, h + 1.0); cover(w / 2 + 0.8, d / 2 + 0.8); cover(-w / 2 - 0.8, d / 2 + 0.8); cover(w / 2 + 0.8, -d / 2 - 0.8); cover(-w / 2 - 0.8, -d / 2 - 0.8);
+  // inside: the counter across, the shelves along the back and the end, the goods on them, the fridge, the till
+  const wood = pbr("weathered_planks", { color: 0x8a6a4a });
+  lmFur(L, wood, 3.4, 1.0, 0.6, 0.2, 0.3); add(g, boxGeo(0.35, 0.22, 0.3), lmMat("till", { color: 0x2a2a2a, roughness: 0.5 }), 1.2, 1.17, 0.3);
+  lmShelves(L, -1.0, -d / 2 + 0.42, 5.2, false, GOODS); lmShelves(L, -w / 2 + 0.42, -0.6, 2.6, true, GOODS);
+  lmFur(L, lmMat("fridge", { color: 0xe6e6e2, roughness: 0.35 }), 0.8, 1.9, 0.7, w / 2 - 0.65, -d / 2 + 0.6);
+  add(g, new THREE.PlaneGeometry(0.66, 1.5), lmMat("fridgeGlass", { color: 0x9ab4c4, emissive: 0x506878, emissiveIntensity: 0.4, roughness: 0.2 }), w / 2 - 0.65, 1.1, -d / 2 + 0.96);
+  solid(0, 0, w / 2, d / 2, h, h + 1.0); lmIn(L, F, -1.6, fz - 0.9); lmIn(L, F, -2.2, -fz + 0.9, Math.PI);
+  cover(w / 2 + 0.8, d / 2 + 0.8); cover(-w / 2 - 0.8, d / 2 + 0.8); cover(w / 2 + 0.8, -d / 2 - 0.8); cover(-w / 2 - 0.8, -d / 2 - 0.8);
 }
 // the chapel: whitewashed, a tin roof painted green, the blue onion dome on its drum over the nave, the apse round at
 // the east end; the belfry over the door, open, its bell hung, its little gilded dome
 function chapel(stat, x, z, ry) {
-  const w = 6, d = 9, h = 4.4, rise = w * 0.42, TD = 2.8, { g, solid, cover } = lmAt(stat, x, z, ry, w / 2, d / 2 + TD);
+  const w = 6, d = 9, h = 4.4, rise = w * 0.42, TD = 2.8, L = lmAt(stat, x, z, ry, w / 2, d / 2 + TD), { g, solid, cover } = L;
   const wall = pbr("white_rough_plaster", { color: 0xf2eee4 }), band = pbr("white_rough_plaster", { color: 0xcfc8b8 }), roofM = lmMat("chRoof", { color: 0x3e6a58, roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide }),
-    gold = lmMat("gold", { color: 0xcaa04a, roughness: 0.28, metalness: 0.95 }), dome = lmMat("dome", { color: 0x2f5f9a, roughness: 0.35, metalness: 0.5 }), wood = pbr("weathered_planks", { color: 0x7a5a3a });
-  add(g, boxGeo(w + 0.3, 1.5, d + 0.3), band, 0, -0.68, 0);
-  add(g, boxGeo(w, h, d), wall, 0, h / 2, 0); add(g, boxGeo(w + 0.14, 0.2, d + 0.14), band, 0, h - 0.12, 0); add(g, boxGeo(w + 0.1, 0.28, d + 0.1), band, 0, 0.14, 0);
+    gold = lmMat("gold", { color: 0xcaa04a, roughness: 0.28, metalness: 0.95 }), dome = lmMat("dome", { color: 0x2f5f9a, roughness: 0.35, metalness: 0.5 }), wood = pbr("weathered_planks", { color: 0x7a5a3a }),
+    flr = pbr("white_rough_plaster", { color: 0x9c9284 });
+  const ring = (cx, cz, ww, dd, yy, hh, m) => { for (const s of [-1, 1]) { add(g, boxGeo(ww + 0.14, hh, 0.07), m, cx, yy, cz + s * (dd / 2 + 0.035)); add(g, boxGeo(0.07, hh, dd), m, cx + s * (ww / 2 + 0.035), yy, cz); } };
+  add(g, boxGeo(w + 0.3, 1.5, d + 0.3), band, 0, -0.75, 0);
+  const F = lmRoom(L, wall, -w / 2, w / 2, -d / 2, d / 2, h, [{ f: "+z", a: 0, w: 1.2, y0: 0, y1: 2.3 }], { floor: flr, T: 0.3 });
+  ring(0, 0, w, d, h - 0.12, 0.2, band); ring(0, 0, w, d, 0.14, 0.28, band); add(g, boxGeo(w - 0.6, 0.08, d - 0.6), wall, 0, h - 0.04, 0);
   const half = w / 2 + 0.35, slope = Math.hypot(half, rise), ang = Math.atan2(rise, half);
   for (const s of [-1, 1]) { const r = add(g, boxGeo(slope, 0.06, d + 0.5, 2), roofM, s * half / 2, h + rise / 2, 0); r.rotation.z = -s * ang; }
   add(g, boxGeo(0.14, 0.14, d + 0.6), roofM, 0, h + rise + 0.05, 0);
   for (const s of [-1, 1]) { const gb = add(g, gableGeo(w, rise), wall, 0, h, s * d / 2); gb.rotation.y = s > 0 ? 0 : Math.PI; }
-  // (the apse: half round, its roof a half cone)
   add(g, new THREE.CylinderGeometry(2.2, 2.2, h - 0.4, 18, 1, false, Math.PI / 2, Math.PI), wall, 0, (h - 0.4) / 2, -d / 2);
   add(g, new THREE.ConeGeometry(2.45, 1.4, 18, 1, false, Math.PI / 2, Math.PI), roofM, 0, h - 0.4 + 0.7, -d / 2);
-  // (the drum and the onion over the nave, the cross on it)
   const dy = h + rise - 0.5; add(g, new THREE.CylinderGeometry(0.95, 0.95, 1.7, 12), wall, 0, dy + 0.85, -0.6);
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; archWin(g, Math.sin(a) * 0.96, dy + 0.85, -0.6 + Math.cos(a) * 0.96, a, 0.28, 0.55, null, null); }
   add(g, new THREE.CylinderGeometry(1.05, 1.05, 0.14, 12), roofM, 0, dy + 1.72, -0.6); add(g, onionGeo(1.1), dome, 0, dy + 1.78, -0.6);
   orthoCross(g, 0, dy + 1.78 + 2.4, -0.6, 1.1, gold);
-  // (its windows: narrow, arched, three down each side, one either side of the apse)
-  for (const s of [-1, 1]) for (const wz of [-2.6, 0, 2.6]) archWin(g, s * (w / 2 + 0.01), 2.1, wz, s * Math.PI / 2, 0.62, 1.4, band, null);
-  // (the belfry over the door: a square tower to the roof, open above on four piers, a pyramid roof, a gilded onion)
+  // (its windows, three down each side: dark outside, the daylight in them inside)
+  for (const s of [-1, 1]) for (const wz of [-2.6, 0, 2.6]) { archWin(g, s * (w / 2 + 0.01), 2.1, wz, s * Math.PI / 2, 0.62, 1.4, band, null); archWin(g, s * (w / 2 - 0.31), 2.1, wz, s * Math.PI / 2 + Math.PI, 0.62, 1.4, null, null, false, winLight()); }
+  // (the porch under the belfry, the way in; the belfry open above on its four piers, the bell, the gilded onion)
   const tz = d / 2 + TD / 2, TH0 = h + 1.6, BH = 1.7;
-  add(g, boxGeo(TD + 0.3, 1.5, TD + 0.3), band, 0, -0.68, tz); add(g, boxGeo(TD, TH0, TD), wall, 0, TH0 / 2, tz); add(g, boxGeo(TD + 0.16, 0.2, TD + 0.16), band, 0, TH0 - 0.1, tz);
+  add(g, boxGeo(TD + 0.3, 1.5, TD + 0.3), band, 0, -0.75, tz);
+  const F2 = lmRoom(L, wall, -TD / 2, TD / 2, d / 2, d / 2 + TD, TH0, [{ f: "+z", a: 0, w: 1.25, y0: 0, y1: 2.3, door: wood }, { f: "-z", a: 0, w: 1.2, y0: 0, y1: 2.3 }], { floor: flr, T: 0.3 });
+  lmGap(L, 0, d / 2, 0.6, 0.36, F.y); F.din = new THREE.Vector3(...[L.W2(0, d / 2 - 1.0)].map(([a, b]) => [a, F.y, b])[0]); F.dout = new THREE.Vector3(...[L.W2(0, d / 2 + 1.0)].map(([a, b]) => [a, F.y, b])[0]);
+  add(g, boxGeo(TD + 0.16, 0.2, TD + 0.16), band, 0, TH0 - 0.1, tz);
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(g, boxGeo(0.42, BH, 0.42), wall, a * (TD / 2 - 0.21), TH0 + BH / 2, tz + b * (TD / 2 - 0.21));
   add(g, boxGeo(TD + 0.2, 0.22, TD + 0.2), band, 0, TH0 + BH + 0.11, tz);
   { const bell = add(g, new THREE.LatheGeometry([[0, 0.55], [0.12, 0.55], [0.2, 0.45], [0.24, 0.15], [0.34, 0.02], [0.36, 0]].map(([a, b]) => new THREE.Vector2(a, b)), 14), lmMat("bronze", { color: 0x7a5a2a, roughness: 0.4, metalness: 0.85, side: THREE.DoubleSide }), 0, TH0 + BH - 0.75, tz); bell.castShadow = true;
     add(g, boxGeo(TD - 0.4, 0.12, 0.12), wood, 0, TH0 + BH - 0.12, tz); }
   { const p = add(g, new THREE.ConeGeometry(TD * 0.78, 1.5, 4), roofM, 0, TH0 + BH + 0.22 + 0.75, tz); p.rotation.y = Math.PI / 4; }
   add(g, onionGeo(0.42), gold, 0, TH0 + BH + 1.3, tz); orthoCross(g, 0, TH0 + BH + 1.3 + 0.9, tz, 0.75, gold);
-  // (the door: arched, double, of planks, under a little icon in its niche; the step)
-  archWin(g, 0, 1.15, d / 2 + TD + 0.01, 0, 1.3, 2.3, band, null);
-  add(g, boxGeo(1.26, 2.28, 0.06), wood, 0, 1.15, d / 2 + TD + 0.04); add(g, boxGeo(0.04, 2.2, 0.07), TRIM.metal, 0, 1.15, d / 2 + TD + 0.07);
+  archWin(g, 0, 1.15, d / 2 + TD + 0.01, 0, 1.3, 2.3, band, null, true);
   add(g, boxGeo(0.5, 0.62, 0.05), lmMat("icon", { color: 0x8a6a2a, roughness: 0.4, metalness: 0.6 }), 0, 3.25, d / 2 + TD + 0.03);
-  add(g, boxGeo(2.2, 1.4, 1.0), band, 0, -0.62, d / 2 + TD + 0.5); solid(0, d / 2 + TD + 0.5, 1.1, 0.5, -1.2, 0.08, "stone");
-  solid(0, 0, w / 2, d / 2, -1.3, h + rise); solid(0, tz, TD / 2, TD / 2, -1.3, TH0 + BH + 1.2); solid(0, -d / 2 - 1.1, 2.2, 1.1, -1.3, h - 0.4);
+  // inside: the icon screen across the east end, its royal doors open in the middle, the icons in their gilt frames;
+  // the candle stand, the benches along the walls, a runner down the floor
+  { const iz = -d / 2 + 1.25, scr = lmMat("iconWood", { color: 0x6a4424, roughness: 0.5 }), cols = [0x8a1f1a, 0x1f3f7a, 0x6a1a4a, 0x1f5a3a];
+    for (const sx of [-1, 1]) { const a = sx * 0.6, b = sx * (w / 2 - 0.3); lmPiece(g, solid, scr, Math.min(a, b), Math.max(a, b), 0.06, 3.3, iz - 0.07, iz + 0.07, "wood");
+      for (let i = 0; i < 2; i++) { const ix = sx * (1.05 + i * 0.85); add(g, boxGeo(0.66, 1.0, 0.03), gold, ix, 1.75, iz + 0.085); add(g, boxGeo(0.54, 0.86, 0.03), lmMat("icon" + cols[(i + (sx > 0 ? 2 : 0)) % 4], { color: cols[(i + (sx > 0 ? 2 : 0)) % 4], roughness: 0.5 }), ix, 1.75, iz + 0.1);
+        add(g, new THREE.CircleGeometry(0.16, 14), gold, ix, 1.98, iz + 0.12); } }
+    add(g, boxGeo(w - 0.6, 0.3, 0.16), gold, 0, 3.45, iz); add(g, new THREE.RingGeometry(0.5, 0.62, 16, 1, 0, Math.PI), gold, 0, 2.5, iz + 0.09);
+    add(g, boxGeo(w - 0.6, 2.5, 0.06), lmMat("iconWood", { color: 0x6a4424, roughness: 0.5 }), 0, 4.1, iz);
+    add(g, new THREE.CylinderGeometry(0.03, 0.05, 1.0, 8), gold, -1.2, 0.56, 0.6); add(g, new THREE.CylinderGeometry(0.28, 0.24, 0.05, 14), gold, -1.2, 1.08, 0.6); solid(-1.2, 0.6, 0.25, 0.25, 0.06, 1.1, "metal");
+    for (let i = 0; i < 9; i++) add(g, new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), lmMat("candle", { color: 0xf0e6c8, emissive: 0xffc070, emissiveIntensity: 0.4 }), -1.2 + Math.cos(i) * 0.18, 1.18, 0.6 + Math.sin(i) * 0.18);
+    for (const sx of [-1, 1]) lmFur(L, wood, 0.4, 0.45, 2.6, sx * (w / 2 - 0.55), 1.6);
+    add(g, boxGeo(1.0, 0.01, d - 2.4), lmMat("runner", { color: 0x7a2420, roughness: 0.95 }), 0, 0.065, 0.6); }
+  solid(0, 0, w / 2, d / 2, h, h + rise); solid(0, tz, TD / 2, TD / 2, TH0, TH0 + BH + 1.2); solid(0, -d / 2 - 1.1, 2.2, 1.1, -1.3, h - 0.4);
+  lmIn(L, F, w / 2 - 0.8, 0, Math.PI / 2); lmIn(L, F, -w / 2 + 0.8, 2, -Math.PI / 2); lmIn(L, F2, 0, d / 2 + TD - 0.8);
   cover(w / 2 + 0.8, d / 2 - 0.5); cover(-w / 2 - 0.8, d / 2 - 0.5); cover(w / 2 + 0.8, -d / 2 + 0.5); cover(-w / 2 - 0.8, -d / 2 + 0.5);
 }
 // the water tower the collective farm put up: a brick shaft, a riveted steel tank on it gone to rust, its cap, the
 // ladder up the side, a rail round the tank. In the Middle East a concrete tank on four legs braced
 function waterTower(stat, x, z) {
-  const { g, solid } = lmAt(stat, x, z, 0, 2, 2);
-  if (ME) { const con = pbr("white_rough_plaster", { color: 0xb9b0a0 }), L = 12;
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(g, boxGeo(0.45, L + 1, 0.45), con, a * 2, (L - 1) / 2, b * 2);
+  const L = lmAt(stat, x, z, 0, 2, 2), { g, solid } = L;
+  if (ME) { const con = pbr("white_rough_plaster", { color: 0xb9b0a0 }), Lh = 12;
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(g, boxGeo(0.45, Lh + 1, 0.45), con, a * 2, (Lh - 1) / 2, b * 2);
     for (const yy of [4, 8, 11.6]) for (const s of [-1, 1]) { add(g, boxGeo(4.4, 0.32, 0.3), con, 0, yy, s * 2); add(g, boxGeo(0.3, 0.32, 4.4), con, s * 2, yy, 0); }
-    add(g, new THREE.CylinderGeometry(3.3, 2.6, 1.0, 22), con, 0, L + 0.5, 0); add(g, new THREE.CylinderGeometry(3.3, 3.3, 3.2, 22), con, 0, L + 2.6, 0);
-    add(g, new THREE.CylinderGeometry(3.4, 3.4, 0.2, 22), con, 0, L + 4.3, 0); add(g, new THREE.ConeGeometry(3.3, 0.8, 22), con, 0, L + 4.8, 0);
+    add(g, new THREE.CylinderGeometry(3.3, 2.6, 1.0, 22), con, 0, Lh + 0.5, 0); add(g, new THREE.CylinderGeometry(3.3, 3.3, 3.2, 22), con, 0, Lh + 2.6, 0);
+    add(g, new THREE.CylinderGeometry(3.4, 3.4, 0.2, 22), con, 0, Lh + 4.3, 0); add(g, new THREE.ConeGeometry(3.3, 0.8, 22), con, 0, Lh + 4.8, 0);
     for (let i = 0; i < 34; i++) add(g, boxGeo(0.5, 0.03, 0.03), TRIM.metal, 2.0, 0.3 + i * 0.35, 0.25);
-    for (const s of [-1, 1]) add(g, boxGeo(0.04, L, 0.04), TRIM.metal, 2.0 + s * 0.24, L / 2, 0.25);
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) solid(a * 2, b * 2, 0.3, 0.3, -1, L);
-    solid(0, 0, 3.3, 3.3, L, L + 4.4); return; }
+    for (const s of [-1, 1]) add(g, boxGeo(0.04, Lh, 0.04), TRIM.metal, 2.0 + s * 0.24, Lh / 2, 0.25);
+    // (a pump house of block between its legs, its door open)
+    const F = lmRoom(L, con, -1.4, 1.4, -1.4, 1.4, 2.4, [{ f: "+z", a: 0, w: 0.9, y0: 0, y1: 2.0, door: lmMat("pumpDoor", { color: 0x4a6a6a, roughness: 0.6, metalness: 0.4 }) }], { floor: con, T: 0.2 });
+    add(g, boxGeo(3.0, 0.15, 3.0), con, 0, 2.47, 0); solid(0, 0, 1.4, 1.4, 2.4, 2.6);
+    add(g, new THREE.CylinderGeometry(0.3, 0.3, 0.7, 12), TRIM.metal, -0.6, 0.41, -0.6); add(g, new THREE.CylinderGeometry(0.06, 0.06, 2.2, 8), TRIM.metal, -0.6, 1.3, -0.95); solid(-0.6, -0.6, 0.3, 0.3, 0.06, 0.8, "metal");
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) solid(a * 2, b * 2, 0.3, 0.3, -1, Lh);
+    solid(0, 0, 3.3, 3.3, Lh, Lh + 4.4); return; }
   const brick = pbr("red_brick_03"), rust = lmMat("tankRust", { color: 0x6e5646, roughness: 0.75, metalness: 0.55 }), SH = 13;
-  add(g, new THREE.CylinderGeometry(1.55, 1.9, SH + 1, 18), brick, 0, SH / 2 - 0.5, 0);
+  // (its foot: a little room in the shaft, the door to it, a ladder inside up to the hatch)
+  const F = roundRoom(L, brick, 1.9, 1.55, -1, SH, 1.25, 0.3, 2.6, 0.9, 2.0, pbr("weathered_planks", { color: 0x5a6a5a }), pbr("white_rough_plaster", { color: 0x8a8478 }));
+  for (const sx of [-1, 1]) add(g, boxGeo(0.05, 2.5, 0.05), TRIM.metal, 0.45 + sx * 0.22, 1.3, -0.9); for (let i = 0; i < 8; i++) add(g, boxGeo(0.44, 0.03, 0.03), TRIM.metal, 0.45, 0.35 + i * 0.3, -0.9);
   add(g, new THREE.CylinderGeometry(2.1, 2.1, 0.4, 18), pbr("white_rough_plaster", { color: 0x9a948a }), 0, -0.3, 0);
-  add(g, boxGeo(0.9, 2.0, 0.3), pbr("weathered_planks", { color: 0x5a6a5a }), 0, 1.0, 1.82);
   for (const yy of [5, 9]) add(g, boxGeo(0.3, 0.55, 0.2), darkMat, 0, yy, -1.72);
   add(g, new THREE.CylinderGeometry(2.0, 1.55, 0.7, 18), brick, 0, SH + 0.35, 0);
   add(g, new THREE.CylinderGeometry(2.8, 2.8, 3.6, 24), rust, 0, SH + 0.7 + 1.8, 0);
@@ -930,36 +1080,43 @@ function waterTower(stat, x, z) {
   for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; add(g, boxGeo(0.04, 0.85, 0.04), TRIM.metal, Math.sin(a) * 3.25, SH + 1.1, Math.cos(a) * 3.25); }
   for (const s of [-1, 1]) add(g, boxGeo(0.04, SH + 0.7, 0.04), TRIM.metal, 0.22 * s, (SH + 0.7) / 2, -1.95);
   for (let i = 0; i < 44; i++) add(g, boxGeo(0.44, 0.03, 0.03), TRIM.metal, 0, 0.35 + i * 0.3, -1.95);
-  solid(0, 0, 1.9, 1.9, -1, SH + 0.7); solid(0, 0, 2.8, 2.8, SH + 0.7, SH + 4.3, "metal");
+  solid(0, 0, 2.8, 2.8, SH + 0.7, SH + 4.3, "metal"); lmIn(L, F, 0, -0.4);
 }
 // a row of little shops in Yemen: four under one slab that runs out over the pavement on steel posts, a roll-up shutter
 // each, some up, their signs over them; plastic crates and gas bottles out front, the tank and the dish on the roof
 function souk(stat, x, z, ry) {
-  const n = 4, sw = 3.6, w = n * sw, d = 5, h = 3.3, { g, solid, cover } = lmAt(stat, x, z, ry, w / 2, d / 2);
+  const n = 4, sw = 3.6, w = n * sw, d = 5, h = 3.3, L = lmAt(stat, x, z, ry, w / 2, d / 2), { g, solid, cover } = L;
   const wall = pbr("white_rough_plaster", { color: 0xd6c4a2 }), con = pbr("white_rough_plaster", { color: 0xa8a296 }), fz = d / 2;
-  add(g, boxGeo(w + 0.12, 1.4, d + 0.12), con, 0, -0.62, 0); add(g, boxGeo(w, h, d), wall, 0, h / 2, 0);
+  add(g, boxGeo(w + 0.12, 1.4, d + 0.12), con, 0, -0.7, 0);
   add(g, boxGeo(w + 0.4, 0.22, d + 1.7), con, 0, h + 0.11, 0.7);
   add(g, boxGeo(w + 0.4, 0.9, 0.16), wall, 0, h + 0.55, -d / 2); for (const s of [-1, 1]) add(g, boxGeo(0.16, 0.9, d), wall, s * (w / 2 + 0.12), h + 0.55, 0);
   for (let i = 0; i <= n; i++) { const px = -w / 2 + i * sw; add(g, boxGeo(0.32, h, 0.22), con, px, h / 2, fz + 0.06); add(g, boxGeo(0.1, h, 0.1), TRIM.metal, px, h / 2, fz + 1.4); }
   const words = [["بقالة", "#1f6a4a"], ["مخبز", "#8a2a22"], ["صيدلية", "#2a4f8a"], ["خياط", "#5a3a6a"]], cols = [0x4f9a82, 0x3f78b0, 0xa4a8ac, 0xc89a3a];
-  for (let i = 0; i < n; i++) { const cx = -w / 2 + (i + 0.5) * sw, up = rng() < 0.55 ? R(1.0, 2.0) : 0, ci = (i + Math.floor(rng() * 4)) % 4, sh = lmMat("shut" + ci, { color: cols[ci], roughness: 0.5, metalness: 0.35, normalMap: tex("rusty_corrugated_iron", "nor"), normalScale: new THREE.Vector2(0.8, 0.8) });
-    add(g, boxGeo(sw - 0.4, 2.6, 0.03), darkMat, cx, 1.3, fz + 0.01);
+  // (each shop a room of its own behind its shutter: up, it's open and you can go in; down, it's shut)
+  for (let i = 0; i < n; i++) { const x0 = -w / 2 + i * sw, cx = x0 + sw / 2, open = i === 0 || rng() < 0.55, ci = (i + Math.floor(rng() * 4)) % 4;
+    const sh = lmMat("shut" + ci, { color: cols[ci], roughness: 0.5, metalness: 0.35, normalMap: tex("rusty_corrugated_iron", "nor"), normalScale: new THREE.Vector2(0.8, 0.8) });
+    const F = lmRoom(L, wall, x0, x0 + sw, -d / 2, d / 2, h, [open ? { f: "+z", a: cx, w: sw - 0.5, y0: 0, y1: 2.6, door: null } : { f: "+z", a: cx, w: sw - 0.5, y0: 0, y1: 2.6 }], { floor: con, T: 0.2 });
+    const up = open ? 2.25 : 0;
     add(g, boxGeo(sw - 0.44, 2.6 - up, 0.05), sh, cx, up + (2.6 - up) / 2, fz + 0.04); add(g, boxGeo(sw - 0.36, 0.34, 0.34), sh, cx, 2.78, fz + 0.15);
+    if (!open) solid(cx, fz, (sw - 0.44) / 2, 0.08, 0, 2.6, "metal");
     add(g, new THREE.PlaneGeometry(sw - 0.5, 0.42), signMat(words[i][0], words[i][1], "#f4efe2", 480, 96), cx, 3.08, fz + 0.18);
-    if (up > 0.9) for (let k = 0; k < 3; k++) add(g, boxGeo(0.5, 0.3, 0.36, 0.5), lmMat("crate" + k, { color: [0x2a5ab8, 0xc8b42a, 0x2a8a4a][k], roughness: 0.55 }), cx + R(-1, 1), 0.13 + (k === 2 ? 0.3 : 0), fz + 0.6 + (k === 1 ? 0.4 : 0)); }
+    if (open) { // (inside: the counter, the shelves and their goods; crates out front)
+      lmFur(L, pbr("weathered_planks", { color: 0x8a6a4a }), 1.6, 0.95, 0.55, cx - 0.6, 0.2); lmShelves(L, cx, -d / 2 + 0.42, sw - 0.6, false, GOODS); lmIn(L, F, cx + 0.8, fz - 0.8);
+      for (let k = 0; k < 3; k++) add(g, boxGeo(0.5, 0.3, 0.36, 0.5), lmMat("crate" + k, { color: [0x2a5ab8, 0xc8b42a, 0x2a8a4a][k], roughness: 0.55 }), cx + (k - 1) * 0.9, 0.13 + (k === 2 ? 0.3 : 0), fz + 1.0); } }
   for (let k = 0; k < 3; k++) add(g, new THREE.CylinderGeometry(0.15, 0.15, 0.62, 12), lmMat("gas", { color: 0x2d5fa0, roughness: 0.4, metalness: 0.4 }), w / 2 - 0.6 - k * 0.34, 0.27, fz + 0.4);
   { const tk = TRIM.tank || (TRIM.tank = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.55 })); add(g, new THREE.CylinderGeometry(0.6, 0.6, 1.1, 16), tk, -w / 2 + 1.6, h + 0.77, -0.8); add(g, new THREE.CylinderGeometry(0.6, 0.6, 1.1, 16), tk, -w / 2 + 3.0, h + 0.77, -0.8);
     const dish = add(g, new THREE.SphereGeometry(0.42, 14, 6, 0, Math.PI * 2, 0, 0.7), lmMat("dish", { color: 0xd8d6d0, roughness: 0.5, side: THREE.DoubleSide }), w / 2 - 1.2, h + 0.9, -1); dish.rotation.x = -1.0;
     for (const s of [-1, 1]) add(g, boxGeo(0.8, 0.55, 0.3), lmMat("ac", { color: 0xd4d2cc, roughness: 0.6 }), s * (w / 2 + 0.16), 2.4, -0.8, Math.PI / 2); }
-  solid(0, 0, w / 2, d / 2, -1.3, h + 1.0); for (let i = 0; i <= n; i += 2) cover(-w / 2 + i * sw, fz + 1.9); cover(w / 2 + 0.8, -d / 2 - 0.8); cover(-w / 2 - 0.8, -d / 2 - 0.8);
+  solid(0, 0, w / 2, d / 2, h, h + 1.0); for (let i = 0; i <= n; i += 2) cover(-w / 2 + i * sw, fz + 1.9); cover(w / 2 + 0.8, -d / 2 - 0.8); cover(-w / 2 - 0.8, -d / 2 - 0.8);
 }
 // the mosque: a prayer hall in pale render, its parapet stepped, its windows in gypsum with their coloured half-moons, a
 // white dome on its drum; at its corner the minaret, banded white, its balcony, the loudspeakers, the crescent on top
 function mosque(stat, x, z, ry) {
-  const w = 12, d = 10, h = 5.2, { g, solid, cover } = lmAt(stat, x, z, ry, w / 2 + 1.5, d / 2 + 1.5);
+  const w = 12, d = 10, h = 5.2, L = lmAt(stat, x, z, ry, w / 2 + 1.5, d / 2 + 1.5), { g, solid, cover } = L;
   const wall = pbr("white_rough_plaster", { color: 0xeadfc8 }), con = pbr("white_rough_plaster", { color: 0xa8a296 }), gy = GYPSUM(), white = lmMat("domeW", { color: 0xf3efe6, roughness: 0.6 }),
-    gold = lmMat("gold", { color: 0xcaa04a, roughness: 0.28, metalness: 0.95 }), wood = pbr("weathered_planks", { color: 0x7a5530 });
-  add(g, boxGeo(w + 0.3, 1.5, d + 0.3), con, 0, -0.68, 0); add(g, boxGeo(w, h, d), wall, 0, h / 2, 0);
+    gold = lmMat("gold", { color: 0xcaa04a, roughness: 0.28, metalness: 0.95 }), wood = pbr("weathered_planks", { color: 0x7a5530 }), carpet = lmMat("carpet", { color: 0x8a2a2a, roughness: 0.95 });
+  add(g, boxGeo(w + 0.3, 1.5, d + 0.3), con, 0, -0.75, 0);
+  const F = lmRoom(L, wall, -w / 2, w / 2, -d / 2, d / 2, h, [{ f: "+z", a: 0, w: 1.6, y0: 0, y1: 2.85, door: wood }], { floor: carpet, T: 0.3 });
   add(g, boxGeo(w + 0.16, 0.22, d + 0.16), gy, 0, h - 0.35, 0);
   for (const s of [-1, 1]) { add(g, boxGeo(w + 0.1, 0.5, 0.2), wall, 0, h + 0.25, s * (d / 2 - 0.05)); add(g, boxGeo(0.2, 0.5, d), wall, s * (w / 2 - 0.05), h + 0.25, 0); }
   for (let i = 0; i < 13; i++) for (const s of [-1, 1]) add(g, boxGeo(0.42, 0.42, 0.22), gy, -w / 2 + 0.3 + i * (w - 0.6) / 12, h + 0.71, s * (d / 2 - 0.05));
@@ -968,16 +1125,29 @@ function mosque(stat, x, z, ry) {
   add(g, new THREE.SphereGeometry(2.65, 26, 12, 0, Math.PI * 2, 0, Math.PI / 2), white, 0, h + 1.15, -0.6);
   add(g, new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6), gold, 0, h + 1.15 + 2.65 + 0.5, -0.6); add(g, new THREE.SphereGeometry(0.16, 10, 8), gold, 0, h + 1.15 + 2.65 + 0.4, -0.6);
   { const c = add(g, new THREE.TorusGeometry(0.24, 0.05, 6, 18, Math.PI * 1.35), gold, 0, h + 1.15 + 2.65 + 1.2, -0.6); c.rotation.z = Math.PI * 0.58; }
-  for (const s of [-1, 1]) for (const wz of [-2.8, 0, 2.8]) archWin(g, s * (w / 2 + 0.01), 2.3, wz, s * Math.PI / 2, 0.9, 1.7, gy, QAMAR());
-  for (const wx of [-3.8, 3.8]) archWin(g, wx, 2.3, d / 2 + 0.01, 0, 0.9, 1.7, gy, QAMAR());
-  for (const wx of [-3.8, 0, 3.8]) archWin(g, wx, 2.3, -d / 2 - 0.01, Math.PI, 0.9, 1.7, gy, QAMAR());
-  // (the door: a great arch in gypsum, its doors of carved wood studded; the steps across the front)
-  archWin(g, 0, 1.45, d / 2 + 0.01, 0, 1.9, 2.9, gy, null); add(g, boxGeo(1.86, 2.88, 0.07), wood, 0, 1.45, d / 2 + 0.05); add(g, boxGeo(0.05, 2.8, 0.08), TRIM.metal, 0, 1.45, d / 2 + 0.09);
-  add(g, boxGeo(5, 1.4, 1.4), con, 0, -0.62, d / 2 + 0.7); solid(0, d / 2 + 0.7, 2.5, 0.7, -1.2, 0.08, "stone");
-  // (the minaret, out at the front corner)
+  // (the windows: gypsum and coloured half-moons outside, the daylight in them inside)
+  const win = (lx, lz, ry2) => { archWin(g, lx, 2.3, lz, ry2, 0.9, 1.7, gy, QAMAR()); const ix = lx - Math.sin(ry2) * 0.32, iz = lz - Math.cos(ry2) * 0.32; archWin(g, ix, 2.3, iz, ry2 + Math.PI, 0.9, 1.7, gy, QAMAR(), false, winLight()); };
+  for (const s of [-1, 1]) for (const wz of [-2.8, 0, 2.8]) win(s * (w / 2 + 0.01), wz, s * Math.PI / 2);
+  for (const wx of [-3.8, 3.8]) win(wx, d / 2 + 0.01, 0);
+  for (const wx of [-3.8, 3.8]) win(wx, -d / 2 - 0.01, Math.PI);
+  archWin(g, 0, 1.45, d / 2 + 0.01, 0, 1.9, 2.9, gy, null, true);
+  add(g, boxGeo(5, 1.4, 1.4), con, 0, -0.7, d / 2 + 0.7);
+  // inside: the mihrab in the qibla wall, the minbar's steps beside it, four columns, the prayer rows marked on the
+  // carpet, a shelf of books by the door
+  archWin(g, 0, 1.5, -d / 2 + 0.31, 0, 1.2, 2.2, gy, null, false, lmMat("mihrab", { color: 0x2f6a5a, roughness: 0.6 }));
+  for (let k = 0; k < 3; k++) lmFur(L, wood, 0.9, 0.3 * (k + 1), 0.5, 1.8, -d / 2 + 0.8 + (2 - k) * 0.5);
+  add(g, boxGeo(1.0, 0.1, 0.8), wood, 1.8, 2.4, -d / 2 + 0.75); for (const sx of [-1, 1]) add(g, boxGeo(0.07, 1.4, 0.07), wood, 1.8 + sx * 0.42, 1.7, -d / 2 + 1.1);
+  for (const [cx, cz] of [[-2.4, -1.2], [2.4, -1.2], [-2.4, 2.0], [2.4, 2.0]]) { lmFur(L, gy, 0.42, h - 0.45, 0.42, cx, cz); }
+  for (let k = 0; k < 6; k++) add(g, boxGeo(w - 0.8, 0.004, 0.06), lmMat("carpetLine", { color: 0xd8c08a, roughness: 0.9 }), 0, 0.064, -d / 2 + 1.9 + k * 1.15);
+  lmFur(L, wood, 1.6, 1.4, 0.35, -4.4, d / 2 - 0.5); for (let i = 0; i < 10; i++) add(g, boxGeo(0.06, 0.24, 0.2), lmMat("good" + GOODS[i % 7], { color: GOODS[i % 7], roughness: 0.6 }), -5.0 + i * 0.13, 1.6, d / 2 - 0.5);
+  // (the minaret, out at the front corner: its foot a little room, its door)
   const mx = w / 2 + 1.3, mz = d / 2 + 1.3, B0 = h + 1.2, S1 = 11, BAL = B0 + S1, S2 = 3.2;
-  add(g, boxGeo(2.6, 1.5, 2.6), con, mx, -0.68, mz); add(g, boxGeo(2.4, B0, 2.4), wall, mx, B0 / 2, mz); add(g, boxGeo(2.56, 0.24, 2.56), gy, mx, B0 - 0.12, mz);
-  archWin(g, mx, 1.15, mz + 1.21, 0, 0.9, 2.0, gy, null);
+  add(g, boxGeo(2.6, 1.5, 2.6), con, mx, -0.75, mz);
+  const FM = lmRoom(L, wall, mx - 1.2, mx + 1.2, mz - 1.2, mz + 1.2, B0, [{ f: "+z", a: mx, w: 0.85, y0: 0, y1: 1.95, door: wood }], { floor: con, T: 0.25 });
+  add(g, boxGeo(2.56, 0.24, 2.56), gy, mx, B0 - 0.12, mz); add(g, boxGeo(1.9, 0.1, 1.9), wall, mx, B0 - 0.3, mz);
+  archWin(g, mx, 1.15, mz + 1.21, 0, 0.9, 2.0, gy, null, true);
+  for (let i = 0; i < 7; i++) { const a = i * 0.9, st = add(g, boxGeo(0.7, 0.08, 0.3), con, mx + Math.cos(a) * 0.42, 0.3 + i * 0.32, mz - 0.2 + Math.sin(a) * 0.42); st.rotation.y = -a; }
+  add(g, new THREE.CylinderGeometry(0.1, 0.1, B0 - 0.3, 8), con, mx, (B0 - 0.3) / 2, mz - 0.2);
   add(g, new THREE.CylinderGeometry(1.0, 1.1, S1, 8), wall, mx, B0 + S1 / 2, mz);
   for (const yy of [2.5, 5.5, 8.5]) add(g, new THREE.CylinderGeometry(1.1, 1.1, 0.22, 8), gy, mx, B0 + yy, mz);
   for (const yy of [1.4, 4.2, 7.2]) for (const a of [0, Math.PI]) archWin(g, mx + Math.sin(a) * 1.03, B0 + yy, mz + Math.cos(a) * 1.03, a, 0.22, 0.6, gy, null);
@@ -990,7 +1160,8 @@ function mosque(stat, x, z, ry) {
   add(g, new THREE.SphereGeometry(0.78, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), white, mx, BAL + 0.25 + S2 + 0.16, mz);
   add(g, new THREE.CylinderGeometry(0.03, 0.03, 1.1, 6), gold, mx, BAL + S2 + 1.55, mz); add(g, new THREE.SphereGeometry(0.11, 8, 6), gold, mx, BAL + S2 + 1.4, mz);
   { const c = add(g, new THREE.TorusGeometry(0.17, 0.04, 6, 16, Math.PI * 1.35), gold, mx, BAL + S2 + 2.15, mz); c.rotation.z = Math.PI * 0.58; }
-  solid(0, 0, w / 2, d / 2, -1.3, h + 1.0); solid(mx, mz, 1.2, 1.2, -1.3, BAL + S2 + 1);
+  solid(0, 0, w / 2, d / 2, h - 0.45, h + 1.0); solid(mx, mz, 1.2, 1.2, B0, BAL + S2 + 1);
+  lmIn(L, F, -w / 2 + 0.9, 0, -Math.PI / 2); lmIn(L, F, w / 2 - 0.9, -2.8, Math.PI / 2); lmIn(L, F, -3.8, d / 2 - 0.9);
   cover(-w / 2 - 0.8, d / 2 + 0.8); cover(w / 2 + 0.8, -d / 2 - 0.8); cover(-w / 2 - 0.8, -d / 2 - 0.8); cover(mx - 2, mz + 0.9);
 }
 // the filling station on the road out of town, north, on the side the compound isn't: its forecourt of slabs, the canopy
@@ -998,12 +1169,13 @@ function mosque(stat, x, z, ry) {
 // with its glass front, the price board up on its pole. Where the town's been fought over, shelled: the canopy down at
 // one end on its broken posts, the kiosk's glass out, black from the fire
 function fuelStation(stat, x, z, ry, ruined) {
-  const { g, solid, cover, W2 } = lmAt(stat, x, z, ry, 8, 6.5);
+  const L = lmAt(stat, x, z, ry, 8, 6.5), { g, solid, cover, W2 } = L;
   const conc = pbr("white_rough_plaster", { color: 0x9a948a }), white = lmMat("stWhite", { color: 0xe8e6e0, roughness: 0.5 }), stripe = lmMat("stStripe", ME ? { color: 0x1f7a4a, roughness: 0.5 } : { color: 0xc0302a, roughness: 0.5 }),
     soot = lmMat("soot", { color: 0x1a1816, roughness: 1 }), steel = TRIM.metal,
     lamp = FLAT_MATS.lamp || (FLAT_MATS.lamp = new THREE.MeshStandardMaterial({ color: 0xd8d2bc, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.4 })),
     slab = LM.slab || (LM.slab = (() => { const t = slabTex(); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }); })());
-  add(g, boxGeo(17, 0.9, 13, 12), slab, 0, -0.38, 0);
+  add(g, boxGeo(17, 0.9, 13, 12), slab, 0, -0.41, 0);
+  { const [sx, sz] = W2(0, 0), q = Math.abs(Math.sin(ry)) > 0.5; SLABS.push({ x: sx, z: sz, hw: q ? 6.5 : 8.5, hd: q ? 8.5 : 6.5, top: L.y + 0.04 }); }
   // (the canopy, its fascia white with the stripe, the name on each side; its lights under)
   const CH = 4.8, cw = 10, cd = 6.6, cz = 1.6, posts = [[-3.6, -2], [3.6, -2], [-3.6, 2], [3.6, 2]];
   const can = new THREE.Group(); can.position.set(0, CH, cz); g.add(can);
@@ -1022,15 +1194,19 @@ function fuelStation(stat, x, z, ry, ruined) {
       if (!(ruined && ix > 0)) solid(ix, cz + pz, 0.35, 0.3, -0.5, 1.9, "metal"); } }
   cover(-2, cz + 2.6); cover(2, cz - 2.6); cover(-2, cz - 2.6);
   // (the kiosk at the back: its glass front, its door, its sign; the roof's edge)
-  const kz = -4.6, kw = 7, kd = 3.6, kh = 3.1;
-  add(g, boxGeo(kw, kh, kd), ME ? pbr("white_rough_plaster", { color: 0xd6c4a2 }) : pbr("white_rough_plaster", { color: 0xd8d4c8 }), 0, kh / 2, kz);
-  add(g, boxGeo(kw - 1.4, 2.2, 0.04), ruined ? soot : darkMat, -0.4, 1.25, kz + kd / 2 + 0.01);
-  if (!ruined) { const gl = add(g, boxGeo(kw - 1.5, 2.1, 0.02), glassMat, -0.4, 1.25, kz + kd / 2 + 0.04); gl.castShadow = false; }
-  for (let i = 0; i <= 4; i++) add(g, boxGeo(0.07, 2.25, 0.06), steel, -0.4 - (kw - 1.4) / 2 + i * (kw - 1.4) / 4, 1.25, kz + kd / 2 + 0.05);
+  const kz = -4.6, kw = 7, kd = 3.6, kh = 3.1, kwall = ME ? pbr("white_rough_plaster", { color: 0xd6c4a2 }) : pbr("white_rough_plaster", { color: 0xd8d4c8 }), kf = kz + kd / 2;
+  const KF = lmRoom(L, kwall, -kw / 2, kw / 2, kz - kd / 2, kz + kd / 2, kh, [{ f: "+z", a: -1.0, w: 4.4, y0: 0.4, y1: 2.35 }, { f: "+z", a: 2.35, w: 1.0, y0: 0, y1: 2.15, door: ruined ? null : lmMat("kDoor", { color: 0x6a6e70, roughness: 0.5, metalness: 0.5 }) }],
+    { floor: lmMat("tile", { color: 0xb8b4aa, roughness: 0.6 }), step: conc });
+  if (!ruined) { const gl = add(g, boxGeo(4.3, 1.9, 0.02), glassMat, -1.0, 1.375, kf - 0.08); gl.castShadow = false; }
+  for (let i = 0; i <= 4; i++) add(g, boxGeo(0.07, 2.0, 0.06), steel, -3.2 + i * 1.1, 1.375, kf + 0.02); for (const yy of [0.4, 2.35]) add(g, boxGeo(4.5, 0.07, 0.06), steel, -1.0, yy, kf + 0.02);
+  for (const sx of [-1, 1]) add(g, boxGeo(0.08, 2.2, 0.06), steel, 2.35 + sx * 0.52, 1.1, kf + 0.02);
   add(g, boxGeo(kw + 0.3, 0.55, kd + 0.3), white, 0, kh + 0.2, kz); add(g, boxGeo(kw + 0.32, 0.12, kd + 0.32), stripe, 0, kh + 0.06, kz);
   add(g, new THREE.PlaneGeometry(ME ? 3.4 : 2.4, 0.42), signMat(ME ? "سوق" : "МАГАЗИН", ME ? "#1f7a4a" : "#c0302a", "#f4f1ea", ME ? 520 : 480, 84), 0, kh + 0.22, kz + kd / 2 + 0.17);
   if (ruined) for (let i = 0; i < 3; i++) add(g, boxGeo(R(1.5, 3), R(0.8, 1.6), 0.02), soot, R(-2.5, 2.5), R(2, 3), kz + kd / 2 + 0.03);
-  solid(0, kz, kw / 2, kd / 2, -0.5, kh + 0.5); cover(kw / 2 + 0.7, kz + kd / 2 + 0.6); cover(-kw / 2 - 0.7, kz + kd / 2 + 0.6);
+  // (inside: the counter by the door, shelves along the back, the drinks fridge; burnt black where it burnt)
+  lmFur(L, ruined ? soot : white, 1.8, 1.0, 0.6, 1.6, kz + 0.3); lmShelves(L, -1.4, kz - kd / 2 + 0.42, 3.8, false, ruined ? [0x2a2622, 0x3a3430] : GOODS);
+  lmFur(L, ruined ? soot : lmMat("fridge", { color: 0xe6e6e2, roughness: 0.35 }), 0.8, 1.9, 0.7, -kw / 2 + 0.65, kz + 0.6);
+  solid(0, kz, kw / 2, kd / 2, kh, kh + 0.5); lmIn(L, KF, -1.0, kf - 0.8);
   // (the price board on its pole by the road)
   { const px = 7.2, pz = 5.4, PH = 6.4; add(g, boxGeo(0.22, PH, 0.22), steel, px, PH / 2, pz); solid(px, pz, 0.15, 0.15, -0.5, PH, "metal");
     const rows = ME ? ["بنزين", "ديزل"] : ["А-95", "А-92", "ДП"];
@@ -1083,21 +1259,23 @@ function cowshed(stat, x, z, ry) {
   cover(-L / 2 - 1, 2.5); cover(L / 2 + 1, -2.5);
 }
 function watchtower(stat, x, z, ry) {
-  const { g, solid, cover } = lmAt(stat, x, z, ry, 3.4, 3.4), mud = pbr("white_rough_plaster", { color: 0xb08a66 }), gy = GYPSUM(), Ht = 11;
-  add(g, new THREE.CylinderGeometry(3.4, 3.6, 1.4, 20), pbr("white_rough_plaster", { color: 0x9a8a74 }), 0, -0.55, 0);
-  add(g, new THREE.CylinderGeometry(2.8, 3.3, Ht, 20), mud, 0, Ht / 2, 0);
+  const L = lmAt(stat, x, z, ry, 3.4, 3.4), { g, solid, cover } = L, mud = pbr("white_rough_plaster", { color: 0xb08a66 }), gy = GYPSUM(), Ht = 11;
+  add(g, new THREE.CylinderGeometry(3.4, 3.6, 1.4, 20), pbr("white_rough_plaster", { color: 0x9a8a74 }), 0, -0.72, 0);
+  // (its ground floor a room you can go into: the door at its foot, a ladder up through the hatch, a mat and a pot)
+  const F = roundRoom(L, mud, 3.3, 2.8, 0, Ht, 2.2, 0.4, 2.9, 1.0, 1.9, pbr("weathered_planks", { color: 0x6a4a2a }), pbr("white_rough_plaster", { color: 0x9a8a74 }), 20);
+  for (const sx of [-1, 1]) add(g, boxGeo(0.06, 2.85, 0.06), pbr("weathered_planks"), 1.0 + sx * 0.25, 1.48, -1.6); for (let i = 0; i < 9; i++) add(g, boxGeo(0.5, 0.04, 0.05), pbr("weathered_planks"), 1.0, 0.35 + i * 0.3, -1.6);
+  add(g, boxGeo(1.8, 0.02, 1.1), lmMat("rug", { color: 0x8a3a2a, roughness: 0.95 }), -0.6, 0.07, 0.4); add(g, new THREE.CylinderGeometry(0.16, 0.12, 0.3, 12), lmMat("pot", { color: 0x7a4a2a, roughness: 0.8 }), -1.4, 0.21, -1.4);
   for (const [yy, r] of [[3.6, 3.16], [7.2, 3.0], [Ht - 0.15, 2.84]]) add(g, new THREE.CylinderGeometry(r, r, 0.24, 20), gy, 0, yy, 0);
   for (const [yy, k] of [[2.0, 3.2], [5.4, 3.05], [8.9, 2.9]]) for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + (yy > 5 ? Math.PI / 4 : 0); if (yy < 3 && i === 0) continue;
     archWin(g, Math.sin(a) * (k + 0.01), yy, Math.cos(a) * (k + 0.01), a, 0.45, 0.75, gy, yy > 5 ? QAMAR() : null); }
-  archWin(g, 0, 1.0, 3.28, 0, 1.0, 1.9, gy, null); add(g, boxGeo(0.96, 1.88, 0.06), pbr("weathered_planks", { color: 0x6a4a2a }), 0, 1.0, 3.3);
+  archWin(g, 0, 0.95, 3.27, 0, 1.0, 1.9, gy, null, true);
   for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; add(g, boxGeo(0.55, 0.75, 0.4), mud, Math.sin(a) * 2.6, Ht + 0.37, Math.cos(a) * 2.6, a); add(g, boxGeo(0.6, 0.1, 0.45), gy, Math.sin(a) * 2.6, Ht + 0.78, Math.cos(a) * 2.6, a); }
-  solid(0, 0, 3.1, 3.1, -1, Ht + 0.8);
-  // (the yard round it: mud walls a little over head height, the gate toward the road, stretches fallen)
+  solid(0, 0, 3.1, 3.1, 2.9, Ht + 0.8); lmIn(L, F, -1.2, 1.2); lmIn(L, F, 1.2, -1.2, Math.PI);
   const W = 9, Dd = 8, WH = 2.3, P = (...a) => lmPiece(g, solid, mud, ...a);
   const run = (ax, az, bx, bz) => { const along = Math.abs(bx - ax) > Math.abs(bz - az), n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2.2);
-    for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, x0 = ax + (bx - ax) * t0, x1 = ax + (bx - ax) * t1, z0 = az + (bz - az) * t0, z1 = az + (bz - az) * t1, h = rng() < 0.2 ? R(0.4, 1.2) : WH + R(-0.15, 0.15);
-      if (along) P(Math.min(x0, x1), Math.max(x0, x1), 0, h, z0 - 0.25, z0 + 0.25); else P(x0 - 0.25, x0 + 0.25, 0, h, Math.min(z0, z1), Math.max(z0, z1));
-      if (h < 1.3) rubble(g, mud, (x0 + x1) / 2, (z0 + z1) / 2, 1.2, 5); } };
+    for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, x0 = ax + (bx - ax) * t0, x1 = ax + (bx - ax) * t1, z0 = az + (bz - az) * t0, z1 = az + (bz - az) * t1, hh = rng() < 0.2 ? R(0.4, 1.2) : WH + R(-0.15, 0.15);
+      if (along) P(Math.min(x0, x1), Math.max(x0, x1), 0, hh, z0 - 0.25, z0 + 0.25); else P(x0 - 0.25, x0 + 0.25, 0, hh, Math.min(z0, z1), Math.max(z0, z1));
+      if (hh < 1.3) rubble(g, mud, (x0 + x1) / 2, (z0 + z1) / 2, 1.2, 5); } };
   run(-W, -Dd, W, -Dd); run(-W, -Dd, -W, Dd); run(W, -Dd, W, Dd); run(-W, Dd, -1.8, Dd); run(1.8, Dd, W, Dd);
   cover(-W + 1, -Dd + 1); cover(W - 1, -Dd + 1); cover(-W + 1, Dd - 1); cover(W - 1, Dd - 1); cover(-W - 1, 0); cover(W + 1, 0);
 }
@@ -1174,21 +1352,24 @@ function asphaltTex(o = {}) {
   const walk = (x, y, len, w, v, dh) => { let a = r() * Math.PI * 2; for (let s = 0; s < len; s++) { a += (r() - 0.5) * 0.7; x += Math.cos(a); y += Math.sin(a);
     for (let dy = -w; dy <= w; dy++) for (let dx = -w; dx <= w; dx++) { const X = Math.round(x + dx), Y = ((Math.round(y + dy) % H) + H) % H; if (X < 0 || X >= W) continue; const i = Y * W + X; for (let c = 0; c < 3; c++) col[i * 3 + c] = v; hgt[i] = dh; } } };
   for (let n = 0; n < (o.lane ? 26 : 16); n++) walk(r() * W, r() * H, 40 + r() * 140, 0, 34, -0.4);
-  for (let n = 0; n < 5; n++) walk(r() * W, r() * H, 80 + r() * 200, 1, 26, 0.6);
+  for (let n = 0; n < (o.lane ? 5 : 3); n++) walk(r() * W, r() * H, 60 + r() * 140, o.lane ? 1 : 0.5, o.lane ? 26 : 46, 0.4);
   // (potholes: a dark bowl with a broken rim, rain-dark at the bottom)
   for (let n = 0; n < (o.lane ? 5 : 3); n++) { const cx = (o.lane ? 0.2 + r() * 0.6 : (r() < 0.5 ? 0.12 + r() * 0.2 : 0.68 + r() * 0.2)) * W, cy = r() * H, rad = 7 + r() * 12;
     for (let y = Math.max(0, cy - rad * 1.4 | 0); y < Math.min(H, cy + rad * 1.4); y++) for (let x = Math.max(0, cx - rad * 1.4 | 0); x < Math.min(W, cx + rad * 1.4); x++) {
       const d = Math.hypot((x - cx) * (0.9 + 0.2 * Math.sin(y)), y - cy) / rad + (r() - 0.5) * 0.15, i = y * W + x;
       if (d < 1) { for (let c = 0; c < 3; c++) col[i * 3 + c] = 30 + d * 18; hgt[i] = -1.6 * (1 - d * d); } else if (d < 1.3) { for (let c = 0; c < 3; c++) col[i * 3 + c] -= 10; hgt[i] -= 0.2; } } }
-  // (the centre line, faded and broken: three metres painted, six bare)
-  if (!o.lane) { const px = W / 2, len = H * 3 / 13.4, per = H * 9 / 13.4;
-    for (let y = 0; y < H; y++) { if ((y % per) > len) continue; for (let x = px - 3; x <= px + 3; x++) { if (r() < 0.45) continue; const i = y * W + (x | 0), k = 0.55 + r() * 0.2; col[i * 3] = col[i * 3] * (1 - k) + 206 * k; col[i * 3 + 1] = col[i * 3 + 1] * (1 - k) + 202 * k; col[i * 3 + 2] = col[i * 3 + 2] * (1 - k) + 186 * k; } } }
+  // (the lines: the centre's dashes, three metres painted and nine bare, and a solid line along each edge, worn where the
+  //  wheels run over them)
+  if (!o.lane) { const paint = (x, y, k) => { const i = y * W + (x | 0); col[i * 3] = col[i * 3] * (1 - k) + 214 * k; col[i * 3 + 1] = col[i * 3 + 1] * (1 - k) + 210 * k; col[i * 3 + 2] = col[i * 3 + 2] * (1 - k) + 198 * k; hgt[i] += 0.12 * k; };
+    for (let y = 0; y < H; y++) { const wear = 0.75 + 0.2 * Math.sin(y * 0.05) * Math.sin(y * 0.013); for (const ex of [W * 0.045, W * 0.955]) for (let x = ex - 2.5; x <= ex + 2.5; x++) if (r() > 0.12) paint(x, y, wear * (0.8 + r() * 0.2)); } }
+  if (!o.lane) { const px = W / 2, len = H * 3 / 13.4, per = H * 12 / 13.4;
+    for (let y = 0; y < H; y++) { if ((y % per) > len) continue; for (let x = px - 3.5; x <= px + 3.5; x++) { if (r() < 0.1) continue; const i = y * W + (x | 0), k = 0.55 + r() * 0.2; col[i * 3] = col[i * 3] * (1 - k) + 206 * k; col[i * 3 + 1] = col[i * 3 + 1] * (1 - k) + 202 * k; col[i * 3 + 2] = col[i * 3 + 2] * (1 - k) + 186 * k; } } }
   // (the edges: dust blown onto them, and the asphalt broken away into the shoulder in bites)
   for (let y = 0; y < H; y++) { const bite = (s) => 0.035 + 0.05 * Math.max(0, Math.sin(y * 0.031 + s * 4) * 0.7 + Math.sin(y * 0.113 + s) * 0.5) + r() * 0.02;
     const b0 = bite(1), b1 = bite(2);
     for (let x = 0; x < W; x++) { const u = x / W, i = y * W + x, e = Math.min(u, 1 - u);
-      const dust = Math.max(0, 1 - e / 0.14); col[i * 3] += dust * 26; col[i * 3 + 1] += dust * 18; col[i * 3 + 2] += dust * 6;
-      if (u < b0 || 1 - u < b1) al[i] = 0; } }
+      const dust = Math.max(0, 1 - e / (o.lane ? 0.14 : 0.03)); col[i * 3] += dust * 26; col[i * 3 + 1] += dust * 18; col[i * 3 + 2] += dust * 6;
+      if (o.lane && (u < b0 || 1 - u < b1)) al[i] = 0; } }
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const cx2 = cv.getContext("2d"), im = cx2.createImageData(W, H);
   for (let i = 0; i < W * H; i++) { im.data[i * 4] = col[i * 3]; im.data[i * 4 + 1] = col[i * 3 + 1]; im.data[i * 4 + 2] = col[i * 3 + 2]; im.data[i * 4 + 3] = al[i]; }
   cx2.putImageData(im, 0, 0);
@@ -1214,7 +1395,8 @@ function strip(steps, at, prof, vLen, lift = 0.03) {
 const roadAt = (z0, dz) => s => { const z = z0 + s * dz, x = roadX(z), dx = (roadX(z + 0.5) - roadX(z - 0.5)), L = Math.hypot(dx, 1); return [x, z, 1 / L, -dx / L]; };
 function roads(scene) {
   // the main road, end to end, in pieces (each its own few hundred metres, so the far ones are left out of view)
-  const m = asphaltTex(), prof = [-ROAD_HW, -2.2, -1, 0, 1, 2.2, ROAD_HW].map(o => [o, 0, (o + ROAD_HW) / (2 * ROAD_HW)]);
+  const m = asphaltTex(), prof = [[-ROAD_HW - 0.06, -0.07], [-ROAD_HW, 0], [-2.2, 0], [-1, 0], [0, 0], [1, 0], [2.2, 0], [ROAD_HW, 0], [ROAD_HW + 0.06, -0.07]].map(([o, dy]) => [o, dy, Math.min(1, Math.max(0, (o + ROAD_HW) / (2 * ROAD_HW)))]);
+  shoulders(scene); crossings(scene);
   for (let z0 = -SIZE / 2; z0 < SIZE / 2; z0 += 100) {
     const steps = 51, mesh = new THREE.Mesh(strip(steps, roadAt(z0, 2), prof, 13.4, 0.035), m);
     // (not under the river: the ford takes the road there)
@@ -1225,6 +1407,56 @@ function roads(scene) {
   for (const L of LANES) { const lm = asphaltTex({ lane: true }), lp = [-L.hw - 0.2, 0, L.hw + 0.2].map((o, i) => [o, 0, i / 2]), rx = roadX(L.z);
     for (const [a, b] of [[L.x0, rx - ROAD_HW + 0.3], [rx + ROAD_HW - 0.3, L.x1]]) { if (b - a < 2) continue; const n = Math.ceil((b - a) / 2) + 1, dx = (b - a) / (n - 1);
       const mesh = new THREE.Mesh(strip(n, s => { const x = a + s * dx, z = laneZ(L, x), dz = laneZ(L, x + 0.5) - laneZ(L, x - 0.5), Ln = Math.hypot(1, dz); return [x, z, -dz / Ln, 1 / Ln]; }, lp, 2 * (L.hw + 0.2) * 2, 0.03), lm); mesh.receiveShadow = true; mesh.name = "lane"; scene.add(mesh); } }
+}
+// the shoulders: a metre of packed gravel either side of the asphalt, out of town (where the pavements aren't)
+function gravelTex() {
+  const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d"), r = mulberry((TH.seed || 1) * 13 + 2);
+  c.fillStyle = ME ? "#8a7a64" : "#6e665a"; c.fillRect(0, 0, S, S);
+  for (let k = 0; k < 5200; k++) { const v = (ME ? 128 : 100) + (r() - 0.5) * 70, rr = 0.6 + r() * 2.2; c.fillStyle = `rgb(${v + 6},${v},${v - 10})`; c.beginPath(); c.ellipse(r() * S, r() * S, rr, rr * (0.6 + r() * 0.4), r() * 3, 0, 7); c.fill(); }
+  // (darker toward the asphalt, the grass's edge ragged on the outside)
+  const gr = c.createLinearGradient(0, 0, S, 0); gr.addColorStop(0, "rgba(30,28,24,0.35)"); gr.addColorStop(0.3, "rgba(30,28,24,0)"); gr.addColorStop(0.8, "rgba(0,0,0,0)"); gr.addColorStop(1, ME ? "rgba(150,128,96,0.6)" : "rgba(84,92,56,0.6)"); c.fillStyle = gr; c.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+}
+function shoulders(scene) {
+  const m = new THREE.MeshStandardMaterial({ map: gravelTex(), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  for (let z0 = -SIZE / 2; z0 < SIZE / 2; z0 += 100) for (const sd of [-1, 1]) {
+    const prof = [[ROAD_HW + 0.04, -0.06, 0], [ROAD_HW + 0.6, -0.05, 0.55], [ROAD_HW + 1.25, -0.02, 1]].map(([o, dy, u]) => [sd * o, dy, u]); if (sd > 0) prof.reverse();
+    const g = strip(51, roadAt(z0, 2), prof, 3, 0.035), p = g.attributes.position, I = g.index.array, keep = [];
+    // (not in the town, where the kerbs are; not under the river)
+    for (let i = 0; i < I.length; i += 3) { const zc = (p.getZ(I[i]) + p.getZ(I[i + 1]) + p.getZ(I[i + 2])) / 3; if (inTown(zc) && zc > TOWN_Z0 + 1 && zc < TOWN_Z1 - 1) continue; if (WATER && Math.abs(zc - WATER.z) < WATER.w + 3) continue; keep.push(I[i], I[i + 1], I[i + 2]); }
+    if (!keep.length) continue; g.setIndex(keep); const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.name = "shoulder"; scene.add(mesh); }
+}
+// the crossing's sign: a blue square, the white triangle in it, a man walking over the stripes
+let CROSS_SIGN = null;
+function crossSign() {
+  if (CROSS_SIGN) return CROSS_SIGN;
+  const S = 128, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
+  c.fillStyle = "#1f56a8"; c.fillRect(0, 0, S, S); c.strokeStyle = "#e8eef4"; c.lineWidth = 4; c.strokeRect(4, 4, S - 8, S - 8);
+  c.fillStyle = "#f2f2ee"; c.beginPath(); c.moveTo(64, 14); c.lineTo(116, 110); c.lineTo(12, 110); c.closePath(); c.fill();
+  c.fillStyle = "#111"; for (let k = 0; k < 4; k++) c.fillRect(30 + k * 18, 100, 11, 5);
+  c.strokeStyle = "#111"; c.lineWidth = 6; c.lineCap = "round"; c.beginPath(); c.arc(66, 46, 6.5, 0, 7); c.fill();
+  c.beginPath(); c.moveTo(64, 55); c.lineTo(60, 76); c.moveTo(60, 76); c.lineTo(50, 94); c.moveTo(60, 76); c.lineTo(70, 94); c.moveTo(63, 60); c.lineTo(52, 70); c.moveTo(63, 60); c.lineTo(74, 70); c.stroke();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return CROSS_SIGN = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.2 });
+}
+// zebra crossings in the town: either side of the lane's mouth, and by the shop; the stripes white, worn in the tracks
+function crossings(scene) {
+  if (!TOWNY()) return;
+  const cv = document.createElement("canvas"); cv.width = 256; cv.height = 64; const c = cv.getContext("2d"), r = mulberry((TH.seed || 1) * 5 + 1);
+  c.clearRect(0, 0, 256, 64);
+  for (let k = 0; k < 8; k++) { const x0 = 6 + k * 31.5; for (let x = x0; x < x0 + 16; x++) for (let y = 0; y < 64; y++) { const u = x / 256, wear = Math.exp(-(((u - 0.27) / 0.07) ** 2)) + Math.exp(-(((u - 0.73) / 0.07) ** 2));
+    if (r() < 0.15 + wear * 0.45) continue; const v = 205 + r() * 30; c.fillStyle = `rgba(${v},${v},${v - 8},${0.85 - wear * 0.3})`; c.fillRect(x, y, 1, 1); } }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.3, roughness: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  const zs = LANES.length ? [LANES[0].z - LANES[0].hw - 2.2, LANES[0].z + LANES[0].hw + 2.2] : [];
+  zs.push(-50); if (TH.layout === "village") zs.push(40);
+  for (const zc of zs) { const prof = [-ROAD_HW + 0.25, 0, ROAD_HW - 0.25].map((o, i) => [o, 0, i / 2]);
+    const mesh = new THREE.Mesh(strip(4, roadAt(zc - 1.5, 1), prof, 3, 0.05), m); mesh.name = "crossing"; mesh.receiveShadow = true; scene.add(mesh);
+    // (the poles with their blue signs, either side)
+    if (!inTown(zc)) continue; for (const sd of [-1, 1]) { const x = roadX(zc) + sd * (ROAD_HW + 0.45), z = zc + sd * 1.9, y = height(x, z);
+      add(scene, new THREE.CylinderGeometry(0.035, 0.035, 2.6, 6), TRIM.metal, x, y + 1.3, z);
+      add(scene, boxGeo(0.6, 0.6, 0.02), crossSign(), x, y + 2.35, z);
+      COLLIDE.push({ min: new THREE.Vector3(x - 0.05, y, z - 0.05), max: new THREE.Vector3(x + 0.05, y + 2.6, z + 0.05), kind: "metal" }); } }
 }
 // the pavements through the town: concrete slabs half a metre square, some cracked, a few gone to earth, and a kerb of
 // precast concrete at the road's edge; broken off where the lane comes in. In ten-metre lengths (the base, defending, clears its own)
@@ -1313,7 +1545,7 @@ function garages(stat) {
   const tin = pbr("rusty_corrugated_iron"), paints = [0x3f5f48, 0x3b5a73, 0x6b4a30, 0x5f6164].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0.4 })), dark = new THREE.MeshStandardMaterial({ color: 0x15130f, roughness: 1 });
   const r = mulberry((TH.seed || 1) * 5 + 2), x0 = -77;
   for (let i = 0; i < 6; i++) { const z = 26 + i * 3.25, x = x0, y = height(x, z) - 0.05; if (!roomFor(x, z, 3.2, 1.6)) continue;
-    const g = new THREE.Group(); g.position.set(x, y, z); stat.add(g); const open = r() < 0.25;
+    const g = new THREE.Group(); g.position.set(x, y, z); stat.add(g); const open = r() < 0.65;
     for (const s of [-1, 1]) add(g, boxGeo(6, 2.4, 0.06), tin, 0, 1.2, s * 1.55);
     add(g, boxGeo(0.06, 2.5, 3.1), tin, -3, 1.25, 0);
     add(g, boxGeo(6.3, 0.06, 3.3), tin, 0, 2.5, 0).rotation.z = 0.06;
