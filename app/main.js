@@ -5,6 +5,17 @@ const UP = require("./update.js");
 const path = require("path");
 const { pathToFileURL } = require("url");
 
+// (tests: their own folder for what the app keeps, never the player's — --user-data-dir=<folder>)
+{ const ud = process.argv.find(a => a.startsWith("--user-data-dir=")); if (ud) app.setPath("userData", ud.slice(16)); }
+const fs = require("fs");
+// (the game page's own errors, the last few, kept to go in the crash log if the page dies)
+const LASTERR = [];
+function crashLog(what) {
+  try { const f = path.join(app.getPath("userData"), "crash-log.txt");
+    fs.appendFileSync(f, `${new Date().toISOString()} · game ${GAME.version} · app ${app.getVersion()} · ${process.platform} · ${what}\n` + LASTERR.map(l => "    " + l + "\n").join("") + "\n");
+    // (no more than the last hundred kilobytes of it)
+    const st = fs.statSync(f); if (st.size > 200000) fs.writeFileSync(f, fs.readFileSync(f, "utf8").slice(-100000)); } catch {}
+}
 // (the game: the newest good update that has come down, or the copy installed with the app)
 const BUNDLED = path.join(__dirname, "game");
 let ROOT = BUNDLED, GAME = { version: app.getVersion(), update: false };
@@ -88,7 +99,25 @@ function open() {
   // (links out of the game open in the browser, never in its window)
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith("app://peacekeeper/")) e.preventDefault(); });
-  win.loadURL("app://peacekeeper/index.html" + (process.argv.includes("--mute") ? "?mute" : ""));
+  // (tests may add to the address, --query=a&b: a scratch server, say, never the live one)
+  const extra = (process.argv.find(a => a.startsWith("--query=")) || "").slice(8), start = "app://peacekeeper/index.html";
+  const startURL = start + ((process.argv.includes("--mute") ? "?mute" : "") + (extra ? "&" + extra : "")).replace(/^&/, "?");
+  // (the page's errors noted as they come, for the log)
+  win.webContents.on("console-message", (e, ...a) => { const lv = e.level ?? a[0], msg = e.message ?? a[1], src = e.sourceId ?? a[3], ln = e.lineNumber ?? a[2];
+    if (lv === "error" || lv === 3) { LASTERR.push(`${String(msg).slice(0, 300)} (${String(src || "").replace("app://peacekeeper/", "")}:${ln})`); if (LASTERR.length > 12) LASTERR.shift(); } });
+  // (the game's page gone — out of memory, a crash: written down, and the player back at the menu, not left at a dead window)
+  let gone = 0;
+  win.webContents.on("render-process-gone", (e, d) => {
+    crashLog(`the game page stopped: ${d.reason} (exit ${d.exitCode})`);
+    if (d.reason === "clean-exit" || win.isDestroyed()) return;
+    if (++gone > 3) { dialog.showMessageBox(win, { type: "error", message: "Peacekeeper keeps stopping", detail: "It has stopped several times. Please restart it." }); return; }
+    win.loadURL(startURL);
+    dialog.showMessageBox(win, { type: "warning", message: "The game stopped", detail: `It ran into a problem (${d.reason}) and has gone back to the menu. What happened is noted in crash-log.txt.`, buttons: ["OK"] });
+  });
+  // (stuck a while: noted too — a big battle loading can hold it, so nothing is asked)
+  win.webContents.on("unresponsive", () => crashLog("the game page stopped responding"));
+  win.webContents.on("responsive", () => crashLog("the game page is responding again"));
+  win.loadURL(startURL);
   return win;
 }
 
