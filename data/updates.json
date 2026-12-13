@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.41",
+  "date": "2026-12-13",
+  "title": "Callsigns, door guns and the war map",
+  "notes": [
+   "The first time you open the game it asks for your callsign",
+   "The Black Hawk's door guns fire only when someone is sitting by them",
+   "A town taken where the towns are few no longer throws a wedge of the other side's colour deep across the war map",
+   "A squad order's marker goes once the place is reached, and an assault with no one left there settles into holding it"
+  ]
+ },
+ {
   "v": "0.3.40",
   "date": "2026-12-13",
   "title": "Reinforcements come by road",

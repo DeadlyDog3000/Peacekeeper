@@ -82,10 +82,10 @@ export const sectorOf = id => SECTORS.find(s => s.id === id) || SECTORS[FRONT_ID
 // line runs where one side's patches meet the other's, smoothed
 const G = MAP ? MAP.G : { lon0: 30.0, lat0: 44.2, d: 0.04, nx: 275, ny: 200 };
 const COS = Math.cos((FRONT.lat || 48) * Math.PI / 180);
-let NEAR = null;
+let NEAR = null, NEARD = null;
 function nearest() {
   if (NEAR) return NEAR;
-  NEAR = new Int16Array(G.nx * G.ny).fill(-1);
+  NEAR = new Int16Array(G.nx * G.ny).fill(-1); NEARD = new Float32Array(G.nx * G.ny);
   // (the newer fronts: every patch of the lands fought over goes to the town nearest it within reach; the rest is no one's)
   // (the lands fought over, MAP.field, all of them; the neighbours' only within reach of a town)
   if (MAP) { const ctx = document.createElement("canvas").getContext("2d"), P2 = n => COUNTRIES.filter(c => c.name === n).map(c => new Path2D(c.d));
@@ -93,7 +93,7 @@ function nearest() {
     for (let j = 0; j < G.ny; j++) for (let i = 0; i < G.nx; i++) { const lon = G.lon0 + (i + 0.5) * G.d, lat = G.lat0 + (j + 0.5) * G.d, [x, y] = px(lon, lat);
       const all = field.some(p => ctx.isPointInPath(p, x, y)); if (!all && !rest.some(p => ctx.isPointInPath(p, x, y))) continue; let b = -1, bd = all ? 99 : MAP.reach;
       for (let k = 0; k < POINTS.length; k++) { const d = Math.hypot((POINTS[k].at[0] - lon) * COS, POINTS[k].at[1] - lat); if (d < bd) { bd = d; b = k; } }
-      NEAR[j * G.nx + i] = b; }
+      NEAR[j * G.nx + i] = b; NEARD[j * G.nx + i] = bd; }
     return NEAR; }
   // (ground outside Ukraine is Russia's, unless the town nearest it is one of the towns over the border — Sudzha)
   const ctx = document.createElement("canvas").getContext("2d"), ukr = new Path2D(COUNTRIES.find(c => c.name === "Ukraine").d);
@@ -115,7 +115,7 @@ function nearest() {
     // (a town over the border holds the ground just round it, not half a province — and the ground between it and the
     //  border, so no strip of the other side is left behind it)
     const holds = b >= 0 && !pIn[b] && (bd < 0.26 || (U[c] < pU[b] && bd < pU[b] + 0.06));
-    NEAR[c] = b >= 0 && !pIn[b] ? (holds ? b : -2) : b >= 0 && !inUkr(lon, lat) ? -2 : b;
+    NEAR[c] = b >= 0 && !pIn[b] ? (holds ? b : -2) : b >= 0 && !inUkr(lon, lat) ? -2 : b; NEARD[c] = bd;
   }
   return NEAR;
 }
@@ -136,7 +136,11 @@ function tidy(side) {
 }
 export function ground(S) {
   const N = nearest(), side = new Int8Array(G.nx * G.ny);   // 0 none, 1 ours, 2 theirs
-  for (let c = 0; c < N.length; c++) if (N[c] >= 0) side[c] = S.own[POINTS[N[c]].id] === "ru" ? 2 : 1; else if (N[c] === -2) side[c] = 2;
+  // (a town that has changed hands takes the ground round it, some forty kilometres, not every field to the next town:
+  //  beyond that the ground stays the side it started, so a town taken where the towns are few doesn't throw a wedge of
+  //  the other colour a hundred kilometres deep across empty steppe)
+  const side_ = s => s === "ru" ? 2 : 1;
+  for (let c = 0; c < N.length; c++) if (N[c] >= 0) { const p = POINTS[N[c]], now = S.own[p.id]; side[c] = side_(!MAP && now !== p.start && NEARD[c] > 0.4 ? p.start : now); } else if (N[c] === -2) side[c] = 2;
   tidy(side);
   // the fill, a rectangle for each run of a row
   const runs = { 1: [], 2: [] };

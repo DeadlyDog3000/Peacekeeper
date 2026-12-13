@@ -466,12 +466,15 @@ function heliStep(H, dt, IN) {
   else H.gunT = 0;
   if (SP.doors && H.rpm > 0.9) doorGuns(H, dt);
 }
-// the side guns, swung by the crew onto the enemy each side can see
+// the side guns, swung onto the enemy each side can see by whoever sits on that side's bench, by its door: no one
+// there, no one on the gun, and it doesn't fire
 function doorGuns(H, dt) {
   const g = H.m.g;
   for (let i = 0; i < 2; i++) {
     H.crew[i] -= dt; if (H.crew[i] > 0) continue;
-    const sx = i ? -1 : 1, from = new THREE.Vector3(sx * 2.0, 1.6, 1.75).applyMatrix4(g.matrixWorld), side = new THREE.Vector3(sx, 0, 0).transformDirection(g.matrixWorld);
+    const sx = i ? -1 : 1;
+    if (!(H.aboard || []).some((u, j) => u && u.alive && H.m.seats[j] && H.m.seats[j].out === sx)) { H.crew[i] = 0.5; H.crewN[i] = 0; continue; }
+    const from = new THREE.Vector3(sx * 2.0, 1.6, 1.75).applyMatrix4(g.matrixWorld), side = new THREE.Vector3(sx, 0, 0).transformDirection(g.matrixWorld);
     let tg = null, bd = 320;
     for (const u of B.units) { if (!u.alive || u.team !== "red") continue; const d = u.pos.distanceTo(from); if (d > bd) continue;
       const to = u.chest.sub(from).normalize(); if (to.dot(side) < 0.25) continue;

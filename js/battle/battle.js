@@ -1308,9 +1308,13 @@ function markers() {
       const v = _mp.project(camera), x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight; if (at2.some(q => Math.abs(q[0] - x) < 130 && Math.abs(q[1] - y) < 24)) d.style.display = "none"; else at2.push([x, y]); }); }
   for (const u of units) if (u.wantMk && u.mkT !== u.wantMk) { u.mkT = u.wantMk; if (!u.mk) { u.mk = document.createElement("div"); box.appendChild(u.mk); } u.mk.className = "mk" + (u.team === "red" ? " hvt" : ""); u.mk.textContent = u.wantMk; }
   // (the order's mark over where it sends them: gone once they're there, or you are — it stayed up the whole battle)
+  // (and once reached it's done with for good: the mark doesn't come back when you walk on, and an assault with no one
+  //  left near the place settles into holding it)
   { const om = $("orderMark"), at = S.sq.at, men = at ? units.filter(o => o.man && o.alive) : [];
     const there = at && (at.distanceTo(player.pos) < 8 || (men.length && men.filter(o => o.pos.distanceTo(at) < 7).length * 2 > men.length));
-    const show = !!at && S.sq.mode !== "follow" && !there; om.classList.toggle("on", show);
+    if (there) S.sq.reached = at;
+    if (at && S.sq.reached === at && S.sq.mode === "assault" && !units.some(o => o.team === "red" && o.alive && !o.captive && o.pos.distanceTo(at) < 35)) { S.sq.mode = "hold"; toast("SQUAD · POSITION TAKEN · HOLDING"); }
+    const show = !!at && !!men.length && S.sq.mode !== "follow" && S.sq.mode !== "hold" && S.sq.reached !== at; om.classList.toggle("on", show);
     if (show) pin(om, at.clone().setY(at.y + 0.4), `${S.sq.mode === "assault" ? "ASSAULT" : "MOVE"} · ${Math.round(at.distanceTo(player.pos))} M`); }
   for (const u of units) { if (!u.mk) continue; const p = u.op.head(new THREE.Vector3()); p.y += 0.45; const v = p.clone().project(camera);
     const on = u.alive && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && !S.paused && !($("scope").className);

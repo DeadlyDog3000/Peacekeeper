@@ -212,7 +212,26 @@ function joinRoom(code, extra = {}, msg = "WAITING FOR THE HOST TO DEPLOY…") {
 { const cs = $("callsign"), clean = v => v.toUpperCase().replace(/[^A-Z0-9 _.-]/g, "").trim().slice(0, 14);
   let v = ""; try { v = localStorage.getItem("peacekeeper.callsign") || ""; } catch {}
   if (!v) { v = "SOLDIER " + (100 + Math.floor(Math.random() * 900)); try { localStorage.setItem("peacekeeper.callsign", v); } catch {} }
-  if (cs) { cs.value = v; cs.onchange = () => { const n = clean(cs.value) || v; cs.value = n; try { localStorage.setItem("peacekeeper.callsign", n); } catch {} }; } }
+  const named = () => { try { localStorage.setItem("peacekeeper.callsign.set", "1"); } catch {} };
+  if (cs) { cs.value = v; cs.onchange = () => { const n = clean(cs.value) || v; cs.value = n; try { localStorage.setItem("peacekeeper.callsign", n); } catch {} named(); }; }
+  // (the first time the game is opened — or by anyone still on the "SOLDIER 123" made up for them — it asks for a
+  //  callsign, once the loading screen has gone: the name over your man in co-op, in the lobby and to your friends)
+  let asked = false; try { asked = !!localStorage.getItem("peacekeeper.callsign.set") || !/^SOLDIER \d{3}$/.test(v); } catch {}
+  if (!asked) soldierReady.then(() => setTimeout(() => {
+    const st = document.createElement("style"); st.textContent = `#csAsk { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(4,5,6,.72); backdrop-filter: blur(6px); }
+      #csAsk form { width: min(420px, 88vw); padding: 26px 28px 24px; background: rgba(14,16,18,.96); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 24px 70px rgba(0,0,0,.6); }
+      #csAsk h2 { margin: 0 0 6px; font-size: 26px; font-weight: 600; letter-spacing: .12em; } #csAsk p { margin: 0 0 18px; font-size: 12px; line-height: 1.6; letter-spacing: .08em; opacity: .7; }
+      #csAsk input { width: 100%; box-sizing: border-box; padding: 11px 12px; font: inherit; font-size: 20px; letter-spacing: .14em; text-transform: uppercase; color: #fff; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.22); outline: none; }
+      #csAsk input:focus { border-color: rgba(255,255,255,.6); } #csAsk button { margin-top: 14px; width: 100%; padding: 11px; font: inherit; font-size: 15px; font-weight: 600; letter-spacing: .2em; color: #0b0c0d; background: #e9e6df; border: 0; cursor: pointer; }
+      #csAsk button:disabled { opacity: .35; cursor: default; }`;
+    const box = document.createElement("div"); box.id = "csAsk";
+    box.innerHTML = `<form autocomplete="off"><h2>YOUR CALLSIGN</h2><p>The name over your man in co-op, in the lobby's chat and to your friends. Up to 14 letters and numbers; you can change it later under CO-OP.</p>
+      <input maxlength="14" placeholder="CALLSIGN" spellcheck="false" aria-label="Your callsign"><button type="submit" disabled>THAT'S ME</button></form>`;
+    document.body.append(st, box); const f = box.querySelector("form"), inp = box.querySelector("input"), ok = box.querySelector("button");
+    inp.oninput = () => { ok.disabled = !clean(inp.value); }; setTimeout(() => inp.focus(), 50);
+    f.onsubmit = e => { e.preventDefault(); const n = clean(inp.value); if (!n) return; v = n; try { localStorage.setItem("peacekeeper.callsign", n); } catch {} named();
+      if (cs) { cs.value = n; cs.dispatchEvent(new Event("change")); } const pc = document.querySelector("#profile .callsign"); if (pc) pc.textContent = n; box.remove(); st.remove(); };
+  }, 600)); }
 $("coopJoin").onclick = () => { const code = $("coopCode").value.trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(code)) { $("coopMsg").textContent = "A ROOM CODE IS FIVE LETTERS"; return; } joinRoom(code); };
 // DEPLOY: into the battle at the town (battle.html): solo, at once; global, into its room, hosting or joining
 async function deployAt(p, m = mode) {
