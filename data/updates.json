@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.63",
+  "date": "2026-12-13",
+  "title": "Choose your microphone",
+  "notes": [
+   "OPTIONS has a MICROPHONE setting: pick any of your inputs by name, and the bar beside it shows what it hears, so you know it's the right one",
+   "Co-op voice uses that microphone, and says which one when you first press T. If it's been unplugged, the system's own is used instead"
+  ]
+ },
+ {
   "v": "0.3.62",
   "date": "2026-12-13",
   "title": "The tank holds its fire; no floating hands",

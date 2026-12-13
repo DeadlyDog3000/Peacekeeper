@@ -41,8 +41,13 @@ function map() { if (!R || !who) return; const m = []; const me = who.me(); if (
 // (the microphone: asked for the first time T is held; muted until T is down)
 async function getMic() {
   if (mic || micTried) return mic; micTried = true;
-  try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-  catch { toast("NO MICROPHONE · VOICE IS OFF (CHAT WITH ENTER)"); return null; }
+  // (the microphone chosen in OPTIONS, or the system's own; if the chosen one is gone, the system's)
+  let pick = ""; try { pick = localStorage.getItem("peacekeeper.mic") || ""; } catch {}
+  const want = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  try { mic = await navigator.mediaDevices.getUserMedia({ audio: pick ? { ...want, deviceId: { exact: pick } } : want }); }
+  catch { try { if (!pick) throw 0; mic = await navigator.mediaDevices.getUserMedia({ audio: want }); toast("THE MICROPHONE CHOSEN IN OPTIONS ISN'T THERE · USING THE SYSTEM'S"); }
+    catch { toast("NO MICROPHONE · VOICE IS OFF (CHAT WITH ENTER)"); return null; } }
+  { const tr = mic.getAudioTracks()[0]; if (tr) toast("TALKING ON " + (tr.label || "THE MICROPHONE").toUpperCase().slice(0, 48)); }
   for (const tr of mic.getAudioTracks()) tr.enabled = talking;
   // (now there's something to send: onto every connection, or the connection to the host made)
   if (role === "host") { for (const [seat, pc] of pcs) addMine(pc); map(); }

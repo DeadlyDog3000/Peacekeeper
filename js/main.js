@@ -424,5 +424,43 @@ async function openUpdates() {
   drawFriends(); drawChat();
   // (the callsign changed: the lobby told)
   const cs = $("callsign"); if (cs) cs.addEventListener("change", () => LB.setStatus({ where: "menu" }));
+  micOption();
   const oo = $("optOpen"); if (oo) { oo.value = LB.openToFriends() ? "1" : "0"; oo.onchange = () => { try { localStorage.setItem("peacekeeper.openBattles", oo.value); } catch {} }; }
+}
+
+// the microphone for co-op voice: any of the machine's inputs, by name, kept for the battles (voice.js asks for it);
+// the names come once the game has been let use one, so the first look asks. Chosen, it's listened to for a few
+// seconds, its level on the bar, to show it's the one that hears you
+function micOption() {
+  const sel = $("optMic"), bar = $("micLvl") && $("micLvl").firstElementChild; if (!sel || !navigator.mediaDevices) return;
+  let saved = ""; try { saved = localStorage.getItem("peacekeeper.mic") || ""; } catch {}
+  let asked = false, test = null;
+  const fill = async () => {
+    let list = []; try { list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications"); } catch {}
+    const cur = sel.value || saved; sel.innerHTML = "";
+    const o0 = document.createElement("option"); o0.value = ""; o0.textContent = "SYSTEM DEFAULT"; sel.appendChild(o0);
+    list.forEach((d, i) => { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = (d.label || "MICROPHONE " + (i + 1)).toUpperCase(); sel.appendChild(o); });
+    sel.value = list.some(d => d.deviceId === cur) ? cur : "";
+    return list;
+  };
+  const unlock = async () => { if (asked) return; asked = true;
+    const list = await fill(); if (list.length && list.every(d => d.label)) return;
+    try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach(t => t.stop()); } catch {}
+    await fill(); };
+  const listen = async () => {
+    if (test) { test.stop(); test = null; }
+    let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: sel.value ? { deviceId: { exact: sel.value } } : true }); } catch { if (bar) bar.style.width = "0"; return; }
+    const ac = new AudioContext(), an = ac.createAnalyser(); ac.resume().catch(() => {}); an.fftSize = 1024; ac.createMediaStreamSource(st).connect(an);
+    const buf = new Float32Array(an.fftSize), end = performance.now() + 6000; let live = true;
+    test = { stop() { live = false; st.getTracks().forEach(t => t.stop()); ac.close().catch(() => {}); if (bar) bar.style.width = "0"; } };
+    const me = test;
+    const tick = () => { if (!live) return; if (performance.now() > end) { if (test === me) test = null; me.stop(); return; }
+      an.getFloatTimeDomainData(buf); let q = 0; for (const x of buf) q += x * x; const db = 10 * Math.log10(q / buf.length + 1e-12);
+      if (bar) bar.style.width = Math.max(0, Math.min(100, (db + 60) * 2)) + "%"; requestAnimationFrame(tick); };
+    tick();
+  };
+  fill();
+  sel.addEventListener("pointerdown", unlock); sel.addEventListener("focus", unlock);
+  sel.onchange = () => { try { localStorage.setItem("peacekeeper.mic", sel.value); } catch {} listen(); };
+  if (navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", () => fill());
 }
