@@ -9,7 +9,8 @@ import { room } from "../net.js";
 import { defaultAtt } from "../arms.js";
 import * as V from "./voice.js";
 import { myDrone, droneProxy, squadDroneList, threatList, threatProxy } from "./threats.js";
-import { myVehicles, proxyVehicle } from "./drive.js";
+import { myVehicles, proxyVehicle, rideSeat, ownVehicle, rideHook, vehicleName } from "./drive.js";
+import { height } from "./world.js";
 
 let X = null, R = null, role = null, sendT = 0, nid = 0;
 const remotes = [null, null, null];    // host: the guests' men, by their seat in the room
@@ -34,8 +35,68 @@ const myName = () => { try { return clean(localStorage.getItem("peacekeeper.call
 const tagNames = new Map();            // guest: the names the host sent, by man id
 let namesT = 0; const tags = new Map();
 // ctx: { role, code, units, player(), Unit, guestT, redT(i), hurt, end, leave, toast, FX, S, animate, sector, name, gunKey() }
+// ---- riding with another player: in his helicopter, his pickup's bed, on his tank or in his Humvee. His vehicle is
+// his machine's; everywhere else it's a stand-in (drawVehicles). The rider says which and which seat ("rd": [owner's
+// id, kind, seat]), and every machine sits him there itself, on the real vehicle or the stand-in, so he rides with it
+// and doesn't trail behind it at speed
+let RIDE = null;
+const KINDS = ["heli", "bird", "tank", "jeep", "pickup", "m113"];
+const myNid = () => role === "host" ? id(X.player()) : selfId;
+const rideOk = r => Array.isArray(r) && r.length === 3 && Number.isInteger(r[0]) && KINDS.includes(r[1]) && Number.isInteger(r[2]) && r[2] >= 0 && r[2] < 8 ? r : null;
+const ownerName = n => { if (role === "host") { const g = remotes.find(u => u && u.nid === n); return (g && (g.tagName || g.name)) || "THE OTHER PLAYER"; } return tagNames.get(n) || "THE HOST"; };
+// (the vehicle a rider sits in, on this machine: mine, or the stand-in for another's)
+function rideTarget(owner, k) {
+  if (owner === myNid()) { const v = ownVehicle(k); return v ? { g: v.m.g, m: v.m, speed: () => v.air ? Math.hypot(v.vel.x, v.vel.z) : Math.abs(v.speed || 0), air: !!v.air } : null; }
+  const P = VEH.get(owner + ":" + k); return P ? { g: P.m.m.g, m: P.m.m, speed: () => P.mv || 0, air: P.m.air } : null;
+}
+// (someone sat in a seat: his feet there, facing out, crouched on a bench or deck)
+const _rp = new THREE.Vector3();
+function sit(u, t, s) { t.g.updateMatrixWorld(true); _rp.copy(s.p).applyMatrix4(t.g.matrixWorld); u.pos.copy(_rp);
+  if (u.vel) u.vel.set(0, 0, 0); u.speed = 0; u.prone = false; if (s.open) u.crouch = true; }
+// (the nearest other player's vehicle stopped near enough to climb on, and the seat that'd be mine)
+function rideOffer() {
+  const P = X.player(); if (!P || !P.alive || RIDE || P.aboard) return null;
+  let best = null, bd = 1e9;
+  for (const [key, V] of VEH) { const c = key.lastIndexOf(":"), owner = +key.slice(0, c), k = key.slice(c + 1); if (owner === myNid()) continue;
+    const g = V.m.m.g, d = Math.hypot(g.position.x - P.pos.x, g.position.z - P.pos.z), reach = V.m.air ? 7.5 : k === "tank" ? 5.5 : 4.5;
+    if (d > reach || Math.abs(g.position.y - P.pos.y) > 4 || d >= bd) continue; best = { owner, k, V }; bd = d; }
+  return best;
+}
+function stoppedEnough(t) { if (!t) return false; const sp = t.speed(); if (!t.air) return sp < 1.5; const g = t.g.position; return sp < 3 && g.y - height(g.x, g.z) < 2.2; }
+function rideIn(o) {
+  const P = X.player(), i = role === "host" ? 3 : (mySeat || 0), s = rideSeat(o.k, o.V.m.m, i); if (!s) return false;
+  RIDE = { owner: o.owner, k: o.k, i, s };
+  if (!s.open) { P.aboard = { ride: true, jeep: false, air: false, m: { g: o.V.m.m.g } }; inside(P, true); }
+  X.FX.driveSound(s.open ? "hatch" : "door_open", o.V.m.m.g.position, 0.8);
+  X.toast(`WITH ${ownerName(o.owner)} IN THE ${vehicleName(o.k)}${s.open ? " · YOU CAN FIRE FROM THERE" : ""} · HOLD F TO GET OUT`);
+  return true;
+}
+function rideOut(fell) {
+  const P = X.player(), r = RIDE; if (!r) return; RIDE = null;
+  if (P.aboard && P.aboard.ride) { P.aboard = null; inside(P, false); P.op.root.visible = true; }
+  P.crouch = false; const t = rideTarget(r.owner, r.k);
+  if (t && !fell) { const side = new THREE.Vector3(r.s.out < 0 ? -1 : 1, 0, r.s.out === 2 ? -1.4 : 0).multiplyScalar(t.air ? 3.2 : 2.6).applyQuaternion(t.g.quaternion), at = t.g.position.clone().add(side);
+    P.pos.set(at.x, height(at.x, at.z, t.g.position.y + 0.6), at.z); X.FX.driveSound(r.s.open ? "hatch" : "door_open", t.g.position, 0.8); }
+  if (fell && P.alive) X.toast(t ? "OFF" : "THE VEHICLE'S GONE");
+}
+export function coopRide() {
+  if (!role) return;
+  const P = X.player();
+  if (RIDE) { const t = rideTarget(RIDE.owner, RIDE.k);
+    if (!P || !P.alive || !t) rideOut(true); else sit(P, t, RIDE.s); }
+  // (the other players riding: each in his seat on this machine's copy of the vehicle)
+  for (const u of X.units) { if (!u.ride || !u.alive || !(u.remote || u.proxy)) continue;
+    const t = rideTarget(u.ride[0], u.ride[1]); if (!t) continue; const s = rideSeat(u.ride[1], t.m, u.ride[2]); if (s) sit(u, t, s); }
+}
+const rideHookOf = () => ({
+  riding: () => !!RIDE,
+  prompt: () => { if (RIDE) return stoppedEnough(rideTarget(RIDE.owner, RIDE.k)) ? "HOLD <b>F</b> GET OUT" : null;
+    const o = rideOffer(); return o && stoppedEnough(rideTarget(o.owner, o.k)) ? `HOLD <b>F</b> RIDE IN ${ownerName(o.owner)}'S ${vehicleName(o.k)}` : null; },
+  key: () => { if (RIDE) { const t = rideTarget(RIDE.owner, RIDE.k); if (stoppedEnough(t)) rideOut(false); else X.toast(t && t.air ? "WAIT TILL SHE'S DOWN" : "WAIT TILL IT STOPS"); return true; }
+    const o = rideOffer(); if (!o) return false; if (!stoppedEnough(rideTarget(o.owner, o.k))) { X.toast("WAIT TILL IT STOPS"); return true; } return rideIn(o); },
+});
 export function initCoop(ctx) {
-  X = ctx; role = ctx.role;
+  X = ctx; role = ctx.role; rideHook(rideHookOf());
   R = room(ctx.code, role);
   // (the effects made here, gathered for the next news; and this game's version, to be compared with the others')
   X.FX.netFx(ev => { if (FXQ.length < 80) FXQ.push(ev); });
@@ -59,7 +120,7 @@ export function initCoop(ctx) {
           n.remote = true; n.seat = i; n.tagName = u.tagName; n.net = { p: at.clone(), yaw: j.y || 0, pitch: 0 }; u.wasPlayer = true; remotes[i] = n; u = n; id(n);
           R.send({ t: "self", to: i, self: n.nid }); namesT = 0; X.toast(`${n.tagName || n.name} IS BACK IN THE FIGHT`); }
         take(u, j, j.ts); u.netDrone = j.dr || null; if (j.dr) droneSeen(u.nid, j.dr);
-        u.netVeh = Array.isArray(j.vh) ? j.vh.slice(0, 2) : []; for (const r of u.netVeh) vehSeen(u.nid, r); inside(u, !!j.ab);
+        u.netVeh = Array.isArray(j.vh) ? j.vh.slice(0, 2) : []; for (const r of u.netVeh) vehSeen(u.nid, r); inside(u, !!j.ab); u.ride = rideOk(j.rd);
         for (const e of Array.isArray(j.x) ? j.x.slice(0, 80) : []) { playFx(e); if (RELAY.length < 160) RELAY.push([j.from, ...e]); }
         if (!j.a && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); X.toast(`${u.tagName || u.name} IS DOWN`); } })
      .on("shot", j => { const u = remotes[j.from]; if (u && u.alive) { fx(u, j.e); shots.push([u.nid, ...j.e]); } })
@@ -82,7 +143,10 @@ export function initCoop(ctx) {
   return R;
 }
 const id = u => u.nid || (u.nid = ++nid, byId.set(u.nid, u), u.nid);
-function drop(i) { const u = remotes[i]; if (!u) return; remotes[i] = null; byId.delete(u.nid); u.op.root.parent && u.op.root.parent.remove(u.op.root); const k = X.units.indexOf(u); if (k >= 0) X.units.splice(k, 1); }
+function drop(i) { const u = remotes[i]; if (!u) return; remotes[i] = null; byId.delete(u.nid); unhang(u); const k = X.units.indexOf(u); if (k >= 0) X.units.splice(k, 1);
+  const el = tags.get(u); if (el) { el.remove(); tags.delete(u); } }
+// (a man taken out of the battle altogether: his body, and the gun, gloves and slung rifle that hang off the scene beside it)
+function unhang(u) { for (const o of [u.op.root, u.op.gun, u.op.slung, ...Object.values(u.op.gloves || {})]) if (o && o.parent) o.parent.remove(o); }
 // a man's place as sent: where he's going to, eased there each frame
 // (each piece of news kept with the time it was sent, by the sender's clock: a man is drawn a little in the past,
 //  between two places he really was, so the net's jitter — news bunched up, then a gap — never makes him lurch,
@@ -109,10 +173,10 @@ function snap(j) {
   for (const r of Array.isArray(j.th) ? j.th.slice(0, 20) : []) { try { threatSeen(r); } catch {} }
   if (j.m && X.takeMission) { try { X.takeMission(j.m); } catch (e) { console.warn("co-op mission", e); } }
   const seen = new Set();
-  for (const r of j.u) { const [n, red, x, y, z, yaw, pitch, alive, po, run, ab] = r; if (n === selfId) continue; seen.add(n);
+  for (const r of j.u) { const [n, red, x, y, z, yaw, pitch, alive, po, run, ab, rd] = r; if (n === selfId) continue; seen.add(n);
     let u = byId.get(n);
     if (!u) { if (!alive) continue; u = new X.Unit(red ? X.redT(n) : X.guestT, red ? "red" : "blue", red ? "HOSTILE" : "SQUAD", new THREE.Vector3(x, y, z), yaw); u.proxy = true; u.nid = n; byId.set(n, u); if (tagNames.has(n)) u.tagName = u.name = tagNames.get(n); }
-    take(u, { p: [x, y, z], y: yaw, pi: pitch, po, r: run }, j.ts); if (u.alive) inside(u, !!ab);
+    take(u, { p: [x, y, z], y: yaw, pi: pitch, po, r: run }, j.ts); if (u.alive) inside(u, !!ab); u.ride = rideOk(rd);
     if (!alive && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); } }
   for (const r of j.v || []) if (r[0] !== selfId) vehSeen(r[0], r.slice(1));
   // (anyone the host no longer has: gone)
@@ -163,7 +227,7 @@ export function coopUpdate(dt) {
   if (role === "host") {
     if (!remotes.some(Boolean)) { shots.length = 0; FXQ.length = 0; RELAY.length = 0; return; }
     const x = [...FXQ.splice(0).map(e => [-1, ...e]), ...RELAY.splice(0)], th = threatList();
-    const u = X.units.map(o => [id(o), o.team === "red" ? 1 : 0, f2(o.pos.x), f2(o.pos.y), f2(o.pos.z), f2(o.yaw), f2(o.pitch), o.alive ? 1 : 0, o.prone ? 2 : o.crouch ? 1 : 0, o.speed > 3.5 ? 1 : 0, (o.aboard || o.netIn) ? 1 : 0]);
+    const u = X.units.map(o => [id(o), o.team === "red" ? 1 : 0, f2(o.pos.x), f2(o.pos.y), f2(o.pos.z), f2(o.yaw), f2(o.pitch), o.alive ? 1 : 0, o.prone ? 2 : o.crouch ? 1 : 0, o.speed > 3.5 ? 1 : 0, (o.aboard || o.netIn) ? 1 : 0, o.isPlayer ? (RIDE ? [RIDE.owner, RIDE.k, RIDE.i] : 0) : o.ride || 0]);
     // (the vehicles out: the host's own, and each guest's passed on, so every guest sees every one)
     const v = myVehicles().map(r => [id(X.player()), ...r]);
     for (const g of remotes) if (g && g.alive) for (const r of g.netVeh || []) v.push([g.nid, ...r]);
@@ -178,7 +242,7 @@ export function coopUpdate(dt) {
     namesT -= 0.1; if (namesT <= 0) { namesT = 2; R.send({ t: "names", m: [[id(X.player()), myName()], ...remotes.filter(u => u && u.tagName).map(u => [id(u), u.tagName])] }); }
   } else {
     const p = X.player(); if (!p) return;
-    R.send({ t: "me", ts: Math.round(performance.now()), p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, re: reT > 0 ? (reT -= 0.1, 1) : 0, g: X.gunKey(), dr: packDrone(myDrone()) || 0, ab: p.aboard ? 1 : 0, vh: myVehicles(), x: FXQ.splice(0) });
+    R.send({ t: "me", ts: Math.round(performance.now()), p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, re: reT > 0 ? (reT -= 0.1, 1) : 0, g: X.gunKey(), dr: packDrone(myDrone()) || 0, ab: p.aboard ? 1 : 0, rd: RIDE ? [RIDE.owner, RIDE.k, RIDE.i] : 0, vh: myVehicles(), x: FXQ.splice(0) });
   }
 }
 
@@ -245,6 +309,7 @@ function vehSeen(n, r) {
   const key = n + ":" + r[0]; let P = VEH.get(key);
   if (!P) { const m = proxyVehicle(r[0]); if (!m) return; P = { m, p: new THREE.Vector3(r[1], r[2], r[3]), q: new THREE.Quaternion(r[4], r[5], r[6], r[7]).normalize(), spin: 0 };
     m.m.g.position.copy(P.p); m.m.g.quaternion.copy(P.q); VEH.set(key, P); }
+  { const now = performance.now(); if (P.at0) { const dtv = (now - P.at0) / 1000; if (dtv > 0.03) P.mv = Math.hypot(r[1] - P.p.x, r[3] - P.p.z) / dtv; } P.at0 = now; }
   P.p.set(r[1], r[2], r[3]); P.q.set(r[4], r[5], r[6], r[7]).normalize(); P.rpm = +r[8] || 0; P.tur = +r[9] || 0; P.gun = +r[10] || 0; P.spd = +r[11] || 0; P.t = 0;
 }
 function drawVehicles(dt) {

@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.87",
+  "date": "2026-12-14",
+  "title": "Ride with your friends",
+  "notes": [
+   "In co-op you can climb into another player's vehicle: walk up to it while it's stopped (a helicopter on the ground) and hold F",
+   "In a Black Hawk or Little Bird you sit on the benches by the doors, in a pickup's bed or on the tank's back deck, and you can fire from there; in a Humvee or the M113 you ride inside, out of sight",
+   "You go where it goes, on everyone's screen, and hold F to get out once it has stopped or landed",
+   "A player who leaves a co-op battle no longer leaves their gun and hands hanging in the air"
+  ]
+ },
+ {
   "v": "0.3.86",
   "date": "2026-12-14",
   "title": "Counting who plays",

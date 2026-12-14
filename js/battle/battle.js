@@ -37,7 +37,7 @@ import * as MI from "./missions.js";
 import * as DO from "./doors.js";
 import * as CO from "./callouts.js";
 import { coopRespawn } from "./coop.js";
-import { initCoop, sendUse, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests, radioOn, toggleRadio } from "./coop.js";
+import { initCoop, sendUse, coopRide, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests, radioOn, toggleRadio } from "./coop.js";
 import { postResult, battleBeating } from "../net.js";
 battleBeating();
 import * as W from "../war.js";
@@ -1392,7 +1392,7 @@ function frame() {
   if (run) {
     S.time += dt; if (S.sq.fireT > 0) S.sq.fireT -= dt;
     driveUpdate(dt, IN); clearStep(dt); coopUpdate(dt); stepFlags(dt); intelUpdate(dt); navFrame();
-    playerUpdate(dt);
+    playerUpdate(dt); coopRide();   // (after the player has moved: a rider sat back in his seat)
     for (const u of units) {
       u.cool = Math.max(0, u.cool - dt); u.bloom = Math.max(0, u.bloom - dt * (u.isPlayer && !IN.fire ? 0.08 : 0.04));
       if (u.isPlayer) continue;

@@ -81,6 +81,27 @@ export function myVehicles() {
     const q = g.quaternion; out.push([k, r2(g.position.x), r2(g.position.y), r2(g.position.z), r2(q.x), r2(q.y), r2(q.z), r2(q.w), r2(v.rpm || 0), r2(v.tur || 0), r2(v.gun || 0), r2(Math.abs(v.speed || 0))]); }
   return out;
 }
+// ---- riding in another player's vehicle (coop.js keeps the riders): where each one sits. In the open he sits and can
+// shoot from there: a helicopter's benches (the far end of them, the squad's from the near), a pickup's bed, the tank's
+// back deck behind the turret. In a Humvee or the M113 he rides inside, out of sight, till he's out.
+const RIDE_AT = {
+  pickup: [[0.5, 0.77, -1.0, 1], [-0.5, 0.77, -1.0, -1], [0.5, 0.77, -2.0, 1], [-0.5, 0.77, -2.0, -1]],
+  tank: [[0.8, 1.36, -2.7, 1], [-0.8, 1.36, -2.7, -1], [0, 1.34, -3.1, 2], [0, 1.34, -3.1, 2]],
+};
+// (the i-th rider's seat in a vehicle of kind k, model m: where his feet are, in her own frame, which way he faces
+//  (out: a quarter turn each, 2 the back) and whether he's in the open)
+export function rideSeat(k, m, i) {
+  if (k === "heli" || k === "bird") { const S = m.seats || []; if (!S.length) return null; const s = S[Math.max(0, S.length - 1 - i % S.length)];
+    return { p: s.p.clone().add(new THREE.Vector3(0, -0.45, 0)), out: s.out, open: true }; }
+  if (RIDE_AT[k]) { const a = RIDE_AT[k][i % RIDE_AT[k].length]; return { p: new THREE.Vector3(a[0], a[1], a[2]), out: a[3], open: true }; }
+  if (CAR[k]) { const S = m.seats || []; const s = S[Math.min(S.length - 1, 1 + i)] || new THREE.Vector3(0, 1, 0); return { p: s.clone ? s.clone() : new THREE.Vector3(s.x, s.y, s.z), out: 0, open: false }; }
+  return null;
+}
+// (one of my own out in the field, for a rider of another player's sat in it on this machine)
+export const ownVehicle = k => { const v = DV[k]; return v && v.alive && v.m ? v : null; };
+// (coop.js: whether this player rides with someone, what F offers, and F)
+let RH = null; export const rideHook = h => { RH = h; };
+export const vehicleName = k => k === "heli" ? "BLACK HAWK" : k === "bird" ? "LITTLE BIRD" : k === "tank" ? "TANK" : CAR[k] ? CAR[k].name : "VEHICLE";
 // a stand-in for another player's vehicle: the same model as his, and its engine heard
 export function proxyVehicle(k) {
   if (!B) return null;
@@ -294,18 +315,20 @@ function nearPost() { const P = B.player(); return DV.posts.find(p => near(P.pos
 // the words under the crosshair when F would do something here (null when it wouldn't)
 export function drivePrompt() {
   if (!B || !B.player()) return null;
+  if (RH && RH.riding()) return RH.prompt();
   if (DV.in) return canLeave(DV.in) ? (DV.in.nest ? `HOLD <b>F</b> OFF THE GUN` : `HOLD <b>F</b> GET OUT`) : null;
   const v = nearVehicle(); if (v) return `HOLD <b>F</b> ${v.nest ? "MAN THE MACHINE GUN" : v.kind === "bird" ? "FLY THE LITTLE BIRD" : v.air ? "FLY THE BLACK HAWK" : v.jeep ? "DRIVE THE " + CAR[v.kind].name : "DRIVE THE TANK"}`;
   const p = nearPost(); if (p) return `HOLD <b>F</b> VEHICLE REQUEST`;
-  return null;
+  return RH ? RH.prompt() : null;
 }
 export function driveKey() {
   if (!B) return false;
   if (DV.in) { if (canLeave(DV.in)) getOut(); else B.toast(DV.in.air ? "PUT HER DOWN FIRST" : "STOP FIRST"); return true; }
+  if (RH && RH.riding()) return RH.key();
   const v = nearVehicle(); if (v) { getIn(v); return true; }
   // (at a post: the vehicle request tablet, everything this front's motor pool can send)
   const p = nearPost(); if (p) { openPortal(p.kind); return true; }
-  return false;
+  return RH ? RH.key() : false;
 }
 // (a helicopter: sat on her wheels, near enough still. Not only the frame she touched down: with the collective at idle
 //  she can rest a hair above the ground, lifting and settling, and "put her down first" came up while she sat there)
