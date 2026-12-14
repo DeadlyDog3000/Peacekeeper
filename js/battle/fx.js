@@ -199,7 +199,7 @@ export function updateFx(dt) {
     else if (f.kind === "puff") { f.o.position.addScaledVector(f.v, dt); f.v.multiplyScalar(1 - dt * 2.5); f.v.y -= dt * 0.4; f.o.scale.setScalar(0.15 + f.grow * Math.sqrt(k)); f.o.material.opacity = 0.75 * (1 - k); }
     else if (f.kind === "spark") { f.o.position.addScaledVector(f.v, dt); f.v.y -= 9.8 * dt; }
     else if (f.kind === "clod") { f.o.position.addScaledVector(f.v, dt); f.v.y -= 9.8 * dt * 0.6; f.v.multiplyScalar(1 - dt * 0.8); f.o.scale.setScalar(0.5 + f.grow * Math.sqrt(k)); f.o.material.opacity = 0.9 * (1 - k * k); }
-    else if (f.kind === "column") { f.o.position.addScaledVector(f.v, dt); f.v.multiplyScalar(1 - dt * 0.15); f.o.scale.setScalar((f.base ?? 1) + f.grow * Math.sqrt(k)); f.o.material.opacity = f.a * Math.min(1, k * 10) * (1 - k); }
+    else if (f.kind === "column") { f.o.position.addScaledVector(f.v, dt); f.v.multiplyScalar(Math.max(0, 1 - dt * (f.drag || 0.15))); f.o.scale.setScalar((f.base ?? 1) + f.grow * Math.sqrt(k)); f.o.material.opacity = f.a * Math.min(1, k * 10) * (1 - k); }
   }
 }
 
@@ -521,10 +521,13 @@ export function rotorDust(at, k = 1, r = 7) {
 // a puff of thick smoke that climbs and spreads (burning wrecks put these out every few frames)
 // a vehicle's exhaust: a small puff that drifts up and spreads, darker and thicker on the throttle (up from the roof
 // for an M113, out low behind for a Humvee)
-export function exhaust(at, hard = 0.5, up = false) {
+// (dir: which way the pipe's end points, the puff blown out along it at first; it starts small, the pipe's width)
+export function exhaust(at, hard = 0.5, up = false, dir = null) {
   const m = new THREE.SpriteMaterial({ map: smokeTex, color: hard > 0.7 ? 0x3c3a38 : 0x77777a, transparent: true, opacity: 0, depthWrite: false });
-  const s = new THREE.Sprite(m); s.position.copy(at); s.scale.setScalar(0.25); s.material.rotation = Math.random() * 6; scene.add(s);
-  live.push({ o: s, t: 0, life: 1.2 + hard * 1.3, kind: "column", v: new THREE.Vector3((Math.random() - 0.5) * 0.5, (up ? 1.4 : 0.5) + Math.random() * 0.5, (Math.random() - 0.5) * 0.5), a: 0.18 + hard * 0.3, grow: 0.9 + hard * 1.6, base: 0.2 });
+  const s = new THREE.Sprite(m); s.position.copy(at); s.scale.setScalar(dir ? 0.14 : 0.25); s.material.rotation = Math.random() * 6; scene.add(s);
+  const v = new THREE.Vector3((Math.random() - 0.5) * 0.5, (up ? 1.4 : 0.5) + Math.random() * 0.5, (Math.random() - 0.5) * 0.5);
+  if (dir) v.addScaledVector(dir, 1.1 + hard * 1.6);
+  live.push({ o: s, t: 0, life: 1.2 + hard * 1.3, kind: "column", v, a: 0.18 + hard * 0.3, grow: 0.9 + hard * 1.6, base: dir ? 0.12 : 0.2, drag: dir ? 1.4 : 0 });
 }
 export function column(at, size = 1, life = 8, col = 0x3a3733) {
   const m = new THREE.SpriteMaterial({ map: smokeTex, color: col, transparent: true, opacity: 0, depthWrite: false });

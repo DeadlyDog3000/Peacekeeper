@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.92",
+  "date": "2026-12-14",
+  "title": "Exhaust from the pipe",
+  "notes": [
+   "A Humvee's and a pickup's exhaust now comes out of the end of the exhaust pipe at the back, under the right side. It used to puff from the other side",
+   "The smoke blows out of the pipe first, starting small, then drifts up and spreads",
+   "An M113's exhaust rises from the grille on the front right of her hull, where the real one's is"
+  ]
+ },
+ {
   "v": "0.3.91",
   "date": "2026-12-14",
   "title": "Beginner levels for solo",

@@ -191,7 +191,13 @@ export function car(k, fit, flag = OURS) {
   const tracks = k === "m113" ? ["TrackL", "TrackR"].map(nm => movingTrack(find(nm))).filter(Boolean) : null;
   // (the gunner up through the hatch or in the bed: his chest at the gun, so his head and shoulders are over it)
   const gp = at("Gunner"), ge = at("Gun_Elev"); gp.y = Math.max(gp.y, ge.y - 1.32);
-  return { g, kind: k, fit: f, wheels: W, wheelR: C0.r, mount: find("Gun_Mount"), elev: find("Gun_Elev"), muzzle: find(kn.muzzle) || find("Muzzle"), gunner: gp,
+  // (where her exhaust comes out, for drive.js's puffs: the open end of the model's pipe, blowing out along it — a
+  //  Humvee's and a pickup's at the back, under the right side; an M113's up through the grille on her front right)
+  let exhaust = null; { const ex = find("Exhaust"), gr = find("Grille");
+    if (ex) { const b = new THREE.Box3().setFromObject(ex), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), ax = sz.x > sz.z ? "x" : "z";
+      const s = Math.sign(c[ax]) || -1, p = c.clone(); p[ax] = s > 0 ? b.max[ax] : b.min[ax]; const d = new THREE.Vector3(); d[ax] = s; exhaust = { p, d }; }
+    else if (k === "m113" && gr) { const b = new THREE.Box3().setFromObject(gr), p = b.getCenter(new THREE.Vector3()); p.y = b.max.y; exhaust = { p, d: new THREE.Vector3(0, 1, 0.25).normalize() }; } }
+  return { g, kind: k, exhaust, fit: f, wheels: W, wheelR: C0.r, mount: find("Gun_Mount"), elev: find("Gun_Elev"), muzzle: find(kn.muzzle) || find("Muzzle"), gunner: gp,
     seats: C0.seats.map(n => at("Seat_" + n)), armoured: f.gun === "m2s" || f.gun === "mk19", hasGun: f.gun !== "none", tracks };
 }
 // the path the track runs round (m113.py's links(): (y, z) in Blender, its -y the nose), a link every 15 cm of it
