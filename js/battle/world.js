@@ -1423,6 +1423,74 @@ function shoulders(scene) {
     for (let i = 0; i < I.length; i += 3) { const zc = (p.getZ(I[i]) + p.getZ(I[i + 1]) + p.getZ(I[i + 2])) / 3; if (inTown(zc) && zc > TOWN_Z0 + 1 && zc < TOWN_Z1 - 1) continue; if (WATER && Math.abs(zc - WATER.z) < WATER.w + 3) continue; keep.push(I[i], I[i + 1], I[i + 2]); }
     if (!keep.length) continue; g.setIndex(keep); const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.name = "shoulder"; scene.add(mesh); }
 }
+// ---- footpaths: from the step outside every door to the road or the lane, the way a man would walk it — out by the
+// garden's gate, round the shed — trodden earth in the east, packed sand and grit in Yemen; laid once the world's built,
+// along the routes the men's own pathfinder makes (nav.js, passed in: it reads this module)
+let PATH_MAT = null;
+function pathMat() {
+  if (PATH_MAT) return PATH_MAT;
+  const W = 128, H = 256, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d"), r = mulberry((TH.seed || 1) * 13 + 5), im = c.createImageData(W, H), d = im.data;
+  const base = ME ? [176, 152, 118] : [104, 88, 66], pal = ME ? [[150, 128, 100], [196, 176, 146], [128, 112, 92]] : [[82, 70, 54], [128, 112, 90], [96, 92, 84]];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = x / (W - 1), k = (y * W + x) * 4;
+    // (worn hardest down the middle; the edge broken up, the grass coming in over it)
+    const edge = Math.min(u, 1 - u), n = (Math.sin(y * 0.21 + x * 0.05) + Math.sin(y * 0.047 + 2.1) * 1.6) * 0.035 + (r() - 0.5) * 0.06;
+    const a = Math.max(0, Math.min(1, (edge - 0.06 + n) / 0.2));
+    let col = base; const q = r(); if (q < 0.05) col = pal[1]; else if (q < 0.1) col = pal[0]; else if (q < 0.13) col = pal[2];
+    const v = 0.88 + r() * 0.24 - (1 - Math.min(1, edge * 3)) * 0.1;
+    d[k] = col[0] * v; d[k + 1] = col[1] * v; d[k + 2] = col[2] * v; d[k + 3] = a * 255; }
+  c.putImageData(im, 0, 0);
+  // (a few stones and pebbles trodden in)
+  for (let i = 0; i < 90; i++) { const x = W * (0.15 + r() * 0.7), y = r() * H, s = 0.8 + r() * 2.2, g = ME ? 200 - r() * 50 : 140 - r() * 50; c.fillStyle = `rgb(${g},${g - 6},${g - 14})`; c.beginPath(); c.ellipse(x, y, s, s * (0.6 + r() * 0.4), r() * 3, 0, 7); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return PATH_MAT = new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.08, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+}
+// (how far a point is from the road's or the lane's hard surface: below 0, on it)
+const surfD = (x, z) => Math.min(Math.abs(x - roadX(z)) - (inTown(z) ? PAVE_HW : ROAD_HW), LANES.length ? laneD(x, z) : 1e9);
+export const PATHS = [];
+export function layPaths(scene, findPath) {
+  PATHS.length = 0;
+  const doors = [];
+  for (const F of [...(HOUSES || []), ...INTERIORS]) { const o = F && F.dout; if (!o || F.earth || doors.some(p => p.distanceTo(o) < 0.6)) continue;
+    const g = height(o.x, o.z); if (Math.abs(o.y - g) > 0.8) continue;                 // (a door up a stair: the stair's foot has its own)
+    if (INTERIORS.some(H => H !== F && houseAt(o) === H)) continue;                     // (a door into another room)
+    if (Math.abs(o.x - BASE.x) < BASE.hw + 2 && Math.abs(o.z - BASE.z) < BASE.hd + 2) continue;
+    if (surfD(o.x, o.z) < 1.2) continue; doors.push(o); }
+  const pos = [], uv = [], idx = [], HW = 0.7;
+  for (const o of doors) {
+    // (the nearest bit of road or lane: across to the road's edge at his z, or up or down to the lane at his x)
+    const cands = []; for (const sd of [-1, 1]) { const z = o.z, x = roadX(z) + sd * ((inTown(z) ? PAVE_HW : ROAD_HW) - 0.3); cands.push(new THREE.Vector3(x, 0, z)); }
+    for (const l of LANES) { const x = Math.max(l.x0, Math.min(l.x1, o.x)), lz = laneZ(l, x); for (const sd of [-1, 1]) cands.push(new THREE.Vector3(x, 0, lz + sd * (l.hw - 0.3))); }
+    cands.sort((a, b) => a.distanceTo(o) - b.distanceTo(o));
+    const to = cands[0]; if (to.distanceTo(o) > 140) continue; to.y = height(to.x, to.z);
+    const route = findPath(o, to, 60000); if (!route || !route.length || route[route.length - 1].distanceTo(to) > 3) continue;
+    // (densified, a step at a time, and the corners eased so it bends as a trodden path does)
+    let P = [o.clone(), ...route.map(p => p.clone())], Q = [];
+    for (let k = 0; k < 2; k++) { Q = [P[0]]; for (let i = 0; i < P.length - 1; i++) { Q.push(P[i].clone().lerp(P[i + 1], 0.25), P[i].clone().lerp(P[i + 1], 0.75)); } Q.push(P[P.length - 1]); P = Q; }
+    const D = [P[0]]; for (let i = 1; i < P.length; i++) { const a = D[D.length - 1], b = P[i], n = Math.ceil(a.distanceTo(b) / 0.6); for (let s = 1; s <= n; s++) D.push(a.clone().lerp(b, s / n)); }
+    // (it stops at the hard surface's edge, a little onto it)
+    let end = D.length; for (let i = 3; i < D.length; i++) if (surfD(D[i].x, D[i].z) < -0.25) { end = i + 1; break; }
+    const pts = D.slice(0, end); if (pts.length < 3) continue; PATHS.push(pts);
+    let v = 0; const b0 = pos.length / 3;
+    for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[Math.min(pts.length - 1, i + 1)], m = pts[Math.max(0, i - 1)], dx = q.x - m.x, dz = q.z - m.z, L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L;
+      if (i) v += p.distanceTo(pts[i - 1]) / 2.4;
+      for (const s of [-1, 1]) { const x = p.x + nx * HW * s, z = p.z + nz * HW * s; pos.push(x, height(x, z) + 0.035, z); uv.push(s < 0 ? 0 : 1, v); } }
+    for (let i = 0; i < pts.length - 1; i++) { const a = b0 + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  if (!idx.length) return 0;
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  // (facing up whichever way the strip was wound: a path seen from above)
+  { const nr = g.attributes.normal; let up = 0; for (let i = 0; i < nr.count; i++) up += nr.getY(i); if (up < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } g.setIndex(idx); g.computeVertexNormals(); } }
+  const m = new THREE.Mesh(g, pathMat()); m.receiveShadow = true; m.name = "footpaths"; m.renderOrder = 1; scene.add(m);
+  // (no grass growing on them: the tufts within a step of a path left out)
+  const cell = new Map(), key = (x, z) => Math.floor(x / 2) + "," + Math.floor(z / 2);
+  for (const pts of PATHS) for (const p of pts) { const k = key(p.x, p.z); (cell.get(k) || cell.set(k, []).get(k)).push(p); }
+  const near = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const L = cell.get(key(x + i * 2, z + j * 2)); if (L) for (const p of L) if ((p.x - x) ** 2 + (p.z - z) ** 2 < 0.95 * 0.95) return true; } return false; };
+  const gm = scene.userData.grassMat, M4 = new THREE.Matrix4(), Z = new THREE.Matrix4().makeScale(0, 0, 0), v3 = new THREE.Vector3();
+  scene.traverse(o => { if (!o.isInstancedMesh || o.material !== gm) return; let n = 0;
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M4); v3.setFromMatrixPosition(M4); if (near(v3.x, v3.z)) { o.setMatrixAt(i, Z); n++; } }
+    if (n) o.instanceMatrix.needsUpdate = true; });
+  return PATHS.length;
+}
 // the crossing's sign: a blue square, the white triangle in it, a man walking over the stripes
 let CROSS_SIGN = null;
 function crossSign() {

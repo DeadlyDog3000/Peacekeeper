@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.82",
+  "date": "2026-12-13",
+  "title": "Footpaths, and enemies who keep shooting",
+  "notes": [
+   "Every building in a town now has a footpath to the road or the lane: out through the garden gate, round the shed, worn into the ground the way people walk it. Trodden earth in Ukraine, packed sand in Yemen, and no grass growing on them",
+   "Enemies in cover keep up their fire: back up from behind the wall, they're on you again almost at once, they stay up longer, and down behind cover they keep their rifle pointed where they last saw you",
+   "To fire, an enemy now rises far enough to be shot back: no more firing over a low wall with only the top of his head showing. Your squad still fires from one knee behind low walls"
+  ]
+ },
+ {
   "v": "0.3.81",
   "date": "2026-12-13",
   "title": "Fighting from cover",

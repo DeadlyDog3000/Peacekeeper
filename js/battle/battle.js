@@ -15,9 +15,9 @@ import "../rk/aaa.js";
 import { setRenderer } from "../rk/core.js";
 import { post, renderFrame } from "../rk/post.js";
 import { TH } from "./theatre.js";
-import { route, navFrame } from "./nav.js";
+import { route, navFrame, findPath } from "./nav.js";
 import { wheel, ICON } from "./radial.js";
-import { buildWorld, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound, DEFENDING, groundAt, lodWorld, onlyNear, flatLights } from "./world.js";
+import { buildWorld, layPaths, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound, DEFENDING, groundAt, lodWorld, onlyNear, flatLights } from "./world.js";
 import { loadOperatorAssets, operatorTemplate, Operator } from "../operator.js";
 import { GFX } from "../gfx.js";
 import * as C from "../campaign.js";
@@ -118,6 +118,8 @@ async function start() {
   addEventListener("resize", resize); resize();
   const sounds = FX.loadSounds();
   ({ sun } = await buildWorld(scene, renderer, ld));
+  // (a footpath from every door to the road or the lane, worn along the way a man walks it: nav.js's routes)
+  layPaths(scene, findPath);
   FX.initFx(scene, camera, height);
   ld(0.6, "LOADING OPERATORS");
   await loadOperatorAssets();
@@ -568,7 +570,7 @@ function think(u, dt) {
       if (d > 70 && o.crouch && o.speed < 0.5 && Math.random() < 0.6) continue;
       if (o.prone && d > 30 && Math.random() < (o.speed < 0.3 ? 0.85 : 0.6)) continue;   // (flat in the grass: hard to pick out)
       if (visible(u, o)) { best = o; bd = d; } }
-    if (best && best !== A.target) { A.react = ((u.team === "red" ? 0.6 : 0.35) + Math.random() * 0.6 + bd / 200) * (u.ms ? u.ms.react : 1) + (A.sniper ? 2.5 : 0); A.burst = 0; }
+    if (best && best !== A.target) { A.react = best === A.foe && S.time - A.foeT < 8 ? 0.1 + Math.random() * 0.15 : ((u.team === "red" ? 0.6 : 0.35) + Math.random() * 0.6 + bd / 200) * (u.ms ? u.ms.react : 1) + (A.sniper ? 2.5 : 0); A.burst = 0; }
     if (best) { A.lastSeen = best.pos.clone(); A.alert = Math.max(A.alert, 15); A.foe = best; A.foeT = S.time;
       // (the compound doesn't know you're here yet: the man who sees you goes for his radio, intel.js)
       if (u.team === "red" && !S.alarm) radioStart(u); }
@@ -712,7 +714,8 @@ function think(u, dt) {
     const c = S.sq.fireAt, to = c.clone().sub(u.eye), want = Math.atan2(to.x, to.z); turnTo(u, want, dt * 6); u.pitch = Math.atan2(to.y, Math.hypot(to.x, to.z));
     if (u.mag <= 0 && u.reload <= 0) { u.reload = u.gun.reload + 0.2; u.op.reload(u.reload); FX.reloadSound(u.pos, u.gun.kind, u.reload); CO.say(u, "reload", 0.6); }
     A.gap -= dt; if (A.gap <= 0 && u.cool <= 0 && Math.abs(angDiff(u.yaw, want)) < 0.15 && fire(u, c.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 1.2, (Math.random() - 0.5) * 3)), 0.02)) { if (Math.random() < 0.3) A.gap = 0.4 + Math.random() * 0.6; }
-  } else { u.pitch *= 0.95; }
+  } else if (A.foe && A.foe.alive && A.lastSeen && S.time - A.foeT < 8) { const to = A.lastSeen.clone().sub(u.pos); turnTo(u, Math.atan2(to.x, to.z), dt * 6); u.pitch *= 0.95; }
+  else { u.pitch *= 0.95; }
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 // (eased, and no faster than a man turns: about seven radians a second, so a new direction never snaps him round)
@@ -769,11 +772,11 @@ function peekState(u, T, dt) {
     if (!A.covOk && !A.peekAt && u.speed < 0.5 && u.team === "red") { A.duck = duckSpot(u, fe); if (A.duck) A.peekAt = u.pos.clone(); } }
   if (!A.covOk && !A.duck) { A.up = true; A.peekGo = null; return null; }
   // (a wall he can fire over on one knee: he stays down behind it and fires from there)
-  if (A.covOk && A.lowOk) { A.up = true; A.peekGo = null; return true; }
+  if (A.covOk && A.lowOk && u.team === "blue") { A.up = true; A.peekGo = null; return true; }
   A.peekT = (A.peekT || 0) - dt;
   if (u.reload > 0 && A.up) { A.up = false; A.peekT = Math.max(A.peekT, u.reload + 0.3); }
   if (A.up && T) A.upSaw = true;
-  if (A.peekT <= 0) { A.up = !A.up; A.peekT = A.up ? 1.6 + Math.random() * 1.8 : 0.9 + Math.random() * 1.3 + (A.suppress > 0 ? 1.4 : 0);
+  if (A.peekT <= 0) { A.up = !A.up; A.peekT = A.up ? 2.4 + Math.random() * 1.8 : 0.8 + Math.random() * 0.8 + (A.suppress > 0 ? 1.0 : 0); if (A.up) A.think = Math.min(A.think, 0.2);
     // (twice up and nobody to be seen from here: a hostile goes to somewhere he can fight from)
     if (!A.up) { A.blindUps = A.upSaw ? 0 : (A.blindUps || 0) + 1; A.upSaw = false;
       if (A.blindUps >= 2 && u.team === "red" && !A.perch) { A.blindUps = 0; A.leave = u.pos.clone(); A.leaveT = S.time; A.goalT = 0; } } }
