@@ -1324,7 +1324,7 @@ function frame() {
     threatUpdate(dt); DO.update(dt); MI.missionUpdate(dt, IN, IN.aim && VIEW.aimK > 0.5); MI.guestStep(dt);
   } else if (COOP) coopUpdate(dt);   // (before the host deploys: still in touch, each other's men where they stand)
   for (const u of units) { if (u.alive || u.isPlayer) { u.op.yaw = u.yaw; u.op.pitch = u.pitch; } if (u.alive) u.op.update(run ? dt : 0); }
-  if (player) { placeCamera(dt); updateLaser(); updateLamp(dt); scopeView(dt); if (pilotActive()) { pilotCamera(camera); player.op.hideHead = false; } if (driving()) driveCamera(camera, dt, IN); }
+  if (player) { placeCamera(dt); redLineFrame(); updateLaser(); updateLamp(dt); scopeView(dt); if (pilotActive()) { pilotCamera(camera); player.op.hideHead = false; } if (driving()) driveCamera(camera, dt, IN); }
   // (the battle over: the camera pulls away from you and drifts round, slowly, over the field)
   if (S.outro && player) { const O = S.outro; O.t += STEP_DT || Math.min(0.05, dt);
     const k = 1 - Math.exp(-O.t * 0.6), a = O.yaw + Math.PI * 0.85 + O.t * 0.05, r = 2.5 + k * 7, h = 1.3 + k * (player.alive ? 2.6 : 5.5);
@@ -1363,9 +1363,39 @@ function hud() {
   $("compass").style.backgroundImage = `url(${cv.toDataURL()})`;
   updateHud();
 }
+// the last of them: once no more are coming and five or fewer are left, each is drawn edged in red, and seen as a red
+// shape through the walls, so the fight doesn't end in a search for the one hiding in a shed
+const RL = {};
+function redMats() {
+  if (RL.o) return RL;
+  RL.o = new THREE.MeshBasicMaterial({ color: 0xff2414, side: THREE.BackSide, fog: false });
+  RL.o.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace("#include <skinning_vertex>", "#include <skinning_vertex>\n  transformed += normalize(objectNormal) * 0.028;"); };
+  RL.o.customProgramCacheKey = () => "redline";
+  RL.x = new THREE.MeshBasicMaterial({ color: 0xff2414, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false, fog: false });
+  return RL;
+}
+function redLine(u) {
+  const M = redMats(), L = { hull: [], xray: [], seen: true, t: 0 }, sk = (g, mat, list, ro) => { const m = new THREE.SkinnedMesh(g, mat); m.bind(u.op.one.far[0].skeleton, u.op.one.far[0].bindMatrix); m.frustumCulled = false; m.castShadow = m.receiveShadow = false; m.renderOrder = ro; m.name = "redline"; u.op.one.far[0].parent.add(m); list.push(m); return m; };
+  // (the edge: his whole kit, a little fatter, its inside faces in red behind him; the shape through walls: his plain far-off figure)
+  for (const f of u.op.one.full) if (f.near >= 3 && f.geometry.attributes.normal) sk(f.geometry, M.o, L.hull, 0);
+  for (const f of u.op.one.far) if (f.mid && f.mid.attributes.normal) sk(f.mid, M.x, L.xray, 990).visible = false;
+  return L;
+}
+function outlineLast(red) {
+  const last = ORDER.kind === "defend" ? !!S.wave3 : ORDER.kind === "raid" || ORDER.kind === "hvt" ? true : !!S.wave2, want = last && red > 0 && red <= 5;
+  for (const u of units) { const on = want && u.team === "red" && u.alive && !u.captive && !!(u.op && u.op.one && u.op.one.far.length);
+    if (on && !u.redLine) u.redLine = redLine(u); else if (!on && u.redLine) { for (const m of [...u.redLine.hull, ...u.redLine.xray]) m.removeFromParent(); u.redLine = null; } }
+}
+// (each frame: the red shape shown only while a wall or the ground is between the eye and him)
+const _rl = new THREE.Vector3();
+function redLineFrame() {
+  for (const u of units) { const L = u.redLine; if (!L) continue; if ((L.t -= 1) > 0) continue; L.t = 6;
+    let seen = false; for (const hy of [1.55, 1.1, 0.5]) { _rl.set(u.pos.x, u.pos.y + (u.prone ? 0.3 : hy), u.pos.z).sub(camera.position); const d = _rl.length(); _rl.normalize(); if (!cast(camera.position, _rl, d - 0.3, player, false).point) { seen = true; break; } }
+    for (const m of L.xray) m.visible = !seen; }
+}
 function updateHud() {
   if (!player) return;
-  const red = units.filter(u => u.team === "red" && u.alive && !u.captive).length;
+  const red = units.filter(u => u.team === "red" && u.alive && !u.captive).length; outlineLast(red);
   const mt = MI.missionText(), ti = MI.missionTitle(); if (ti && $("obj").textContent !== ti) $("obj").textContent = ti;
   $("objSub").textContent = mt ? mt : ORDER.kind === "raid" ? (S.cache && S.cache.gone ? "CACHE DESTROYED" : S.cache && S.cache.fuse ? `CHARGE · ${Math.ceil(S.cache.fuse)}` : `FIND THE CACHE · HOSTILES: ${red}`)
     : ORDER.kind === "hvt" ? (S.hvt && S.hvt.alive ? `THE COMMANDER IS ALIVE · HOSTILES: ${red}` : "TARGET DOWN")

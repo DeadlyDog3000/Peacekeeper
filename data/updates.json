@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.80",
+  "date": "2026-12-13",
+  "title": "The last five, in red",
+  "notes": [
+   "At the end of a battle, once no more enemies are coming and five or fewer are left, each one is outlined in red. In plain sight you see a red edge round them; behind a wall or inside a house you see their red shape through it, so the fight doesn't end in a search for the last man hiding in a shed",
+   "No more bullet holes painted on the walls of houses"
+  ]
+ },
+ {
   "v": "0.3.79",
   "date": "2026-12-13",
   "title": "Fixes from a playthrough",

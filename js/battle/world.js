@@ -597,11 +597,8 @@ function decor(g, w, d, h, ruined, wins) {
       for (let i = 0; i < 6; i++) add(g, boxGeo(0.72 - i * 0.07, 0.018, 0.018), TRIM.metal, ax, top, -0.6 + i * 0.24); }
     if (!ruined && rng() < 0.38) dishAt(g, w / 2 - 0.75, h - 0.55, d / 2 + 0.02, 0.32);
   } else if (!ruined) { const n = rng() < 0.6 ? 1 + Math.floor(rng() * 2) : 0; for (let i = 0; i < n; i++) dishAt(g, R(-w / 2 + 0.9, -w / 2 + w * 0.4), h + 0.24 + 0.5, -d / 2 + 0.5, 0.4); }
-  const soot = DECAL.soot || (DECAL.soot = decalMat(sootTex())), pock = DECAL.pock || (DECAL.pock = decalMat(pockTex()));
+  const soot = DECAL.soot || (DECAL.soot = decalMat(sootTex()));
   if (ruined) for (const s of [-1, 1]) for (const wx of wins(s)) if (rng() < 0.6) { const p = add(g, new THREE.PlaneGeometry(1.7, 1.4), soot, wx + R(-0.08, 0.08), h * 0.55 + 0.6, s * (d / 2 + 0.025)); if (s < 0) p.rotation.y = Math.PI; p.castShadow = p.receiveShadow = false; }
-  const k = ruined ? 3 : rng() < 0.35 + TH.ruin ? 1 + Math.floor(rng() * 2) : 0;
-  for (let i = 0; i < k; i++) { const s = rng() < 0.5 ? -1 : 1, sz = R(1.0, 1.9), p = add(g, new THREE.PlaneGeometry(sz, sz), pock, R(-w / 2 + 0.9, w / 2 - 0.9), R(0.9, h - 0.7), s * (d / 2 + 0.03));
-    p.rotation.set(0, s < 0 ? Math.PI : 0, R(0, 6.28)); p.castShadow = p.receiveShadow = false; }
 }
 function window_(g, x, y, z, s, fr) {
   const W = 1.1, H = 1.25, t = 0.08;
