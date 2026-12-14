@@ -36,7 +36,11 @@ async function call(path, body, ms = 4000) {
   catch { return null; } finally { clearTimeout(t); }
 }
 export const getWar = () => testing ? Promise.resolve(lastWar()) : call("/pk/war" + FQ);
-export const beat = () => testing ? Promise.resolve(null) : call("/pk/beat", { id: myId, front: FRONT_ID });
+// (with where it's from, the menu or a battle, the kind of computer and the game's version: for the play counts, kept
+// only as sums)
+const PLAT = location.protocol === "app:" ? (/Mac/.test(navigator.userAgent) ? "mac" : /Windows/.test(navigator.userAgent) ? "windows" : "linux") : "browser";
+let VER = null; const ver = () => VER || (VER = fetch(new URL("../data/updates.json", import.meta.url)).then(r => r.json()).then(L => L[0].v).catch(() => null));
+export const beat = (where = "menu") => testing ? Promise.resolve(null) : ver().then(v => call("/pk/beat", { id: myId, front: FRONT_ID, where, plat: PLAT, v }));
 // (a battle's end that didn't reach the server — the network down as it ended — is kept and sent again, so a town won is
 // never lost on the way; kept for an hour at most, the life of a battle)
 const OWED = "peacekeeper.owed";
@@ -61,7 +65,9 @@ export async function deployTo(point) {
 }
 // a beat now and every minute while this page is open
 // (every fifteen seconds: the war's clocks run in minutes)
-export function keepBeating(onWar) { const go = () => payDebts().then(beat).then(w => w && onWar && onWar(w)); go(); return setInterval(go, 15e3); }
+// (a battle says it's there too, every half minute, so time in battles is counted; it doesn't need the war back)
+export function battleBeating() { const go = () => beat("battle"); go(); return setInterval(go, 30e3); }
+export function keepBeating(onWar) { const go = () => payDebts().then(() => beat("menu")).then(w => w && onWar && onWar(w)); go(); return setInterval(go, 15e3); }
 
 // ---- co-op: a room on the server. The host's battle is the real one; it sends, the guests listen and send back their
 // own man. on(type, fn) for messages; send(obj) to the other side (the host may give `to` for one guest)

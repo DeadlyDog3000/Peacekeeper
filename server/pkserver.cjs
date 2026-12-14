@@ -5,8 +5,9 @@
 //   GET  /pk/war            the war town by town: who holds each (points), the battles under way there (ops: an
 //                           enemy assault holding out or calling for help, or an attack of ours), the server's clock,
 //                           how many are in the theatre, which war this is and how the last ended
-//   POST /pk/beat           {id}: a player in the menu or a battle says it's there (a random id made by the game,
-//                           forgotten two minutes after the last beat); answers with the war
+//   POST /pk/beat           {id, where, plat, v}: a player in the menu or a battle says it's there (a random id made by
+//                           the game, forgotten two minutes after the last beat; counted in stats.json, scrambled);
+//                           answers with the war
 //   POST /pk/deploy         {id, point}: into the battle at a town: defending it (an assault past its garrison's two
 //                           minutes), or attacking it (theirs, beside ours: the town goes gray until the battle ends).
 //                           Everyone who deploys to the same town fights the same battle: the answer is its co-op
@@ -28,8 +29,10 @@
 // goes again. A battle can still be fought and won while it's still.
 // The rules are js/war.js's (the game's solo war runs on them too); the towns are data/points.json.
 //
-// What it keeps: who holds each town and the battles under way (war.json beside it). Nothing about anyone: the beat
-// ids live in memory for two minutes, the addresses for the minute between results.
+// What it keeps: who holds each town and the battles under way (war.json beside it). The beat ids live in memory for
+// two minutes, the addresses for the minute between results. stats.json: the play counts for the studio's panel (below,
+// "the numbers"): each install only by a salted one-way scramble of its id, with its days, time played, platform, version.
+//   GET  /pk/stats          those numbers, summed: with the panel's key only (Authorization: Bearer KEY)
 // friends.json: for each friend code, the callsign last used with it, its friends' codes and the requests waiting
 // for it, and the day it was last seen (a code not seen for a year, with no friends, is forgotten). The chat isn't kept.
 "use strict";
@@ -137,11 +140,13 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x"), p = url.pathname;
   if (req.method === "OPTIONS") return send(res, 204, {});
   try {
+    if (p === "/pk/stats" && req.method === "GET") { const k = statsKey(), a = Buffer.from(String(req.headers.authorization || "").replace(/^Bearer /, "")), e = Buffer.from(k);
+      return k.length >= 24 && a.length === e.length && crypto.timingSafeEqual(a, e) ? send(res, 200, stats()) : send(res, 403, { error: "no" }); }
     if (p === "/pk/war" && req.method === "GET") { const Fr = frontOf(url.searchParams.get("front")); return Fr ? send(res, 200, war(Fr)) : send(res, 404, { error: "no such front" }); }
     const b = req.method === "POST" ? await body(req) : {}, Fr = frontOf(typeof b.front === "string" ? b.front : null);
     if (!Fr) return send(res, 404, { error: "no such front" });
     const WAR = Fr.WAR, BY = Fr.BY;
-    if (p === "/pk/beat" && req.method === "POST") { if (ID.test(b.id || "")) BEATS.set(b.id, { t: Date.now(), f: Fr.key }); return send(res, 200, war(Fr)); }
+    if (p === "/pk/beat" && req.method === "POST") { if (ID.test(b.id || "")) { BEATS.set(b.id, { t: Date.now(), f: Fr.key }); played(b.id, b.where, b.plat, b.v); } return send(res, 200, war(Fr)); }
     if (p === "/pk/deploy" && req.method === "POST") {
       const id = b.point, now = Date.now();
       if (!BY[id] || !ID.test(b.id || "")) return send(res, 400, { error: "bad deploy" });
@@ -311,5 +316,48 @@ function upgrade(req, socket) {
   return new Sock(socket);
 }
 
+// ---------------------------------------------------------------------------------------------------- the numbers
+// Counts for the studio's own admin panel, and nothing else: how many play, how long and on what. Each install is kept
+// under a one-way scramble of its random id (salted, so the stored value can't be matched to the id, the friend code or
+// anything a player sees): the first and last day it played, its total time, and the platform and version it last
+// played on. Each day keeps only sums: players, new players, time played (in battles and in all), sessions and battles.
+// GET /pk/stats answers only with the panel's key (PK_STATS_KEY, or stats.key beside this file) and only with sums.
+const TFILE = path.join(__dirname, "stats.json"), STZ = "America/Chicago";
+let ST = { since: null, salt: crypto.randomBytes(16).toString("hex"), p: {}, d: {}, m: {} };
+try { ST = { ...ST, ...JSON.parse(fs.readFileSync(TFILE, "utf8")) }; } catch {}
+let tdirty = true;
+const tsave = () => { if (!tdirty) return; tdirty = false; fs.writeFile(TFILE + ".tmp", JSON.stringify(ST), e => { if (!e) fs.rename(TFILE + ".tmp", TFILE, () => {}); }); };
+setInterval(tsave, 60e3);
+const dayOf = t => new Intl.DateTimeFormat("en-CA", { timeZone: STZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+const SESS = new Map();   // (in memory: an install's last beat and where it was, so time is counted between beats)
+const PLATS = ["mac", "windows", "linux", "browser"], cleanV = v => /^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(String(v || "")) ? v : null;
+function played(id, where, plat, v) {
+  const now = Date.now(), d = dayOf(now), m = d.slice(0, 7), h = crypto.createHash("sha256").update(ST.salt + id).digest("hex").slice(0, 20);
+  const D = ST.d[d] || (ST.d[d] = { n: 0, new: 0, s: 0, bs: 0, ses: 0, b: 0 }), M = ST.m[m] || (ST.m[m] = { n: 0, new: 0, s: 0 });
+  let P = ST.p[h]; if (!ST.since) ST.since = d;
+  if (!P) { P = ST.p[h] = { f: d, l: null, lm: null, s: 0 }; D.new++; M.new++; }
+  if (P.l !== d) { P.l = d; D.n++; } if (P.lm !== m) { P.lm = m; M.n++; }
+  if (PLATS.includes(plat)) P.pl = plat; const cv = cleanV(v); if (cv) P.v = cv;
+  const S = SESS.get(h), gap = S ? (now - S.t) / 1000 : Infinity;
+  if (gap <= 75) { D.s += gap; M.s += gap; P.s += gap; if (where === "battle" && S.w === "battle") D.bs += gap; }
+  else D.ses++;
+  if (where === "battle" && (!S || S.w !== "battle" || gap > 75)) D.b++;
+  SESS.set(h, { t: now, w: where === "battle" ? "battle" : "menu" }); tdirty = true;
+}
+setInterval(() => { const now = Date.now(); for (const [k, s] of SESS) if (now - s.t > 120e3) SESS.delete(k); }, 60e3);
+const statsKey = () => process.env.PK_STATS_KEY || (() => { try { return fs.readFileSync(path.join(__dirname, "stats.key"), "utf8").trim(); } catch { return ""; } })();
+function stats() {
+  const now = Date.now(), d0 = dayOf(now), ago = n => dayOf(now - n * 864e5), wk = ago(6), mo = ago(29);
+  let total = 0, a7 = 0, a30 = 0, secs = 0; const plat = {}, ver = {}, back = { once: 0, twoDays: 0, week: 0 };
+  for (const h in ST.p) { const P = ST.p[h]; total++; secs += P.s;
+    if (P.l >= wk) a7++;
+    if (P.l >= mo) { a30++; plat[P.pl || "unknown"] = (plat[P.pl || "unknown"] || 0) + 1; ver[P.v || "unknown"] = (ver[P.v || "unknown"] || 0) + 1; }
+    // (came back: played on a later day than the first; the share of players who did, of those who started over a week ago)
+    if (P.f <= ago(7)) { back.once++; if (P.l > P.f) back.twoDays++; if (P.l >= dayOf(Date.parse(P.f + "T12:00:00Z") + 7 * 864e5)) back.week++; } }
+  const days = Object.keys(ST.d).sort().slice(-120).map(d => ({ d, ...ST.d[d], s: Math.round(ST.d[d].s), bs: Math.round(ST.d[d].bs) }));
+  const months = Object.keys(ST.m).sort().map(m => ({ m, ...ST.m[m], s: Math.round(ST.m[m].s) }));
+  return { at: now, since: ST.since, today: d0, total, a1: (ST.d[d0] || {}).n || 0, a7, a30, secs: Math.round(secs), plat, ver, back, days, months };
+}
+
 server.listen(PORT, "127.0.0.1", () => console.log(`peacekeeper server on ${PORT}`));
-process.on("SIGTERM", () => { for (const k in FRONTS) FRONTS[k].dirty = true; saveAll(); sdirty = true; ssave(); setTimeout(() => process.exit(0), 300); });
+process.on("SIGTERM", () => { for (const k in FRONTS) FRONTS[k].dirty = true; saveAll(); sdirty = true; ssave(); tdirty = true; tsave(); setTimeout(() => process.exit(0), 300); });

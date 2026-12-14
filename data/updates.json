@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.86",
+  "date": "2026-12-14",
+  "title": "Counting who plays",
+  "notes": [
+   "Battles now tell the server they're there too, as the menu always has, so players in a battle count as in the theatre",
+   "The server keeps anonymous play counts for the studio: how many play each day and month and for how long, on which platform and version. Each install is kept only as a scrambled number, never its id, and nothing about who you are"
+  ]
+ },
+ {
   "v": "0.3.85",
   "date": "2026-12-14",
   "title": "Story: Operation Nightingale",
