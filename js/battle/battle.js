@@ -557,6 +557,7 @@ function think(u, dt) {
   const A = u.ai, enemies = u.unarmed ? [] : units.filter(o => o.alive && o.team !== u.team && !o.captive && (!o.aboard || o.isPlayer));
   if (u.team === "blue" && !u.unarmed) for (const T of TARGETS) if (T.alive && T.air && T.team !== "blue") enemies.push(T);
   A.alert = Math.max(0, A.alert - dt); A.suppress = Math.max(0, (A.suppress || 0) - dt);
+  const c0 = u.crouch;
   A.think -= dt;
   if (A.think <= 0) {
     A.think = 0.25 + Math.random() * 0.15;
@@ -664,9 +665,11 @@ function think(u, dt) {
     if (A.goal) { const gd = A.goal.distanceTo(u.pos); if (gd < A.gBest - 0.5) { A.gBest = gd; A.gProg = S.time; }
       else if (S.time - A.gProg > 3) { (A.bad = (A.bad || []).slice(-3)).push(A.goal.clone()); A.badT = S.time; A.goal = null; A.goalT = Math.min(A.goalT, 0.4); } }
     if (A.goal && A.goal.distanceTo(u.pos) > 1) { goal = A.goal; run = true; A.up = true; } else { A.goal = null; const pk = peekState(u, T, dt);
-      u.crouch = pk !== null ? pk : !!COVER.find(c => c.low && c.p.distanceTo(u.pos) < 1.5) || (!!T && Math.random() < 0.002 ? !u.crouch : u.crouch);
+      u.crouch = pk !== null ? pk : !!COVER.find(c => c.low && c.p.distanceTo(u.pos) < 1.5) || u.crouch;
       if (A.peekGo && A.peekGo.distanceTo(u.pos) > 0.3) { goal = A.peekGo; run = false; } }
   }
+  // (once he's gone down or come up he stays so a while: no bobbing, unless he's off at a run)
+  if (u.crouch !== c0) { if (S.time - (A.postAt ?? -9) < 1.8 && !run) u.crouch = c0; else A.postAt = S.time; }
   // moving
   let f = 0, s = 0;
   // (by the door or the gate if it's that way, and round whatever stands between: nav.js)
@@ -767,7 +770,8 @@ function peekState(u, T, dt) {
   const fe = foe && foe.eye ? foe.eye : !foe && A.alert > 0 && A.heard ? _fe.copy(A.heard).setY(A.heard.y + 1.5) : null;
   if (!fe || A.sniper || A.gunner) { A.up = true; A.peekGo = null; return null; }
   if (A.peekAt && u.pos.distanceTo(A.peekAt) > 2.5) { A.peekAt = null; A.duck = null; A.peekGo = null; }
-  A.covT = (A.covT || 0) - dt; if (A.covT <= 0) { A.covT = 1.2; const at = A.peekAt || u.pos; A.covOk = shelteredAt(at, fe); A.lowOk = A.covOk && firesFrom(at, fe, 1.05);
+  A.covT = (A.covT || 0) - dt; if (A.covT <= 0) { A.covT = 1.2; const at = A.peekAt || u.pos, ok = shelteredAt(at, fe), lo = ok && firesFrom(at, fe, 1.05);
+    if (A.covOk === undefined || (ok === A.covNew && lo === A.lowNew)) { A.covOk = ok; A.lowOk = lo; } A.covNew = ok; A.lowNew = lo;
     // (nothing to crouch behind where he fires from: a step to the side behind the wall, or back into the room, to duck into)
     if (!A.covOk && !A.peekAt && u.speed < 0.5 && u.team === "red") { A.duck = duckSpot(u, fe); if (A.duck) A.peekAt = u.pos.clone(); } }
   if (!A.covOk && !A.duck) { A.up = true; A.peekGo = null; return null; }
@@ -776,7 +780,7 @@ function peekState(u, T, dt) {
   A.peekT = (A.peekT || 0) - dt;
   if (u.reload > 0 && A.up) { A.up = false; A.peekT = Math.max(A.peekT, u.reload + 0.3); }
   if (A.up && T) A.upSaw = true;
-  if (A.peekT <= 0) { A.up = !A.up; A.peekT = A.up ? 2.4 + Math.random() * 1.8 : 0.8 + Math.random() * 0.8 + (A.suppress > 0 ? 1.0 : 0); if (A.up) A.think = Math.min(A.think, 0.2);
+  if (A.peekT <= 0) { A.up = !A.up; A.peekT = A.up ? 3.6 + Math.random() * 2.4 : 1.6 + Math.random() * 1.2 + (A.suppress > 0 ? 1.0 : 0); if (A.up) A.think = Math.min(A.think, 0.2);
     // (twice up and nobody to be seen from here: a hostile goes to somewhere he can fight from)
     if (!A.up) { A.blindUps = A.upSaw ? 0 : (A.blindUps || 0) + 1; A.upSaw = false;
       if (A.blindUps >= 2 && u.team === "red" && !A.perch) { A.blindUps = 0; A.leave = u.pos.clone(); A.leaveT = S.time; A.goalT = 0; } } }

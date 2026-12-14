@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.83",
+  "date": "2026-12-14",
+  "title": "Steadier in cover",
+  "notes": [
+   "Enemies and your squad no longer bob up and down behind cover: a man who goes down or comes up now stays that way for a while, unless he's breaking into a run",
+   "Looks over the wall are longer and so are the waits behind it, so a man rises, fights for a few seconds, and drops back, instead of flickering",
+   "A man no longer second-guesses his cover from one moment to the next at the very edge of a wall, and enemies no longer change stance at random"
+  ]
+ },
+ {
   "v": "0.3.82",
   "date": "2026-12-13",
   "title": "Footpaths, and enemies who keep shooting",
