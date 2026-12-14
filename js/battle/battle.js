@@ -569,7 +569,7 @@ function think(u, dt) {
       if (o.prone && d > 30 && Math.random() < (o.speed < 0.3 ? 0.85 : 0.6)) continue;   // (flat in the grass: hard to pick out)
       if (visible(u, o)) { best = o; bd = d; } }
     if (best && best !== A.target) { A.react = ((u.team === "red" ? 0.6 : 0.35) + Math.random() * 0.6 + bd / 200) * (u.ms ? u.ms.react : 1) + (A.sniper ? 2.5 : 0); A.burst = 0; }
-    if (best) { A.lastSeen = best.pos.clone(); A.alert = Math.max(A.alert, 15);
+    if (best) { A.lastSeen = best.pos.clone(); A.alert = Math.max(A.alert, 15); A.foe = best; A.foeT = S.time;
       // (the compound doesn't know you're here yet: the man who sees you goes for his radio, intel.js)
       if (u.team === "red" && !S.alarm) radioStart(u); }
     if (best && !A.target) CO.contact(u, best);
@@ -596,10 +596,12 @@ function think(u, dt) {
       if (car && car.air && car.vel && Math.hypot(car.vel.x, car.vel.z) < 2.5 && car.m.g.position.y - height(car.m.g.position.x, car.m.g.position.z) < 1.2)
         { dest = new THREE.Vector3((u.idx % 2 ? -1 : 1) * (car.kind === "bird" ? 2.2 : 3), 0, 1).applyQuaternion(car.m.g.quaternion).add(car.m.g.position); dest.y = height(dest.x, dest.z); }
       A.coverT = (A.coverT || 0) - dt;
-      if (T && A.coverT <= 0) { A.coverT = 2; const c = freeCover(u, dest, 5); A.fcover = c; }
-      if (!T) A.fcover = null;
-      if (A.fcover && A.fcover.p.distanceTo(dest) < 7) { dest = A.fcover.p; low = A.fcover.low; }
-    } else { dest = A.spot || u.pos; low = A.spotLow; }
+      if (T && A.coverT <= 0) { A.coverT = 2; A.fcover = bestCover(u, freeList(u, dest, 8), eyeOf(T), false); }
+      if (!T && !(A.foe && A.foe.alive && S.time - A.foeT < 8)) A.fcover = null;
+      if (A.fcover && A.fcover.p.distanceTo(dest) < 9) { dest = A.fcover.p; low = A.fcover.low; }
+    } else { dest = A.spot || u.pos; low = A.spotLow;
+      if (T && A.spot && (O.mode === "move" || O.mode === "assault" || O.mode === "clear")) { A.spT = (A.spT || 0) - dt;
+        if (A.spT <= 0) { A.spT = 3; if (!shelteredAt(A.spot, eyeOf(T))) { const c = bestCover(u, freeList(u, O.at || A.spot, 12), eyeOf(T), true); if (c) { A.spot = c.p.clone(); A.spotLow = !!c.low; dest = A.spot; low = A.spotLow; } } } } }
     // (an assault goes by bounds: half the squad moves while the other half covers it, in turns every four seconds)
     const hold = (O.mode === "assault" || O.mode === "clear") && T && (u.idx % 2) !== (Math.floor(S.time / 4) % 2);
     // (the flank turned: all of them round the side, then the assault)
@@ -612,7 +614,8 @@ function think(u, dt) {
     // (being treated: he stays put, down on a knee, until it's done)
     A.going = !hold && !A.treated && (A.going ? d > (O.mode === "follow" ? 1.0 : 0.5) : d > (O.mode === "follow" ? 2.2 : 0.8));
     if (A.going) { goal = dest; run = d > (T ? (O.mode === "assault" || O.mode === "clear" ? 3 : 16) : 9); A.pace = (O.mode === "follow" || u.escort) && !A.fcover ? Math.min(4.6, 1.2 + d * 0.55) : 0; }
-    const wantCrouch = !!A.treated || (d < 1.5 && (low || !!T)) || (!!T && d < 6 && player.crouch && O.mode === "follow") || (hold && !!T);
+    const pk = d < 1.5 && !A.treated ? peekState(u, T, dt) : (A.up = true, null);
+    const wantCrouch = pk !== null ? pk : !!A.treated || (d < 1.5 && (low || !!T)) || (!!T && d < 6 && player.crouch && O.mode === "follow") || (hold && !!T);
     // (and he doesn't bob up and down at the edge of it either: a change of posture holds for a while)
     A.postT = (A.postT || 0) - dt; if (wantCrouch !== u.crouch && A.postT <= 0) { u.crouch = wantCrouch; A.postT = 0.8; }
     u.prone = false;
@@ -620,9 +623,13 @@ function think(u, dt) {
     // (a sniper stays where he lies; a machine gunner stands to his gun; a man posted on the roof or the stairs of the
     //  open block holds there, down behind the parapet till he has someone to shoot)
     u.crouch = !!A.sniper || (A.perch && (A.crew || !T));
+    if (A.perch && !A.crew && !A.sniper) { const pk = peekState(u, T, dt); if (pk !== null) u.crouch = pk; }
   } else if (T || A.alert > 0) {
     // (a hostile engaged moves now and then to another corner or bag-wall near him, away from the side he's taking fire)
     A.goalT -= dt;
+    { const foe = T || (A.foe && A.foe.alive && S.time - A.foeT < 8 ? A.foe : null); A.expT = (A.expT || 0) - dt;
+      if (foe && !A.goal && A.expT <= 0 && !A.sniper) { A.expT = 1.0;
+        if ((T || A.suppress > 0) && S.time - (A.pickAt ?? -9) > 3.5 && !shelteredAt(u.pos, eyeOf(foe))) { A.goalT = 0; A.exposedPick = true; } } }
     if (A.goalT <= 0) { A.goalT = 7 + Math.random() * 9;
       const from = T ? T.pos : (A.heard || u.pos), here = A.post || u.pos;
       const hurtBad = u.hp < 45;
@@ -639,7 +646,9 @@ function think(u, dt) {
       // (a man posted in a house fights from the houses: to another window, his own or a neighbour's, or he stays put)
       if (A.house && !A.push) { opts = opts.filter(c => c.in || (A.compound && inCompound(c.p.x, c.p.z))); A.goalT += 6; }
       if (A.compound) opts = opts.filter(c => inCompound(c.p.x, c.p.z, -0.5));
-      A.goal = opts.length ? opts[Math.floor(Math.random() * opts.length)].p.clone() : null; if (A.goal) A.post = A.goal.clone();
+      const foeEye = T ? eyeOf(T) : A.lastSeen ? A.lastSeen.clone().setY(A.lastSeen.y + 1.5) : null, pick = foeEye ? bestCover(u, opts, foeEye, !!A.exposedPick) : null;
+      if (A.bad && S.time - A.badT < 40) opts = opts.filter(c => !A.bad.some(q => q.distanceTo(c.p) < 1.5));
+      A.goal = pick ? pick.p.clone() : A.exposedPick ? null : opts.length ? opts[Math.floor(Math.random() * opts.length)].p.clone() : null; if (A.goal) { A.post = A.goal.clone(); A.pickAt = S.time; A.peekAt = null; A.duck = null; A.peekGo = null; } A.exposedPick = false;
       // (the second wave comes straight on toward the fight)
       if (!A.goal && S.wave2 && u.pos.z > 60) A.goal = (A.heard || player.pos).clone().lerp(u.pos, 0.6);
       // (men landed to attack — off a helicopter — push on at the squad by bounds when there's no cover near to go to,
@@ -648,7 +657,13 @@ function think(u, dt) {
         if (!A.goal) { const at = (T ? T.pos : A.heard).clone(), d = at.distanceTo(u.pos);
           if (d > 25) { A.goal = at.lerp(u.pos, Math.max(0.35, 1 - 22 / d)); A.goal.x += (Math.random() - 0.5) * 8; A.goal.z += (Math.random() - 0.5) * 8; A.goal.y = height(A.goal.x, A.goal.z); } } }
     }
-    if (A.goal && A.goal.distanceTo(u.pos) > 1) { goal = A.goal; run = true; } else { A.goal = null; u.crouch = !!COVER.find(c => c.low && c.p.distanceTo(u.pos) < 1.5) || (!!T && Math.random() < 0.002 ? !u.crouch : u.crouch); }
+    // (a place he can't get to, round whatever's in the way: after three seconds no nearer he gives it up for another)
+    if (A.goal && A.goal !== A.gFor) { A.gFor = A.goal; A.gBest = 1e9; A.gProg = S.time; }
+    if (A.goal) { const gd = A.goal.distanceTo(u.pos); if (gd < A.gBest - 0.5) { A.gBest = gd; A.gProg = S.time; }
+      else if (S.time - A.gProg > 3) { (A.bad = (A.bad || []).slice(-3)).push(A.goal.clone()); A.badT = S.time; A.goal = null; A.goalT = Math.min(A.goalT, 0.4); } }
+    if (A.goal && A.goal.distanceTo(u.pos) > 1) { goal = A.goal; run = true; A.up = true; } else { A.goal = null; const pk = peekState(u, T, dt);
+      u.crouch = pk !== null ? pk : !!COVER.find(c => c.low && c.p.distanceTo(u.pos) < 1.5) || (!!T && Math.random() < 0.002 ? !u.crouch : u.crouch);
+      if (A.peekGo && A.peekGo.distanceTo(u.pos) > 0.3) { goal = A.peekGo; run = false; } }
   }
   // moving
   let f = 0, s = 0;
@@ -687,7 +702,7 @@ function think(u, dt) {
     // (the squad holds its fire until the shooting starts: you open it, or they're seen)
     A.visT = (A.visT || 0) - dt; if (A.visT <= 0) { A.visT = 0.1; A.sees = !T.op || visible(u, T); }
     if (!A.sees) { A.target = null; A.think = Math.min(A.think, 0.1); }
-    else if (A.react <= 0 && onTarget && A.gap <= 0 && !(Q.has("noai") && u.team === "red") && (u.team === "red" || S.loud) && !onRadio(u)) {
+    else if (A.react <= 0 && onTarget && A.gap <= 0 && A.up !== false && !(Q.has("noai") && u.team === "red") && (u.team === "red" || S.loud) && !onRadio(u)) {
       if (A.burst <= 0) A.burst = A.sniper ? 1 : 3 + Math.floor(Math.random() * 4);
       if (u.cool <= 0 && fire(u, c, A.sniper ? 0.0025 + (T.speed > 1 ? 0.006 : 0) : ((u.team === "red" ? 0.02 + c.distanceTo(u.pos) * 0.00028 : 0.01 + c.distanceTo(u.pos) * 0.00012) + (T.speed > 1 ? 0.014 : 0) + (A.suppress > 0 ? 0.025 : 0) + (A.blind > S.time ? 0.05 : 0) + (T.crouch ? 0.006 : 0)) * (u.ms ? u.ms.spread : 1))) {
         if (--A.burst <= 0) A.gap = A.sniper ? 3.5 + Math.random() * 3 : 0.45 + Math.random() * 1.0 + (u.team === "red" ? 0.3 : 0); }
@@ -716,6 +731,64 @@ function via(u, goal) {
   const g = GATES.reduce((m, g) => { const c = u.pos.distanceTo(g.i) + g.o.distanceTo(goal); return c < m.c ? { g, c } : m; }, { g: null, c: 1e9 }).g;
   const first = a ? g.i : g.o, second = a ? g.o : g.i;
   return u.pos.distanceTo(first) > 1.0 && u.pos.distanceTo(second) > first.distanceTo(second) - 0.2 ? first : second;
+}
+// ---- cover that is cover: something solid between him and the man he's fighting, at a crouching man's chest
+const _sh = new THREE.Vector3(), _sd = new THREE.Vector3(), _fe = new THREE.Vector3();
+// (a man's eye, or a helicopter's middle)
+const eyeOf = o => o.eye || o.chest || o.pos;
+const groundY = p => { const F = houseAt(p); return F ? F.y : height(p.x, p.z); };
+function shelteredAt(p, from, h = 0.85) {
+  _sh.set(p.x, groundY(p) + h, p.z); _sd.copy(_sh).sub(from); const d = _sd.length(); if (d < 1) return false; _sd.normalize();
+  return !!cast(from, _sd, d - 0.45, null, false).point;
+}
+// (and he can fight from it: risen there, standing, he sees him)
+function firesFrom(p, from, h = 1.58) { _sh.set(p.x, groundY(p) + h, p.z); _sd.copy(from).sub(_sh); const d = _sd.length(); _sd.normalize(); return !cast(_sh, _sd, d - 0.6, null, false).point; }
+// the cover not taken by another of his side, within r of p
+function freeList(u, p, r) { return COVER.filter(c => c.p.distanceTo(p) < r && !units.some(o => o !== u && o.alive && o.team === u.team && ((o.ai.spot && o.ai.spot.distanceTo(c.p) < 1.5) || (o.ai.fcover && o.ai.fcover.p.distanceTo(c.p) < 1.5) || (o.ai.goal && o.ai.goal.distanceTo(c.p) < 1.5)))); }
+// of these, the best against an enemy's eye at `from`: hidden there crouching first, then able to shoot from it, then
+// near; the twelve nearest weighed. need: only cover that hides him
+function bestCover(u, opts, from, need) {
+  let best = null, bs = -1e9;
+  for (const c of opts.slice().sort((a, b) => a.p.distanceTo(u.pos) - b.p.distanceTo(u.pos)).slice(0, 12)) {
+    if (c.p.distanceTo(from) < 8 || (u.ai.leave && S.time - u.ai.leaveT < 25 && c.p.distanceTo(u.ai.leave) < 2) || (u.ai.bad && S.time - u.ai.badT < 40 && u.ai.bad.some(q => q.distanceTo(c.p) < 1.5))) continue;
+    const sh = shelteredAt(c.p, from), fi = firesFrom(c.p, from); if (need && !sh) continue;
+    const sc = (sh ? 4 : 0) + (fi ? 2 : 0) + (c.low ? 0.5 : 0) - c.p.distanceTo(u.pos) / 9;
+    if (sc > bs) { bs = sc; best = c; } }
+  return best;
+}
+// in cover with an enemy about: down behind it, then up to fire a burst, then down again — down to reload, and longer
+// while the rounds are landing round him. Returns whether he crouches, or null: no enemy, or nothing here hides him
+function peekState(u, T, dt) {
+  const A = u.ai, foe = T || (A.foe && A.foe.alive && S.time - A.foeT < 8 ? A.foe : null);
+  // (no one seen yet, but he heard where the shooting is: he times his look over the wall by that)
+  const fe = foe && foe.eye ? foe.eye : !foe && A.alert > 0 && A.heard ? _fe.copy(A.heard).setY(A.heard.y + 1.5) : null;
+  if (!fe || A.sniper || A.gunner) { A.up = true; A.peekGo = null; return null; }
+  if (A.peekAt && u.pos.distanceTo(A.peekAt) > 2.5) { A.peekAt = null; A.duck = null; A.peekGo = null; }
+  A.covT = (A.covT || 0) - dt; if (A.covT <= 0) { A.covT = 1.2; const at = A.peekAt || u.pos; A.covOk = shelteredAt(at, fe); A.lowOk = A.covOk && firesFrom(at, fe, 1.05);
+    // (nothing to crouch behind where he fires from: a step to the side behind the wall, or back into the room, to duck into)
+    if (!A.covOk && !A.peekAt && u.speed < 0.5 && u.team === "red") { A.duck = duckSpot(u, fe); if (A.duck) A.peekAt = u.pos.clone(); } }
+  if (!A.covOk && !A.duck) { A.up = true; A.peekGo = null; return null; }
+  // (a wall he can fire over on one knee: he stays down behind it and fires from there)
+  if (A.covOk && A.lowOk) { A.up = true; A.peekGo = null; return true; }
+  A.peekT = (A.peekT || 0) - dt;
+  if (u.reload > 0 && A.up) { A.up = false; A.peekT = Math.max(A.peekT, u.reload + 0.3); }
+  if (A.up && T) A.upSaw = true;
+  if (A.peekT <= 0) { A.up = !A.up; A.peekT = A.up ? 1.6 + Math.random() * 1.8 : 0.9 + Math.random() * 1.3 + (A.suppress > 0 ? 1.4 : 0);
+    // (twice up and nobody to be seen from here: a hostile goes to somewhere he can fight from)
+    if (!A.up) { A.blindUps = A.upSaw ? 0 : (A.blindUps || 0) + 1; A.upSaw = false;
+      if (A.blindUps >= 2 && u.team === "red" && !A.perch) { A.blindUps = 0; A.leave = u.pos.clone(); A.leaveT = S.time; A.goalT = 0; } } }
+  if (!A.covOk) { A.peekGo = A.up ? A.peekAt : A.duck; return false; }
+  A.peekGo = null; return !A.up;
+}
+// a place within a step or two of him, in the same room or out in the same street, that a standing man is hidden in
+function duckSpot(u, from) {
+  const away = u.pos.clone().sub(from).setY(0).normalize(), side = new THREE.Vector3(-away.z, 0, away.x), H0 = houseAt(u.pos);
+  for (const [a, b] of [[0, 0.9], [0, -0.9], [0, 1.4], [0, -1.4], [1.3, 0], [1.0, 1.0], [1.0, -1.0], [2.0, 0]]) {
+    const p = u.pos.clone().addScaledVector(away, a).addScaledVector(side, b); if (houseAt(p) !== H0) continue; p.y = groundY(p);
+    const o = new THREE.Vector3(u.pos.x, u.pos.y + 1.0, u.pos.z), q = new THREE.Vector3(p.x, p.y + 1.0, p.z), dd = q.clone().sub(o), L = dd.length(); dd.normalize();
+    if (cast(o, dd, L + 0.35, u, false).point) continue;
+    if (shelteredAt(p, from, 1.3)) return p; }
+  return null;
 }
 // the nearest place to fight from within r of p that no one else of his side has taken
 function freeCover(u, p, r) {

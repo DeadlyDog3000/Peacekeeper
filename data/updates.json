@@ -1,5 +1,18 @@
 [
  {
+  "v": "0.3.81",
+  "date": "2026-12-13",
+  "title": "Fighting from cover",
+  "notes": [
+   "Enemies pick cover that actually hides them from you, not just whatever wall is nearest. Caught in the open, they run for it at once",
+   "Behind a wall too tall to shoot over, they rise, fire a burst and duck back down; they duck to reload, and stay down longer while your rounds are landing round them. Behind a low wall they fire over it on one knee",
+   "At a window or a corner with nothing to crouch behind, they step aside behind the wall between bursts",
+   "Men on the rooftops duck behind the parapet between bursts",
+   "A soldier who rises twice and can't see anyone moves to a spot he can fight from; one who can't reach the spot he picked gives up on it after a few seconds and picks another",
+   "Your squad does the same: they take the cover that hides them from the enemy they're fighting, fire from it, and no longer walk back out into the open the moment they lose sight of him"
+  ]
+ },
+ {
   "v": "0.3.80",
   "date": "2026-12-13",
   "title": "The last five, in red",
