@@ -21,8 +21,11 @@
 //                           id itself); a request sent by code, accepted on the other side, makes two friends. A friend
 //                           in a battle with room for more shows JOIN, and only friends are told his room.
 //
-// The enemy attacks by itself, now and then: one assault at a time, twenty to forty quiet minutes after the last ends; its garrison holds
+// The enemy attacks by itself, now and then: one assault at a time, twelve to twenty-five quiet minutes after the last ends; its garrison holds
 // out for two minutes, then calls for reinforcements for four. Won there, it holds; lost, or no one came, it's theirs.
+// Each front's war stands still at night there (ten in the evening to six in the morning, its own time) and while no one is in
+// its theatre: every clock in it (the battles' and the next assault's) held where it was, and moved on by the time lost when it
+// goes again. A battle can still be fought and won while it's still.
 // The rules are js/war.js's (the game's solo war runs on them too); the towns are data/points.json.
 //
 // What it keeps: who holds each town and the battles under way (war.json beside it). Nothing about anyone: the beat
@@ -35,12 +38,12 @@ const http = require("http"), fs = require("fs"), path = require("path"), crypto
 const ipOf = req => { const a = req.socket.remoteAddress || "x"; if (/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(a)) { const f = String(req.headers["x-forwarded-for"] || "").split(",").map(s => s.trim()).filter(Boolean); if (f.length) return f[f.length - 1]; } return a; };
 const PORT = +process.env.PK_PORT || 47820;
 // (PK_FAST: a test server's clocks run this many times faster)
-const F = Math.max(1, +process.env.PK_FAST || 1), HOLD = 2 * 60e3 / F, R = { open: 4 * 60e3 / F, push: 30 * 60e3 / F, fight: 20 * 60e3 / F, every: [20 / F, 40 / F], most: 1 };
+const F = Math.max(1, +process.env.PK_FAST || 1), HOLD = 2 * 60e3 / F, R = { open: 4 * 60e3 / F, push: 30 * 60e3 / F, fight: 20 * 60e3 / F, every: [12 / F, 25 / F], most: 1 };
 // the fronts, each with its towns (beside this file on the server, or the game's own copy), its war file, and its scale
 // (js/nation.js FRONTS: lat, near; js/war.js neighbours)
 const FRONT_DEFS = {
-  east: { points: "points.json", file: "war.json", lat: 48, near: 0.62, close: true },
-  yemen: { points: "points-yemen.json", file: "war-yemen.json", lat: 15, near: 1.0, close: false },
+  east: { points: "points.json", file: "war.json", lat: 48, near: 0.62, close: true, tz: "Europe/Kyiv" },
+  yemen: { points: "points-yemen.json", file: "war-yemen.json", lat: 15, near: 1.0, close: false, tz: "Asia/Aden" },
 };
 function makeFront(key, def) {
   const PFILE = [path.join(__dirname, def.points), path.join(__dirname, "..", "data", def.points)].find(f => fs.existsSync(f));
@@ -58,7 +61,7 @@ function makeFront(key, def) {
   const loseAt = key === "east" ? 8 : Math.max(2, Math.round(POINTS.filter(p => p.start === "ua").length * 0.4));
   const FILE = path.join(__dirname, def.file);
   const fresh = now => ({ own: Object.fromEntries(POINTS.map(p => [p.id, p.start])), ops: {}, next: now + R.every[0] * 60e3 });
-  const Fr = { key, POINTS, BY, NB, FILE, loseAt, fresh, dirty: true };
+  const Fr = { key, POINTS, BY, NB, FILE, loseAt, fresh, dirty: true, tz: def.tz };
   Fr.WAR = { ...fresh(Date.now()), war: 1, history: [], battles: 0, won: 0, since: Date.now() };
   try { const w = JSON.parse(fs.readFileSync(FILE, "utf8")); if (w && w.own) Fr.WAR = { ...Fr.WAR, ...w, own: { ...Fr.WAR.own, ...w.own }, ops: w.ops || {} }; else if (w) Fr.WAR = { ...Fr.WAR, war: w.war || 1, history: w.history || [] }; } catch {}
   return Fr;
@@ -80,9 +83,20 @@ function checkWon(Fr, now) {
 }
 // time passing, every five seconds, on every front: garrisons that held two minutes call for help; calls no one answered
 // lost; the next assault when it's due (on the town of ours with most of their ground round it, more or less)
+// (the hour at the front, its own time; PK_HOUR pins it for a test)
+const hourAt = tz => { if (process.env.PK_HOUR !== undefined) return +process.env.PK_HOUR; try { return +new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date()) % 24; } catch { return 12; } };
+// (why a front's war is standing still, if it is: night there, or no one in its theatre)
+const stillWhy = Fr => { const h = hourAt(Fr.tz); return h >= 22 || h < 6 ? "night" : online(Fr.key) === 0 ? "empty" : null; };
+function stillOrGo(Fr, now) {
+  const WAR = Fr.WAR, why = stillWhy(Fr);
+  if (why) { if (!WAR.pausedAt) { WAR.pausedAt = now; Fr.dirty = true; } if (WAR.paused !== why) { WAR.paused = why; Fr.dirty = true; } return true; }
+  if (WAR.pausedAt) { const lost = Math.max(0, now - WAR.pausedAt); for (const id in WAR.ops) WAR.ops[id].end += lost; WAR.next += lost; WAR.pausedAt = 0; WAR.paused = null; Fr.dirty = true; }
+  return false;
+}
 function tick() {
   const now = Date.now();
   for (const k in FRONTS) { const Fr = FRONTS[k], WAR = Fr.WAR;
+    if (stillOrGo(Fr, now)) continue;
     for (const id in WAR.ops) { const op = WAR.ops[id];
       if (op.phase === "hold" && now >= op.end) { op.phase = "open"; op.end = now + R.open; Fr.dirty = true; }
       else if (op.phase === "open" && now >= op.end) { if (op.kind === "assault") { WAR.own[id] = "ru"; quiet(Fr, now); } delete WAR.ops[id]; Fr.dirty = true; } }
@@ -95,7 +109,7 @@ function tick() {
     }
     checkWon(Fr, now); }
 }
-setInterval(tick, 5000); tick();
+setInterval(tick, 5000); setImmediate(tick);
 // (who's in each theatre: a beat says which front it's from, the eastern front's if it doesn't say)
 const BEATS = new Map(), RESULTS = new Map();
 const online = key => { const now = Date.now(); let n = 0; for (const [k, b] of BEATS) { if (now - b.t > 120e3) { BEATS.delete(k); continue; } if (b.f === key) n++; } return n; };
@@ -111,6 +125,7 @@ function crowd(op) {
   return { players: n, slots };
 }
 const war = Fr => { const WAR = Fr.WAR; return { front: Fr.key, points: WAR.own, ops: Object.fromEntries(Object.entries(WAR.ops).map(([k, o]) => [k, { kind: o.kind, phase: o.phase, end: o.end, ...crowd(o) }])), now: Date.now(),
+  paused: WAR.pausedAt ? WAR.paused : null, pausedAt: WAR.pausedAt || 0,
   online: online(Fr.key), battles: WAR.battles, won: WAR.won, war: WAR.war, history: WAR.history.slice(0, 5), sectors: sectors(Fr), attacks: {}, open: {} }; };
 const code5 = () => Array.from(crypto.randomBytes(5), b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
 

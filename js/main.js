@@ -92,7 +92,7 @@ let mode = !FRONT.global ? "solo" : (() => { try { return localStorage.getItem(M
 if (!FRONT.global) for (const b of document.querySelectorAll('[data-war="global"]')) b.hidden = true;
 // (the global war as the server last told it, its clock against ours)
 let GLOBAL = null, skew = 0;
-const fromServer = w => { if (!w || !w.points || !FRONT.global || (w.front || "east") !== FRONT_ID) return; GLOBAL = { own: { ...Object.fromEntries(W.POINTS.map(p => [p.id, p.start])), ...w.points }, ops: w.ops || {}, war: w.war || 1, history: w.history || [], online: w.online };
+const fromServer = w => { if (!w || !w.points || !FRONT.global || (w.front || "east") !== FRONT_ID) return; GLOBAL = { own: { ...Object.fromEntries(W.POINTS.map(p => [p.id, p.start])), ...w.points }, ops: w.ops || {}, war: w.war || 1, history: w.history || [], online: w.online, paused: w.paused || null, pausedAt: w.pausedAt || 0 };
   if (w.now) skew = w.now - Date.now(); };
 fromServer(lastWar());
 fromServer(await Promise.race([getWar(), new Promise(r => setTimeout(r, 1500))]));
@@ -100,13 +100,15 @@ fromServer(await Promise.race([getWar(), new Promise(r => setTimeout(r, 1500))])
 const noGlobal = () => !FRONT.global || (FRONT_ID !== "east" && !GLOBAL);
 if (noGlobal()) { mode = "solo"; for (const b of document.querySelectorAll('[data-war="global"]')) b.hidden = true; }
 const war = () => mode === "global" && GLOBAL ? GLOBAL : W.solo();
-const clock = () => mode === "global" ? Date.now() + skew : Date.now();
+// (a global war standing still: its clocks drawn as they stood when it stopped)
+const clock = () => mode === "global" ? (GLOBAL && GLOBAL.paused && GLOBAL.pausedAt ? GLOBAL.pausedAt : Date.now() + skew) : Date.now();
 const big = buildMap($("bigMap"), { big: true, onPick: p => pick(p), onHover: p => p && hoverLine(p) });
 const mini = buildMap($("miniMap"), { onHover: p => { $("miniSector").textContent = p ? hoverLine(p) : warLine(); }, onPick: p => { openMap(); pick(p); big.select(p.id); big.focus(p.id); } });
 const hoverLine = p => { const S = war(), op = S.ops[p.id], a = W.action(S, p.id);
   return `${p.name} — ${S.own[p.id] === "ua" ? "OURS" : "THEIRS"}` + (op ? (op.kind === "assault" ? (op.phase === "hold" ? " · UNDER ATTACK, HOLDING" : " · REINFORCEMENTS NEEDED") : " · OUR ATTACK UNDER WAY") : a === "attack" ? " · CAN BE ATTACKED" : ""); };
 const warLine = () => { const S = war(), n = Object.keys(S.ops).length;
-  return `${mode === "global" ? "GLOBAL" : "SOLO"} · WAR ${S.war || 1}` + (S.history && S.history[0] ? ` · THE LAST WON BY ${S.history[0].winner === "ukraine" ? FRONT.ours : FRONT.theirs}` : "") + (n ? ` · ${n} TOWN${n > 1 ? "S" : ""} FOUGHT FOR` : ""); };
+  return `${mode === "global" ? "GLOBAL" : "SOLO"} · WAR ${S.war || 1}` + (S.history && S.history[0] ? ` · THE LAST WON BY ${S.history[0].winner === "ukraine" ? FRONT.ours : FRONT.theirs}` : "") + (n ? ` · ${n} TOWN${n > 1 ? "S" : ""} FOUGHT FOR` : "")
+    + (mode === "global" && GLOBAL && GLOBAL.paused ? (GLOBAL.paused === "night" ? " · NIGHT AT THE FRONT: THE WAR WAITS TILL 06:00 THERE" : " · THE WAR WAITS: NO ONE ELSE IN THE THEATRE") : ""); };
 let drawnKey = "";
 function redraw(force) {
   const S = war(), now = clock(), key = mode + JSON.stringify(S.own) + JSON.stringify(S.ops);
