@@ -483,6 +483,8 @@ async function openUpdates() {
   // (the callsign changed: the lobby told)
   const cs = $("callsign"); if (cs) cs.addEventListener("change", () => LB.setStatus({ where: "menu" }));
   micOption();
+  // (the solo war's beginner levels: campaign.js soloLevel)
+  const os = $("optSolo"); if (os) { os.value = C.soloLevelSet(); os.onchange = () => { try { localStorage.setItem("peacekeeper.soloLevel", os.value); } catch {} const b = C.soloLevel(); toast(b ? `SOLO BATTLES: ${b.name} LEVEL` : "SOLO BATTLES: NORMAL"); }; }
   const oo = $("optOpen"); if (oo) { oo.value = LB.openToFriends() ? "1" : "0"; oo.onchange = () => { try { localStorage.setItem("peacekeeper.openBattles", oo.value); } catch {} }; }
 }
 

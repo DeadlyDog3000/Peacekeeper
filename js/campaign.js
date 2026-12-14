@@ -38,6 +38,16 @@ export const xpFor = n => 250 * (n - 1) * n;                  // (the experience
 export const levelOf = xp => { let n = 1; while (n < LEVEL_MAX && xp >= xpFor(n + 1)) n++; return n; };
 export const xpNow = (p = load()) => p.xp || 0;
 export const level = (p = load()) => levelOf(xpNow(p));
+// beginner levels, for the solo war's battles only: fewer hostiles, slower to react and wilder with their rounds, softer
+// hits, and no armour or helicopters early on. AUTO (the default) gives a new player RECRUIT for his first three battles
+// and BEGINNER up to his tenth; or chosen in OPTIONS (SOLO BATTLES), kept on this machine
+export const BEGINNER = {
+  recruit: { name: "RECRUIT", foes: 0.55, hurt: 0.5, aim: 1.9, react: 1.7, int: 1 },
+  beginner: { name: "BEGINNER", foes: 0.75, hurt: 0.72, aim: 1.4, react: 1.3, int: 2 } };
+export const soloLevelSet = () => { try { return localStorage.getItem("peacekeeper.soloLevel") || "auto"; } catch { return "auto"; } };
+export function soloLevel(p = load()) { const set = soloLevelSet();
+  if (set === "normal") return null; if (BEGINNER[set]) return BEGINNER[set];
+  const n = p.battles || 0; return n < 3 ? BEGINNER.recruit : n < 10 ? BEGINNER.beginner : null; }
 export const GUN_LEVEL = { m4: 1, pistol: 1, makarov: 1, glock: 2, grach: 3, deagle: 5, mosin: 1, akm: 2, mp133: 2, vityaz: 3, l85: 4, ak12: 5, saiga: 6, g3: 7, svd: 9, rpg7: 10 };
 export const VEHICLE_LEVEL = { pickup: 1, jeep: 2, m113: 5, bird: 6, heli: 8, tank: 12 };
 export const shortBy = need => Math.max(0, (need || 1) - level());

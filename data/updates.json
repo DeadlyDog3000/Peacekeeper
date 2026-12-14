@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.91",
+  "date": "2026-12-14",
+  "title": "Beginner levels for solo",
+  "notes": [
+   "Battles in the solo war are easier while you're new: RECRUIT for your first three battles, BEGINNER up to your tenth",
+   "RECRUIT: about half the hostiles, and they're slower to react, miss more and hit softer, with no tanks or helicopters. BEGINNER: three quarters of them, a little slower and wilder, and no helicopters",
+   "Choose it yourself in OPTIONS under SOLO BATTLES: AUTO, RECRUIT, BEGINNER or NORMAL",
+   "Battles in the global war, and co-op battles you join, are never made easier"
+  ]
+ },
+ {
   "v": "0.3.90",
   "date": "2026-12-14",
   "title": "Better helmets",

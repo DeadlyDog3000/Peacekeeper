@@ -64,7 +64,9 @@ if (!ORDER.threats) Object.assign(ORDER, C.freeBattle(ORDER.kind), { id: ORDER.i
 if (GUEST) { ORDER.threats = []; ORDER.kind = "secure"; }
 // how hard the fighting is in this sector (1–5, from the war map): the further the war has been pushed, the more men,
 // armour and helicopters — heavy fighting always brings a tank, fierce a helicopter too, and more of each after
-const INTENSITY = Math.max(1, Math.min(5, +Q.get("int") || 1));
+// (a beginner level, in the solo war only: C.soloLevel. Fewer of them, and less of what's sent; the rest in hurt() and the AI)
+const BEGIN = Q.get("war") === "solo" && !GUEST ? C.soloLevel(PRO) : null, FOES = BEGIN ? BEGIN.foes : 1;
+const INTENSITY = Math.max(1, Math.min(BEGIN ? BEGIN.int : 5, +Q.get("int") || 1));
 if (!GUEST && INTENSITY > 1) {
   ORDER.threats = [...(ORDER.threats || [])];
   if (INTENSITY >= 3 && !ORDER.threats.includes("armour")) ORDER.threats.push("armour");
@@ -72,6 +74,8 @@ if (!GUEST && INTENSITY > 1) {
   ORDER.tanks = 1 + Math.floor((INTENSITY - 1) / 2); ORDER.helis = Math.max(1, INTENSITY - 2);
   if (ORDER.hostiles) ORDER.hostiles = Math.round(ORDER.hostiles * (1 + (INTENSITY - 1) * 0.12));
 }
+if (BEGIN) { ORDER.hostiles = Math.max(5, Math.round((ORDER.hostiles || 14 + ORDER.diff * 3) * FOES));
+  setTimeout(() => toast(`${BEGIN.name} LEVEL · FEWER HOSTILES, AND THEY SHOOT WORSE · CHANGE IT IN OPTIONS`), 2500); }
 // (cut off: every town round it is ours, so nothing gets through to them — no lorries, no tank, no helicopter)
 const CUT = Q.get("cut") === "1" && !GUEST && Q.get("kind") !== "defend";
 if (CUT) { ORDER.threats = (ORDER.threats || []).filter(t => t !== "armour" && t !== "heli" && t !== "reinforced"); ORDER.tanks = 0; ORDER.helis = 0;
@@ -295,7 +299,7 @@ function issue() {
 // 150 m beyond the easternmost of ours, where none of us can see them start)
 function wave3() {
   S.wave3 = true; toast("COUNTER-ATTACK · HOLD THE VILLAGE");
-  const n = 8 + ORDER.diff * 3, east = Math.ceil(n / 2); MI.reinforce(n - east);
+  const n = Math.round((8 + ORDER.diff * 3) * FOES), east = Math.ceil(n / 2); MI.reinforce(n - east);
   const far = Math.min(EDGE - 40, Math.max(170, ...units.filter(u => u.alive && u.team === "blue").map(u => u.pos.x + 150)));
   for (let i = 0; i < east; i++) { const z = 10 + i * 6, u = new Unit(S.reds[i % S.reds.length], "red", "HOSTILE", new THREE.Vector3(far + i * 2, 0, z), -Math.PI / 2);
     u.ai.alert = 30; u.ai.heard = player.pos.clone(); u.ai.push = true; u.ai.flank = i % 3 === 0; }
@@ -305,7 +309,7 @@ function wave2() {
   S.wave2 = true; toast("ENEMY REINFORCEMENTS · LORRIES ON THE NORTH ROAD");
   const big = (ORDER.threats || []).includes("reinforced");
   if (big) { setTimeout(() => meet("reinforced"), 2500); setTimeout(() => { if (!S.over) wave3(); }, 40000); }
-  MI.reinforce((5 + ORDER.diff * 3) * (big ? 2 : 1));
+  MI.reinforce(Math.round((5 + ORDER.diff * 3) * (big ? 2 : 1) * FOES));
 }
 // (no one left to fight, and nothing more on the road)
 function cleared() {
@@ -476,7 +480,7 @@ function hurt(v, dmg, by, head = false) {
   if (guestHit(v, dmg, head)) { if (by.isPlayer) { S.hits++; FX.hitSound(); hitMark(false); } return; }
   if (hurtRemote(v, dmg, by, head)) return;
   // (the AI's rounds hurt the squad less than yours hurt them: a few hits to go down, time to get to cover)
-  if (v.team === "blue" && !by.isPlayer) dmg *= v.isPlayer ? 0.4 : 0.35;
+  if (v.team === "blue" && !by.isPlayer) dmg *= (v.isPlayer ? 0.4 : 0.35) * (BEGIN ? BEGIN.hurt : 1);
   if (v.ms) dmg *= v.ms.armour;
   // (your own helmet and plates)
   if (v.isPlayer) dmg *= head ? GEARK.head : GEARK.body;
@@ -572,7 +576,7 @@ function think(u, dt) {
       if (d > 70 && o.crouch && o.speed < 0.5 && Math.random() < 0.6) continue;
       if (o.prone && d > 30 && Math.random() < (o.speed < 0.3 ? 0.85 : 0.6)) continue;   // (flat in the grass: hard to pick out)
       if (visible(u, o)) { best = o; bd = d; } }
-    if (best && best !== A.target) { A.react = best === A.foe && S.time - A.foeT < 8 ? 0.1 + Math.random() * 0.15 : ((u.team === "red" ? 0.6 : 0.35) + Math.random() * 0.6 + bd / 200) * (u.ms ? u.ms.react : 1) + (A.sniper ? 2.5 : 0); A.burst = 0; }
+    if (best && best !== A.target) { A.react = best === A.foe && S.time - A.foeT < 8 ? 0.1 + Math.random() * 0.15 : ((u.team === "red" ? 0.6 : 0.35) + Math.random() * 0.6 + bd / 200) * (u.ms ? u.ms.react : 1) * (u.team === "red" && BEGIN ? BEGIN.react : 1) + (A.sniper ? 2.5 : 0); A.burst = 0; }
     if (best) { A.lastSeen = best.pos.clone(); A.alert = Math.max(A.alert, 15); A.foe = best; A.foeT = S.time;
       // (the compound doesn't know you're here yet: the man who sees you goes for his radio, intel.js)
       if (u.team === "red" && !S.alarm) radioStart(u); }
@@ -710,7 +714,7 @@ function think(u, dt) {
     if (!A.sees) { A.target = null; A.think = Math.min(A.think, 0.1); }
     else if (A.react <= 0 && onTarget && A.gap <= 0 && A.up !== false && !(Q.has("noai") && u.team === "red") && (u.team === "red" || S.loud) && !onRadio(u)) {
       if (A.burst <= 0) A.burst = A.sniper ? 1 : 3 + Math.floor(Math.random() * 4);
-      if (u.cool <= 0 && fire(u, c, A.sniper ? 0.0025 + (T.speed > 1 ? 0.006 : 0) : ((u.team === "red" ? 0.02 + c.distanceTo(u.pos) * 0.00028 : 0.01 + c.distanceTo(u.pos) * 0.00012) + (T.speed > 1 ? 0.014 : 0) + (A.suppress > 0 ? 0.025 : 0) + (A.blind > S.time ? 0.05 : 0) + (T.crouch ? 0.006 : 0)) * (u.ms ? u.ms.spread : 1))) {
+      if (u.cool <= 0 && fire(u, c, A.sniper ? 0.0025 + (T.speed > 1 ? 0.006 : 0) : ((u.team === "red" ? 0.02 + c.distanceTo(u.pos) * 0.00028 : 0.01 + c.distanceTo(u.pos) * 0.00012) + (T.speed > 1 ? 0.014 : 0) + (A.suppress > 0 ? 0.025 : 0) + (A.blind > S.time ? 0.05 : 0) + (T.crouch ? 0.006 : 0)) * (u.ms ? u.ms.spread : 1) * (u.team === "red" && BEGIN ? BEGIN.aim : 1))) {
         if (--A.burst <= 0) A.gap = A.sniper ? 3.5 + Math.random() * 3 : 0.45 + Math.random() * 1.0 + (u.team === "red" ? 0.3 : 0); }
     }
   } else if (u.team === "blue" && !u.unarmed && S.sq.fireT > 0) {
