@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.89",
+  "date": "2026-12-14",
+  "title": "Smooth first-person switch",
+  "notes": [
+   "Scrolling into first person and back out no longer freezes for a moment: the game had been rebuilding your soldier's shaders mid-switch"
+  ]
+ },
+ {
   "v": "0.3.88",
   "date": "2026-12-14",
   "title": "Send money to friends",

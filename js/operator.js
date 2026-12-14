@@ -332,16 +332,18 @@ export class Operator {
   }
   // through his own eyes, nothing of his body nearer the eye than a hand's breadth is drawn: crouched and looking down,
   // the top of his vest and its straps came up to the eye and filled the view from the inside. (His gun and gloves are
-  // their own pieces, kept.) cam: the camera, or null to draw all of him again
+  // their own pieces, kept.) cam: the camera, or null to draw all of him again. The plane stays on his materials from the
+  // first frame, parked far off when it isn't wanted: putting it on and taking it off changed their shaders, rebuilt
+  // mid-zoom (a third of a second's freeze going into first person and out again)
   fpClip(cam) {
-    if (!cam && !this._clipOn) return;
+    if (!cam && this._clipOn === false) return;
     if (!this._clip) { this._clip = new THREE.Plane(); this._clipMats = [];
       this.root.traverse(m => { if (!m.isMesh || m.name === "manshade") return;
         m.material = Array.isArray(m.material) ? m.material.map(x => x.clone()) : m.material.clone();
-        for (const x of Array.isArray(m.material) ? m.material : [m.material]) this._clipMats.push(x); }); }
-    const on = !!cam;
+        for (const x of Array.isArray(m.material) ? m.material : [m.material]) { x.clippingPlanes = [this._clip]; x.needsUpdate = true; this._clipMats.push(x); } }); }
+    const on = !!cam; this._clipOn = on;
     if (on) { cam.updateMatrixWorld(); const n = cam.getWorldDirection(new THREE.Vector3()); this._clip.set(n, -(n.dot(cam.position) + 0.14)); }
-    if (on !== this._clipOn) { this._clipOn = on; for (const x of this._clipMats) { x.clippingPlanes = on ? [this._clip] : null; x.needsUpdate = true; } }
+    else this._clip.set(UP, 1e6);
   }
   set position(v) { this.root.position.copy(v); }
   get position() { return this.root.position; }
