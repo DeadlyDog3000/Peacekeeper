@@ -37,6 +37,7 @@ export function initMats() {
   M.coyote = new THREE.MeshStandardMaterial({ color: 0x7a6a4e, roughness: 0.92, normalMap: nylonNormal(), normalScale: new THREE.Vector2(0.5, 0.5) });
   M.foam = new THREE.MeshStandardMaterial({ color: 0x0e0f10, roughness: 0.95 });
   M.buckle = new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.45, metalness: 0.05 });
+  M.cateye = new THREE.MeshStandardMaterial({ color: 0x8f9a7c, roughness: 0.25, metalness: 0.35, envMapIntensity: 1.6 });
   M.liner = new THREE.MeshStandardMaterial({ color: 0x15140f, roughness: 0.95, side: THREE.BackSide });
   M.tq = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85, normalMap: nylonNormal(), normalScale: new THREE.Vector2(0.6, 0.6) });
   M.red = new THREE.MeshStandardMaterial({ color: 0x8a1a14, roughness: 0.7 });
@@ -135,27 +136,51 @@ export function helmet(cover, kind = "fast") {
   // (the shell deep and roomy, as a real one sits — 1.5-2 cm of pads between it and the head all round, down over the
   //  back of the head — not a cap perched on the crown; DY sets it down to match)
   const g = new THREE.Group(), R0 = 0.128, SC = EX ? [1.11, 1.27, 1.23] : [1.08, 1.24, 1.2], DY = -0.024;
-  const lift = (x, z) => { const side = Math.abs(x) / R0, front = z > 0 ? z / R0 : 0, back = z < 0 ? -z / R0 : 0; return (ACH ? 0.018 : EX ? 0.058 : 0.05) * Math.pow(side, 3) * (1 - back * 0.6) + 0.012 * front; };
-  const shell = new THREE.SphereGeometry(R0, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.5), p = shell.attributes.position;
-  // (the edge brought up to the cut line and drawn in onto the dome there — only raised, it left a flat brim over the ears)
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), l = lift(x, z); if (y >= l) continue;
-    const r = Math.hypot(x, z), rr = Math.sqrt(Math.max(0, R0 * R0 - l * l)); if (r > 1e-6) { p.setX(i, x / r * rr); p.setZ(i, z / r * rr); } p.setY(i, l); }
+  // the cut: the height of the shell's edge (in the shell's own units, before SC) by the angle round from the brow (0) to
+  // the back (π). The issue helmet's runs nearly level, just over the ears' tops, and comes down over the nape; a high
+  // cut's sweeps up from the brow to leave the ears clear under a straight-topped cutout, and down again behind them
+  const ss = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+  const CUT = ACH ? { f: 0.012, e: 0.017, b: -0.03, w0: 0.5, w1: 1.1, w2: 1.85, w3: 2.6 } : { f: 0.013, e: EX ? 0.07 : 0.064, b: EX ? -0.01 : -0.016, w0: 0.62, w1: 1.12, w2: 1.98, w3: 2.48 };
+  const cut = th => { const a = Math.abs(th); return CUT.f + (CUT.e - CUT.f) * ss(CUT.w0, CUT.w1, a) - (CUT.e - CUT.b) * ss(CUT.w2, CUT.w3, a); };
+  // (the edge turned out a little, a lip all round: the issue helmet's more, as its brow and nape flare)
+  const FL = ACH ? 0.05 : 0.026, flare = (y, l) => 1 + FL * Math.max(0, 1 - (y - l) / 0.016);
+  const shell = new THREE.SphereGeometry(R0, 72, 36, 0, Math.PI * 2, 0, Math.PI * 0.62), p = shell.attributes.position;
+  // (the edge brought up to the cut line and drawn in onto the dome there, then the lip turned out)
+  for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const th = Math.atan2(x, z), l = cut(th);
+    if (y < l) { const r = Math.hypot(x, z), rr = Math.sqrt(Math.max(0, R0 * R0 - l * l)); if (r > 1e-6) { x = x / r * rr; z = z / r * rr; } y = l; }
+    const f = flare(y, l); p.setXYZ(i, x * f, y, z * f); }
   shell.computeVertexNormals();
+  // a point on the shell's outside at angle th and height y (its own units), pushed `out` along its normal there
+  const surf = (th, y, out = 0) => { const r = Math.sqrt(Math.max(0, R0 * R0 - y * y)) * flare(y, cut(th));
+    const n = new THREE.Vector3(Math.sin(th) * r / SC[0], y / SC[1], Math.cos(th) * r / SC[2]).normalize();
+    return { p: new THREE.Vector3(Math.sin(th) * r * SC[0], DY + y * SC[1], Math.cos(th) * r * SC[2]).addScaledVector(n, out), n }; };
+  const normalAt = P => new THREE.Vector3(P.x / (SC[0] * SC[0]), (P.y - DY) / (SC[1] * SC[1]), P.z / (SC[2] * SC[2])).normalize();
+  // the cover: its weave, and its seams from the edge to the crown (four panels, sewn where they meet)
+  if (!cover.normalMap) { cover.normalMap = nylonNormal(); cover.normalScale = new THREE.Vector2(0.5, 0.5); cover.needsUpdate = true; }
   const sh = mesh(shell, cover, 0, DY, 0, g); sh.scale.set(...SC);
   const liner = mesh(shell, M.liner, 0, DY, 0, g); liner.scale.set(SC[0] * 0.97, SC[1] * 0.97, SC[2] * 0.97);
   // (a point on the shell, for the parts on it: where the old, smaller shell had it, moved out with the new one)
   const on = (x, y, z) => [x * SC[0], DY + y * SC[1] / 0.95, z * SC[2] / 1.16];
   // the rubber edge trim: a tube through the lowest point of each of the shell's columns (the cut itself, so it lies
   //  on the edge and can't stand off it), a little out from the shell so it rolls over the rim
-  { const W = 48, H = 24, edge = [];
-    for (let j = 0; j < W; j++) { let lo = null; for (let i = 0; i <= H; i++) { const k = i * (W + 1) + j, y = p.getY(k); if (!lo || y < lo.y) lo = new THREE.Vector3(p.getX(k), y, p.getZ(k)); }
-      edge.push(new THREE.Vector3(lo.x * SC[0] * 1.02, DY + lo.y * SC[1] - 0.002, lo.z * SC[2] * 1.02)); }
-    const trim = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 144, 0.0078, 8, true), M.rubber, 0, 0, 0, g); trim.name = "helmet_trim"; }
+  { const edge = []; for (let j = 0; j < 180; j++) { const th = j / 180 * Math.PI * 2 - Math.PI; edge.push(surf(th, cut(th), 0.0012).p.add(new THREE.Vector3(0, -0.0012, 0))); }
+    const trim = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge, true), 360, 0.0042, 6, true), M.rubber, 0, 0, 0, g); trim.name = "helmet_trim"; }
+  for (let k = 0; k < 4; k++) { const th = Math.PI / 4 + k * Math.PI / 2, pts = [];
+    for (let i = 0; i <= 10; i++) { const y = cut(th) + 0.006 + (R0 * 0.93 - cut(th) - 0.006) * i / 10; pts.push(surf(th, y, 0.0006).p); }
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.0017, 5), cover, 0, 0, 0, g); }
+  // (the issue helmet's band: elastic webbing round the cover, and the two cat's-eye strips on its back that glow in a
+  //  torch's light)
+  if (ACH) { const pts = []; for (let j = 0; j < 120; j++) { const th = j / 120 * Math.PI * 2 - Math.PI; pts.push(surf(th, cut(th) + 0.032, 0.0018).p); }
+    mesh(band([...pts, pts[0]], 0.021, 0.0028, normalAt, 240), M.strap, 0, 0, 0, g);
+    for (const s of [-1, 1]) { const q = surf(Math.PI - s * 0.32, cut(Math.PI - s * 0.32) + 0.032, 0.0036), e = mesh(new THREE.BoxGeometry(0.026, 0.009, 0.0012), M.cateye, q.p.x, q.p.y, q.p.z, g); e.lookAt(q.p.clone().add(q.n)); } }
   // ARC rails, following the shell's side (none on the issue helmet; long and heavy on the Exfil, a light on each)
-  if (!ACH) for (const s of [-1, 1]) { const L = EX ? 0.16 : 0.13, r = mesh(sbox(EX ? 0.014 : 0.011, EX ? 0.026 : 0.022, L, 0.004, 2), M.poly, ...on(s * 0.122, 0.045, -0.005), g); r.rotation.z = -s * 0.32;
-    for (let i = 0; i < (EX ? 8 : 6); i++) mesh(new THREE.BoxGeometry(0.004, 0.024, 0.008), M.poly, ...on(s * 0.1265, 0.046, -L / 2 + 0.015 + i * 0.018), g).rotation.z = -s * 0.32;
-    if (EX) { const l = mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.07, 14), M.poly, ...on(s * 0.142, 0.05, 0.02), g); l.rotation.x = Math.PI / 2; l.rotation.z = -s * 0.32;
-      mesh(new THREE.CircleGeometry(0.009, 14), M.glass, on(s * 0.142, 0.05, 0.02)[0], on(s * 0.142, 0.05, 0.02)[1], on(0, 0, 0.02)[2] + 0.036, g); } }
+  // (curved, along the shell just over the cutout's top, from in front of the ear to behind it; slots across them)
+  const RY = CUT.e + 0.013, RA = [Math.PI / 2 - 0.46, Math.PI / 2 + 0.52];
+  if (!ACH) for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 8; i++) pts.push(surf(s * (RA[0] + (RA[1] - RA[0]) * i / 8), RY, EX ? 0.0065 : 0.0055).p);
+    mesh(band(pts, EX ? 0.026 : 0.022, EX ? 0.013 : 0.011, normalAt, 24), M.poly, 0, 0, 0, g);
+    for (let i = 0; i < (EX ? 8 : 6); i++) { const q = surf(s * (RA[0] + 0.07 + (RA[1] - RA[0] - 0.14) * i / ((EX ? 8 : 6) - 1)), RY, EX ? 0.0128 : 0.0112), n = mesh(new THREE.BoxGeometry(0.005, EX ? 0.02 : 0.017, 0.0016), M.rubber, q.p.x, q.p.y, q.p.z, g); n.lookAt(q.p.clone().add(q.n)); }
+    if (EX) { const q = surf(s * (RA[0] + 0.12), RY, 0.024), l = mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.07, 14), M.poly, q.p.x, q.p.y, q.p.z, g); l.rotation.x = Math.PI / 2;
+      mesh(new THREE.CircleGeometry(0.009, 14), M.glass, q.p.x, q.p.y, q.p.z + 0.0352, g); } }
   // (the Exfil's counterweight: a pouch of lead shot on the back, for the NVGs' weight in front)
   if (EX) mesh(sbox(0.075, 0.05, 0.03, 0.01, 2), M.coyote, ...on(0, 0.045, -0.135), g).rotation.x = 0.5;
   // the NVG shroud and its bungees to the back
@@ -186,7 +211,7 @@ export function helmet(cover, kind = "fast") {
     const cav = mesh(new THREE.CircleGeometry(0.031, 24), M.foam, 0, 0.002, 0, cup); cav.rotation.x = -Math.PI / 2;
     for (const k of [-1, 1]) mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.006, 10), M.rubber, k * 0.012, 0.03, 0.03, cup).rotation.x = 0.6;
     // the arm up to the rail: a flat band with a pivot at each end
-    const top = new THREE.Vector3(s * (EAR.x + 0.02), EAR.y + 0.06, EAR.z), rail = new THREE.Vector3(...on(s * 0.126, 0.05, -0.01)).add(new THREE.Vector3(0, -0.05, 0));
+    const top = new THREE.Vector3(s * (EAR.x + 0.02), EAR.y + 0.06, EAR.z), rail = (ACH ? new THREE.Vector3(...on(s * 0.126, 0.05, -0.01)) : surf(s * Math.PI / 2, RY, 0.012).p).add(new THREE.Vector3(0, -0.05, 0));
     mesh(band([top, top.clone().lerp(rail, 0.5).add(new THREE.Vector3(s * 0.008, 0, 0)), rail], 0.014, 0.004, () => new THREE.Vector3(s, 0, 0), 8), M.poly, 0, 0, 0, hs);
     mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 12), M.metal, rail.x + s * 0.003, rail.y, rail.z, hs).rotation.z = Math.PI / 2;
   }

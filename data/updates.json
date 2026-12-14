@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.90",
+  "date": "2026-12-14",
+  "title": "Better helmets",
+  "notes": [
+   "The helmets are reshaped: the high-cut sweeps up over the ears and leaves them clear, and the issue ACH comes down lower over the back of the neck",
+   "A slim rubber edge along the rim, a little lip at the brow, and covers with seams and a fabric weave",
+   "The ACH wears its elastic band with the two cat's-eye strips at the back",
+   "The rails on the high-cut and the Level IIIA+ shell now curve along the shell above the cutout, with the headset arms and the lights on them"
+  ]
+ },
+ {
   "v": "0.3.89",
   "date": "2026-12-14",
   "title": "Smooth first-person switch",
