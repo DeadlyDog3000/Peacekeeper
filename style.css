@@ -405,6 +405,10 @@ svg.zin .pt text.minor, .pt:hover text.minor, .pt.on text.minor { display: inlin
 .frm.on i { background: #8fd16a; box-shadow: 0 0 6px #8fd16a; } .frm.bat i { background: #ffb74a; box-shadow: 0 0 6px #ffb74a; }
 .frm div { flex: 1; min-width: 0; } .frm b { display: block; font-size: 14px; font-weight: 500; letter-spacing: .12em; }
 .frm span { font-size: 10px; letter-spacing: .18em; color: var(--dim); }
+/* (money to a friend: the amount, typed under his name) */
+.frGive { padding: 10px 14px 12px 32px; border-bottom: 1px solid rgba(255,255,255,.05); background: rgba(255,255,255,.03); }
+.frGive span { display: block; font-size: 10px; letter-spacing: .18em; color: var(--dim); margin-bottom: 7px; }
+.frGive div { display: flex; gap: 8px; } .frGive input { flex: 1; min-width: 0; font: inherit; font-size: 14px; letter-spacing: .1em; color: inherit; background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.15); padding: 6px 10px; }
 .frm button { padding: 5px 10px; font-size: 11px; }
 .frm .x { border-color: rgba(240,242,246,.2); color: var(--dim); }
 .frm.ask { background: rgba(255,183,74,.08); }

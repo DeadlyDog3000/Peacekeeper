@@ -423,15 +423,18 @@ async function openUpdates() {
     const asksH = L.asks.map(a => `<div class="frm ask"><i></i><div><b>${esc(a.name)}</b><span>WANTS TO BE FRIENDS · ${a.code}</span></div><button class="go" data-acc="${a.code}">ACCEPT</button><button class="go x" data-dec="${a.code}">NO</button></div>`).join("");
     const fs = L.friends.slice().sort((a, b) => (b.online - a.online) || ((b.where === "battle") - (a.where === "battle")) || a.name.localeCompare(b.name));
     const listH = fs.length ? fs.map(f => `<div class="frm ${f.online ? f.where === "battle" ? "bat" : "on" : ""}"><i></i><div><b>${esc(f.name)}</b><span>${where(f)}</span></div>
-        ${f.online && f.where === "battle" && f.room && f.free ? `<button class="go" data-join="${f.room}" data-n="${esc(f.name)}">JOIN</button>` : ""}<button class="go x" data-rm="${f.code}" title="Remove friend">×</button></div>`).join("")
+        ${f.online && f.where === "battle" && f.room && f.free ? `<button class="go" data-join="${f.room}" data-n="${esc(f.name)}">JOIN</button>` : ""}<button class="go" data-give="${f.code}" data-n="${esc(f.name)}" title="Send ${esc(f.name)} money">$</button><button class="go x" data-rm="${f.code}" title="Remove friend">×</button></div>`).join("")
       : `<p class="frEmpty">${L.up ? "No friends yet. Give your friend code to a friend and put theirs in above: once they accept, you'll see when they're on and can join their battles." : "The lobby can't be reached right now. It comes back by itself."}</p>`;
     // (drawn again only when something changed: the buttons stay put under the pointer)
-    if (asksH === drawFriends.a && listH === drawFriends.l) return; drawFriends.a = asksH; drawFriends.l = listH;
+    if (asksH === drawFriends.a && listH === drawFriends.l) return;
+    // (not while money is being typed for a friend: that box is in the list, and drawing it again would wipe it)
+    if ($("frGive")) { drawFriends.later = true; return; } drawFriends.a = asksH; drawFriends.l = listH;
     $("frAsks").innerHTML = asksH; $("frList").innerHTML = listH;
     $("frAsks").querySelectorAll("[data-acc]").forEach(b => b.onclick = () => LB.accept(b.dataset.acc));
     $("frAsks").querySelectorAll("[data-dec]").forEach(b => b.onclick = () => LB.decline(b.dataset.dec));
     $("frList").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { if (b.dataset.sure) LB.unfriend(b.dataset.rm); else { b.dataset.sure = 1; b.textContent = "REMOVE?"; } });
     $("frList").querySelectorAll("[data-join]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "JOINING…"; joinRoom(b.dataset.join, {}, `JOINING ${b.dataset.n}…`); });
+    $("frList").querySelectorAll("[data-give]").forEach(b => b.onclick = () => giveTo(b));
   }
   function drawChat(j) {
     const log = $("chLog"), L = LB.L, down = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
@@ -441,6 +444,36 @@ async function openUpdates() {
     if (down || !j || !j.line) log.scrollTop = log.scrollHeight;
     $("chOnline").textContent = L.online ? `● ${L.online} ON` : "";
   }
+  // money to a friend: how much, typed under his name; taken off your funds once the server has it for him
+  const GOT = "peacekeeper.gifts.got", gotIds = () => { try { return JSON.parse(localStorage.getItem(GOT) || "[]"); } catch { return []; } };
+  const usd = n => "$" + Math.round(n).toLocaleString("en-US");
+  let giving = null;
+  const shut = box => { box.remove(); if (drawFriends.later) { drawFriends.later = false; drawFriends(); } };
+  function giveTo(b) {
+    const row = b.closest(".frm"), old = $("frGive"); if (old) { shut(old); if (old.dataset.code === b.dataset.give) return; }
+    const have = C.load().money, box = document.createElement("form"); box.id = "frGive"; box.className = "frGive"; box.dataset.code = b.dataset.give; box.autocomplete = "off";
+    box.innerHTML = `<span>SEND ${esc(b.dataset.n)} MONEY · YOU HAVE ${usd(have)}</span><div><input inputmode="numeric" placeholder="AMOUNT" maxlength="9"><button class="go" type="submit">SEND</button><button class="go x" type="button">CANCEL</button></div>`;
+    row.after(box); const inp = box.querySelector("input"); inp.focus();
+    inp.addEventListener("keydown", e => e.stopPropagation());
+    inp.addEventListener("input", () => { const v = inp.value.replace(/[^0-9]/g, ""); inp.value = v ? (+v).toLocaleString("en-US") : ""; });
+    box.querySelector(".x").onclick = () => shut(box);
+    box.onsubmit = e => { e.preventDefault(); const a = +inp.value.replace(/[^0-9]/g, "");
+      if (!a) return note("HOW MUCH?"); if (a > C.load().money) return note(`YOU HAVE ${usd(C.load().money)}`); if (a > 1e6) return note("A MILLION AT A TIME AT MOST");
+      giving = { ref: Math.random().toString(36).slice(2, 10), a, n: b.dataset.n };
+      if (!LB.give(b.dataset.give, a, giving.ref)) { giving = null; return note("THE LOBBY CAN'T BE REACHED"); }
+      box.querySelector("[type=submit]").disabled = true; box.querySelector("[type=submit]").textContent = "SENDING…"; };
+  }
+  LB.on("gave", j => { if (!giving || j.ref !== giving.ref) return; const g = giving; giving = null; const box = $("frGive");
+    if (!j.ok) { note(j.why || "NOT SENT"); if (box) { const s = box.querySelector("[type=submit]"); s.disabled = false; s.textContent = "SEND"; } return; }
+    const p = C.load(); p.money = Math.max(0, p.money - g.a); C.save(); money(); if (box) shut(box); note(`SENT ${usd(g.a)} TO ${j.to || g.n}`); });
+  // money sent to you: added to your funds once (each gift has its id, kept here so a second window doesn't add it again),
+  // and the server told it's had
+  LB.on("gifts", j => { const had = gotIds(), now = [], ids = [];
+    for (const g of j.list || []) { if (!g || typeof g.i !== "string") continue; ids.push(g.i); if (had.includes(g.i)) continue; const a = Math.floor(+g.a); if (!(a > 0 && a <= 1e6)) continue; had.push(g.i); now.push(g); }
+    if (now.length) { try { localStorage.setItem(GOT, JSON.stringify(had.slice(-200))); } catch {} const p = C.load(); for (const g of now) p.money += Math.floor(g.a); C.save(); money();
+      const total = now.reduce((t, g) => t + Math.floor(g.a), 0), who = [...new Set(now.map(g => String(g.n || "A FRIEND").slice(0, 14)))];
+      note(`${who.join(", ")} SENT YOU ${usd(total)}`); }
+    if (ids.length) LB.got(ids); });
   LB.on("friends", drawFriends); LB.on("chat", drawChat); LB.on("down", drawFriends); LB.on("note", j => note(j.why));
   const send = () => { const v = $("chIn").value.trim(); if (!v) return; if (!LB.say(v)) return note("THE LOBBY CAN'T BE REACHED"); $("chIn").value = ""; };
   $("chSend").onclick = send; $("chIn").addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Enter") send(); });

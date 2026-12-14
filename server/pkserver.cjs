@@ -21,6 +21,8 @@
 //                           only), and friends: each player has a friend code (made from his id, so it never shows the
 //                           id itself); a request sent by code, accepted on the other side, makes two friends. A friend
 //                           in a battle with room for more shows JOIN, and only friends are told his room.
+//                           Money sent to a friend ({t:"give", code, a}) is kept for him (friends.json, g) till his
+//                           game has it: sent to him when he's in, taken off when his game says it has it ({t:"got"}).
 //
 // The enemy attacks by itself, now and then: one assault at a time, twelve to twenty-five quiet minutes after the last ends; its garrison holds
 // out for two minutes, then calls for reinforcements for four. Won there, it holds; lost, or no one came, it's theirs.
@@ -210,7 +212,8 @@ server.on("upgrade", (req, socket) => {
   }
 });
 // ---------------------------------------------------------------------------------------------------- the lobby
-// friends.json: { code: { n: callsign, f: [codes], q: [codes asking], d: day last seen } }
+// friends.json: { code: { n: callsign, f: [codes], q: [codes asking], d: day last seen, g: [money sent him, not yet had:
+//   { i: its id, f: the friend's code, n: his callsign, a: how much, at }] } }
 const SFILE = path.join(__dirname, "friends.json");
 let SOC = {}; try { SOC = JSON.parse(fs.readFileSync(SFILE, "utf8")) || {}; } catch {}
 let sdirty = false;
@@ -237,6 +240,9 @@ function statusOf(c) { const ss = LOBBY.get(c); if (!ss || !ss.size) return { on
 function friendsOf(c) { const r = rec(c);
   return { t: "friends", me: c, name: r.n, list: r.f.map(f => ({ code: f, name: (SOC[f] || {}).n || "SOLDIER", ...statusOf(f) })), asks: r.q.map(f => ({ code: f, name: (SOC[f] || {}).n || "SOLDIER" })) }; }
 const tell = (c, o) => { for (const s of LOBBY.get(c) || []) s.send(o); };
+// (money waiting for him: sent while he's in, again each time he comes in, till his game says it has it)
+const gifts = c => { const g = (SOC[c] || {}).g; if (g && g.length) tell(c, { t: "gifts", list: g }); };
+const GIVE_MAX = 1000000;
 const tellFriends = c => { tell(c, friendsOf(c)); for (const f of rec(c).f) if (LOBBY.has(f)) tell(f, friendsOf(f)); };
 const countOnline = () => { let n = 0; for (const ss of LOBBY.values()) if (ss.size) n++; return n; };
 // (every so often, the rooms filling and emptying: friends' JOIN buttons kept true)
@@ -249,7 +255,7 @@ function lobby(req, socket, url) {
   const c = fcode(id), r = rec(c); r.d = today(); sdirty = true;
   if (!LOBBY.has(c)) LOBBY.set(c, new Set()); LOBBY.get(c).add(ws);
   ws.st = { where: "menu" }; let lastSay = 0, lastAsk = 0, said = 0;
-  ws.send({ t: "chat", list: CHAT.slice(-40), online: countOnline() }); tellFriends(c);
+  ws.send({ t: "chat", list: CHAT.slice(-40), online: countOnline() }); tellFriends(c); gifts(c); let lastGive = 0;
   ws.onmessage = m => { if (m.length > 2000) return; const j = safe(m); if (!j) return; const now = Date.now();
     if (j.t === "hi") { const n = cleanName(j.n); if (n !== r.n) { r.n = n; sdirty = true; }
       ws.st = { where: j.where === "battle" ? "battle" : "menu", room: CODE.test(String(j.room || "")) ? j.room : null, point: String(j.point || "").slice(0, 24), town: cleanName(j.town).slice(0, 24) };
@@ -259,8 +265,17 @@ function lobby(req, socket, url) {
       if (now - lastSay < 1500) return ws.send({ t: "note", why: "SLOW DOWN" }); if (now - lastSay > 60e3) said = 0; if (++said > 20) return ws.send({ t: "note", why: "SLOW DOWN" });
       lastSay = now; const line = { n: r.n, m: msg, at: now, c }; CHAT.push(line); if (CHAT.length > 40) CHAT.shift();
       for (const ss of LOBBY.values()) for (const s of ss) s.send({ t: "chat", line }); return; }
+    if (j.t === "got") { const ids = Array.isArray(j.ids) ? j.ids.map(String).slice(0, 50) : []; if (r.g && r.g.length) { const n = r.g.length; r.g = r.g.filter(x => !ids.includes(x.i)); if (r.g.length !== n) sdirty = true; if (!r.g.length) delete r.g; } return; }
     const o = String(j.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (!FCODE.test(o)) return ws.send({ t: "note", why: "A FRIEND CODE IS SIX LETTERS AND NUMBERS" });
+    // (money to a friend: friends only, a whole number of dollars, a million at most, one send every three seconds; kept
+    //  for him till his game has it, twenty waiting at most. The sender's game takes it off his funds when told "gave")
+    if (j.t === "give") { const a = Number(j.a), ref = String(j.ref || "").slice(0, 16), no = why => ws.send({ t: "gave", ok: false, ref, why });
+      if (!Number.isInteger(a) || a < 1 || a > GIVE_MAX) return no("BETWEEN $1 AND $1,000,000");
+      if (!r.f.includes(o) || !SOC[o]) return no("ONLY TO A FRIEND");
+      if (now - lastGive < 3000) return no("SLOW DOWN"); const t = SOC[o]; if ((t.g || []).length >= 20) return no(t.n + " HAS TOO MUCH WAITING · TRY LATER");
+      lastGive = now; (t.g || (t.g = [])).push({ i: crypto.randomBytes(8).toString("hex"), f: c, n: r.n, a, at: now }); sdirty = true;
+      ws.send({ t: "gave", ok: true, ref, a, to: t.n }); gifts(o); return; }
     if (j.t === "add") { if (o === c) return ws.send({ t: "note", why: "THAT'S YOUR OWN CODE" });
       if (now - lastAsk < 3000) return ws.send({ t: "note", why: "SLOW DOWN" }); lastAsk = now;
       if (!SOC[o]) return ws.send({ t: "note", why: "NO ONE HAS THAT CODE YET" });

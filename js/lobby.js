@@ -18,7 +18,9 @@ export function connect(st) {
   ws.onmessage = e => { let j; try { j = JSON.parse(e.data); } catch { return; }
     if (j.t === "chat") { if (j.list) { L.chat = j.list; L.online = j.online || L.online; } if (j.line) { L.chat.push(j.line); if (L.chat.length > 60) L.chat.shift(); } emit("chat", j); }
     else if (j.t === "friends") { L.me = j.me; L.name = j.name; L.friends = j.list || []; L.asks = j.asks || []; emit("friends", j); }
-    else if (j.t === "note") emit("note", j); };
+    else if (j.t === "note") emit("note", j);
+    else if (j.t === "gifts") emit("gifts", j);
+    else if (j.t === "gave") emit("gave", j); };
   ws.onclose = () => { L.up = false; emit("down"); if (!closed) setTimeout(() => connect(), retry = Math.min(30000, retry * 1.6)); };
 }
 function hi() { send({ t: "hi", n: callsign(), ...status }); }
@@ -28,6 +30,9 @@ export const addFriend = code => send({ t: "add", code });
 export const accept = code => send({ t: "accept", code });
 export const decline = code => send({ t: "decline", code });
 export const unfriend = code => send({ t: "remove", code });
+// (money to a friend, and word that the money sent to you has come)
+export const give = (code, a, ref) => send({ t: "give", code, a, ref });
+export const got = ids => send({ t: "got", ids });
 export const disconnect = () => { closed = true; try { ws && ws.close(); } catch {} };
 // (whether a battle you start may be joined by your friends: on unless turned off in the options)
 export const openToFriends = () => { try { return localStorage.getItem("peacekeeper.openBattles") !== "0"; } catch { return true; } };
