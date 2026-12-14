@@ -16,9 +16,10 @@ import { height, roadX, COVER, HOUSES, BASE, COLLIDE, WATER, inCompound, INTERIO
 import { explode, TARGETS } from "./threats.js";
 import * as DO from "./doors.js";
 import { placeHumvee } from "./drive.js";
+import * as C from "../campaign.js";
 
 const R = Math.random, UP = new THREE.Vector3(0, 1, 0), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
-export const KINDS = ["demolition", "silence", "comms", "documents", "rescue", "snatch", "pilot", "hold3", "convoy", "recon", "defuse", "recover"];
+export const KINDS = ["demolition", "silence", "comms", "documents", "rescue", "snatch", "pilot", "hold3", "convoy", "recon", "defuse", "recover", "story"];
 let B = null;
 const MI = { on: false, kind: null, pts: [], props: [], step: 0, t: 0, said: 0, home: false, man: null, hold: 0, at: null, trucks: [], clock: 0, guest: null };
 if (typeof window !== "undefined") window.__mi = MI;
@@ -64,6 +65,12 @@ const MAKE = {
   // a helicopter down: broken on her side, burnt
   wreck(g) { const m = V.bird("ua"); if (m) { g.add(m.g); m.g.rotation.set(0.12, 0.6, 0.95); m.g.position.set(0, 0.75, 0); m.g.traverse(o => { if (o.isMesh) { const L = Array.isArray(o.material) ? o.material : [o.material], n = L.map(q => { const c = q.clone(); if (c.color) c.color.multiplyScalar(0.42); c.roughness = 1; return c; }); o.material = Array.isArray(o.material) ? n : n[0]; o.castShadow = true; } }); } const T = mats(); rod(V3(2.6, 0.1, 1.2), V3(5.4, 0.3, 2.6), 0.07, T.char, g); rod(V3(-2, 0.08, -2.2), V3(-4.6, 0.1, -3.1), 0.07, T.char, g); for (let i = 0; i < 7; i++) box(0.2 + R() * 0.5, 0.05, 0.2 + R() * 0.4, T.char, (R() - 0.5) * 9, 0.05, (R() - 0.5) * 9, g, R(), R() * 6, R()); return { r: 1.5, h: 2 }; },
   // a lorry: six wheels, bonnet and cab, canvas over the hoops behind
+  uav(g) { const T = mats(); const d = new THREE.Group(); d.position.set(0, 0.32, 0); d.rotation.set(0.32, 0, 0.18); g.add(d);
+    cyl(0.13, 0.1, 1.9, T.grey, 0, 0, 0, d, 12, Math.PI / 2); cyl(0.13, 0.02, 0.3, T.grey, 0, 0, 1.08, d, 12, Math.PI / 2); box(2.9, 0.035, 0.34, T.od, -0.55, 0.12, 0.15, d, 0, 0, 0.05); box(0.9, 0.03, 0.28, T.od, 0.95, 0.05, 0.12, d, 0, 0.5, -0.35);
+    box(0.03, 0.28, 0.24, T.od, 0, 0.17, -0.86, d); box(0.7, 0.025, 0.18, T.od, 0, 0.06, -0.88, d); cyl(0.04, 0.04, 0.08, T.dark, 0, 0, -0.98, d, 8, Math.PI / 2); box(0.03, 0.42, 0.05, T.dark, 0, 0, -1.03, d, 0, 0, 0.7);
+    box(0.9, 0.03, 0.3, T.od, 1.35, 0.02, -0.7, g, 0.05, 1.1, 0.08);
+    const sc = new THREE.Mesh(new THREE.CircleGeometry(2.3, 20), new THREE.MeshBasicMaterial({ color: 0x0c0b0a, transparent: true, opacity: 0.55, depthWrite: false })); sc.rotation.x = -Math.PI / 2; sc.position.y = 0.04; g.add(sc);
+    return { r: 1.2, h: 0.6 }; },
   truck(g) { const T = mats(); box(0.9, 0.2, 7, T.dark, 0, 0.78, 0, g); for (const s of [-1, 1]) { for (const z of [2.35, -1.35, -2.6]) { const w = new THREE.Group(); w.position.set(s * 1.02, 0.56, z); w.name = "wheel"; g.add(w); cyl(0.56, 0.56, 0.34, T.rubber, 0, 0, 0, w, 24, 0, 0, Math.PI / 2); cyl(0.27, 0.27, 0.36, T.od, 0, 0, 0, w, 16, 0, 0, Math.PI / 2); for (let i = 0; i < 6; i++) cyl(0.025, 0.025, 0.4, T.steel, 0, Math.cos(i * Math.PI / 3) * 0.15, Math.sin(i * Math.PI / 3) * 0.15, w, 6, 0, 0, Math.PI / 2); } box(0.5, 0.07, 1.4, T.od, s * 0.98, 1.2, 2.35, g); box(0.5, 0.34, 0.06, T.od, s * 0.98, 1.05, 1.64, g, 0.3); const l = cyl(0.11, 0.11, 0.06, T.glass, s * 0.82, 1.25, 3.5, g, 16, Math.PI / 2); void l; box(0.3, 0.4, 0.9, T.dark, s * 0.75, 0.75, 0.3, g); box(0.06, 0.28, 0.18, T.dark, s * 1.28, 2.05, 1.5, g); }
     box(1.25, 0.72, 1.55, T.od, 0, 1.35, 2.65, g); box(1.3, 0.06, 1.6, T.od, 0, 1.73, 2.62, g, 0.05); for (let i = 0; i < 7; i++) box(0.045, 0.5, 0.03, T.dark, -0.39 + i * 0.13, 1.32, 3.44, g); box(2.3, 0.26, 0.18, T.dark, 0, 0.82, 3.62, g);
     box(2.1, 0.95, 1.4, T.od, 0, 1.45, 1.15, g); box(2.02, 0.75, 0.06, T.glass, 0, 2.2, 1.78, g, -0.12); for (const s of [-1, 0, 1]) box(0.07, 0.78, 0.09, T.od, s, 2.2, 1.79, g, -0.12); for (const s of [-1, 1]) { box(0.05, 0.7, 1.2, T.glass, s * 1.02, 2.2, 1.12, g); box(0.07, 0.75, 0.1, T.od, s * 1.02, 2.2, 0.52, g); box(0.03, 0.02, 0.16, T.steel, s * 1.07, 1.75, 0.8, g); } box(2.14, 0.08, 1.5, T.od, 0, 2.62, 1.12, g); box(2.1, 0.8, 0.06, T.od, 0, 2.2, 0.46, g);
@@ -124,7 +131,7 @@ const boom = (o, dmg = 200, r = 9, by = B.player()) => { const p = o.p.clone().a
 const charge = (q, o, then) => { q.fuse = 10; q.act = null; B.toast("CHARGE SET · TEN SECONDS · GET CLEAR"); FX.clickSound("reload"); q.boom = () => { q.done = true; boom(o); then(); }; };
 export function initMission(ctx) {
   B = ctx; const K = B.ORDER.kind; if (B.guest) return; if (!KINDS.includes(K)) return;
-  MI.on = true; MI.kind = K; ({ demolition, silence, comms, documents, rescue, snatch, pilot, hold3, convoy, recon, defuse, recover })[K]();
+  MI.on = true; MI.kind = K; ({ demolition, silence, comms, documents, rescue, snatch, pilot, hold3, convoy, recon, defuse, recover, story })[K]();
 }
 const pay = (n, why) => { B.S.bonus = (B.S.bonus || 0) + n; B.earn(n, why); };
 const left = () => MI.pts.filter(q => !q.done).length;
@@ -200,14 +207,107 @@ function recover() {
   MI.say = () => MI.home ? `DRIVE IT HOME · ${homeText()}` : "TAKE THE HUMVEE BACK · HOLD F BESIDE IT";
 }
 
+
+// ---------------------------------------------------------------------------------------------------- the story
+// OPERATION NIGHTINGALE, the first of the story's operations: a drone crew gone quiet behind the town. Their drone
+// first (its flight log says where they went), then the house they hid in, its wounded man treated, the house held while
+// the road is under fire, and the two of them brought home. The radio tells it as it goes; the end of it is written for
+// how it went. Played alone, in the solo war.
+const STORY = { el: null, card: null, q: [], cur: null, curT: 0 };
+const callsign = () => { try { return (localStorage.getItem("peacekeeper.callsign") || "VIPER").toUpperCase(); } catch { return "VIPER"; } };
+function storyDom() {
+  if (STORY.el || typeof document === "undefined") return;
+  const st = document.createElement("style");
+  st.textContent = `#stRadio { position: fixed; left: 50%; bottom: 17%; transform: translateX(-50%); z-index: 40; max-width: min(760px, 86vw); padding: 12px 20px 13px; background: linear-gradient(90deg, rgba(8,10,12,0), rgba(8,10,12,.78) 12%, rgba(8,10,12,.78) 88%, rgba(8,10,12,0)); text-align: center; pointer-events: none; opacity: 0; transition: opacity .35s; font-family: inherit; }
+    #stRadio.on { opacity: 1; } #stRadio b { display: block; font-size: 11px; font-weight: 600; letter-spacing: .32em; color: #d6b266; margin-bottom: 5px; } #stRadio span { font-size: 17px; line-height: 1.45; letter-spacing: .03em; color: #eeeae2; text-shadow: 0 1px 3px #000; }
+    #stCard { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; pointer-events: none; background: radial-gradient(ellipse at center, rgba(5,6,7,.55), rgba(5,6,7,.94)); opacity: 1; transition: opacity 1.6s; }
+    #stCard.off { opacity: 0; } #stCard div { text-align: center; } #stCard i { display: block; font-style: normal; font-size: 13px; letter-spacing: .5em; color: #b9b3a6; opacity: 0; animation: stIn 1.2s .3s forwards; }
+    #stCard h1 { margin: 14px 0 12px; font-size: clamp(34px, 6vw, 70px); font-weight: 600; letter-spacing: .24em; color: #f1ede4; opacity: 0; animation: stIn 1.4s .9s forwards; }
+    #stCard hr { width: 0; margin: 0 auto; border: 0; border-top: 1px solid #c9a75e; animation: stRule 1.4s 1.5s forwards; } #stCard em { display: block; margin-top: 14px; font-style: normal; font-size: 13px; letter-spacing: .38em; color: #d6b266; opacity: 0; animation: stIn 1.2s 2s forwards; }
+    @keyframes stIn { to { opacity: 1; } } @keyframes stRule { to { width: 260px; } }`;
+  const el = document.createElement("div"); el.id = "stRadio"; el.innerHTML = "<b></b><span></span>";
+  document.head.append(st); document.body.append(el); STORY.el = el;
+}
+// a line on the radio, after those already waiting: who says it and what
+const say = (who, text, gap = 0.4) => STORY.q.push({ who, text, gap });
+function radioStep(dt) {
+  if (!STORY.el) return;
+  if (STORY.cur) { STORY.curT -= dt; if (STORY.curT <= 0) { STORY.cur = null; STORY.el.classList.remove("on"); STORY.wait = 0.45; } return; }
+  STORY.wait = (STORY.wait || 0) - dt; if (STORY.wait > 0 || !STORY.q.length) return;
+  const l = STORY.q.shift(); STORY.cur = l; STORY.curT = Math.max(3.2, 1.6 + l.text.length * 0.052);
+  STORY.el.querySelector("b").textContent = l.who; STORY.el.querySelector("span").textContent = l.text; STORY.el.classList.add("on"); FX.radioSound();
+}
+function storyCard(place, title, sub) {
+  if (typeof document === "undefined") return; storyDom();
+  const c = document.createElement("div"); c.id = "stCard"; c.innerHTML = `<div><i>${place}</i><h1>${title}</h1><hr><em>${sub}</em></div>`; document.body.append(c);
+  setTimeout(() => c.classList.add("off"), 5200); setTimeout(() => c.remove(), 7000);
+}
+function story() {
+  storyDom(); MI.stage = 0; MI.crew = []; const ME = callsign(), V = (B.village || "THE VILLAGE").toUpperCase();
+  // the drone: down in the open at the town's south end, off the road, two of theirs looking it over
+  let p = null; for (let k = 0; k < 400 && !p; k++) { const s = R() < 0.5 ? -1 : 1, z = -34 + R() * 30, x = roadX(z) + s * (24 + R() * 22), c = V3(x, 0, z); if (wet(c) || inCompound(x, z, 8) || HOUSES.some(h => near(h, c) < 9) || atBase(c) || COLLIDE.some(b => x > b.min.x - 3 && x < b.max.x + 3 && z > b.min.z - 3 && z < b.max.z + 3)) continue; p = c; } p = p || V3(roadX(-20) + 30, 0, -20);
+  const o = prop("uav", p, R() * 6); MI.smoke = o;
+  const q1 = pt(p, "THE DRONE", "TAKE THE FLIGHT LOG", 3, () => { q1.done = true; pay(400, "FLIGHT LOG"); MI.stage = 2; q2.hidden = false;
+    say(ME, "Log's in hand. Their last fix is a house at the north end of the village.");
+    say("HRYN · BATTALION", "That's them. Shevchuk and Marchenko. Shevchuk was hit getting out. Get to them before the enemy finds them first.", 0.6); });
+  guards(p, 2, 9);
+  // the crew: in a house at the north end, the wounded man down on the floor, the other beside him; men in the street
+  const [h] = places(1, 10, { inside: true, z0: 22, z1: 70 }), a = new B.Unit(B.blueT, "blue", "SHEVCHUK", h.clone(), h.face ?? R() * 6), bp = h.clone().add(V3(0.9, 0, 0.5)), b = new B.Unit(B.blueT, "blue", "MARCHENKO", bp, (h.face ?? 0) + 0.6);
+  for (const u of [a, b]) { hands(u); u.op.bare = "free"; } a.prone = true; a.crouch = false; a.hp = 55; MI.crew = [a, b]; MI.house = h.clone();
+  const q2 = pt(h, "NIGHTINGALE", "STOP THE BLEEDING", 4, () => { q2.done = true; a.hp = 100; a.prone = false; a.tough = b.tough = 0.25; FX.healSound("wrap", a.pos, 1); pay(600, "CREW FOUND"); follow(a, "SHEVCHUK"); follow(b, "MARCHENKO"); b.ai.slot = V3(-0.9, 0, -1.8);
+    MI.stage = 3; MI.need = 120; MI.waves = 0;
+    say("MARCHENKO", "Thank God. They've been going house to house since dawn.");
+    say("HRYN · BATTALION", `${ME}, they heard you. Men coming down from the north, and the road south is under their guns. Hold that house. We'll put smoke on the road in two minutes.`, 0.6); }, { hidden: true });
+  guards(h.room ? h : h, 2, 2.4); guards(V3(h.x, 0, h.z + 14), 2, 6);
+  MI.say = () => ({ 0: "", 1: "FIND NIGHTINGALE'S DRONE · SOUTH END OF THE VILLAGE", 2: "FIND THE CREW · THE HOUSE AT THE NORTH END", 3: `HOLD THE HOUSE · SMOKE ON THE ROAD IN ${clock(MI.need)}${MI.away ? " · GET BACK TO THEM" : ""}`, 4: `BRING THEM HOME · ${homeText()}` })[MI.stage];
+  // the opening: the card over the field, then the radio
+  MI.card = [`KHERSON OBLAST · ${V} · FIRST LIGHT`, "OPERATION NIGHTINGALE", "THE SILENT CREW"]; MI.open = 5.6;
+  say("HRYN · BATTALION", "All call signs, Hryn. Nightingale has been silent for two hours.", 0);
+  say("HRYN · BATTALION", `Their drone came down at the south end of ${V}. Find it. The flight log will tell us where they went.`);
+  say(ME, "Copy, Hryn. Moving.");
+}
+function storyStep(dt) {
+  const S = B.S;
+  MI.sm = (MI.sm || 0) - dt; if (MI.sm <= 0 && MI.smoke) { MI.sm = 0.7; FX.column(MI.smoke.p.clone().add(V3(0, 0.6, 0)), 0.45, 7, 0x24211f); }
+  // (the card over the field as you go in, and the radio once it's lifted)
+  if (MI.stage === 0) { if (MI.card) { storyCard(...MI.card); MI.card = null; } MI.open -= dt; if (MI.open <= 0) MI.stage = 1; return; }
+  radioStep(dt);
+  const [a, b] = MI.crew, alive = MI.crew.filter(u => u.alive);
+  if (MI.stage >= 3 && !alive.length) { S.storyEnd = "NIGHTINGALE IS LOST. BOTH MEN WERE KILLED BEFORE THEY COULD BE BROUGHT HOME."; return lose("NIGHTINGALE IS LOST"); }
+  if (MI.stage >= 3 && MI.crew.some(u => !u.alive && !u.mourned)) { const u = MI.crew.find(u => !u.alive && !u.mourned); u.mourned = true; say(alive[0] ? alive[0].name : "HRYN · BATTALION", u.name === "SHEVCHUK" ? "Shevchuk's down. He's gone." : "Marchenko… no. He's gone.", 0); }
+  if (MI.stage === 3) {
+    const at = alive[0].pos; MI.away = !humans().some(h => near(h.pos, at) < 32); if (!MI.away) MI.need -= dt;
+    const due = MI.need < 100 ? MI.need < 60 ? MI.need < 25 ? 3 : 2 : 1 : 0;
+    if (MI.waves < due) { MI.waves++; say("HRYN · BATTALION", ["", "Movement north of you. Three, maybe more.", "They're working round your flank. Watch the gardens.", "Last push. Hold on, the smoke's coming."][MI.waves], 0);
+      const ang = MI.waves === 2 ? (at.x > roadX(at.z) ? 0 : Math.PI) : Math.PI / 2; rush(2 + MI.waves, at, V3(at.x + Math.cos(ang) * 90, 0, Math.min(190, at.z + Math.sin(ang) * 90))); }
+    if (MI.need <= 0) { MI.stage = 4; MI.home = true; pay(700, "HOUSE HELD");
+      // (the smoke on the road south: a wall of it, from the base to the town)
+      for (let z = -50; z <= at.z - 6; z += 9) for (const s of [-1, 1]) FX.column(V3(roadX(z) + s * (5 + R() * 5), height(roadX(z), z) + 0.5, z), 1.4, 28, 0xbdbab2);
+      say("HRYN · BATTALION", "Smoke's on the road. Go now, and bring them home.", 0);
+      say(alive.length > 1 ? "SHEVCHUK" : alive[0].name, alive.length > 1 ? "I can walk. Just don't leave me behind." : "Let's go. Let's just go.", 0.5); }
+    return;
+  }
+  if (MI.stage === 4 && alive.every(u => atBase(u.pos))) {
+    const both = alive.length === 2, ME = callsign();
+    S.storyEnd = both ? "SHEVCHUK AND MARCHENKO ARE HOME. THEIR FLIGHT LOG FOUND THE BATTERY THAT HAD BEEN SHELLING THE CROSSINGS FOR A WEEK; BY EVENING IT WAS SILENT."
+      : `${alive[0].name} IS HOME. ${MI.crew.find(u => !u.alive).name} IS NOT. THE LOG HE DIED FOR FOUND THE BATTERY THAT HAD BEEN SHELLING THE CROSSINGS; BY EVENING IT WAS SILENT.`;
+    if (both) pay(1000, "BOTH MEN HOME");
+    try { const P = C.load(); P.story = { ...(P.story || {}), nightingale: both ? 2 : 1 }; C.save(); } catch {}
+    say("HRYN · BATTALION", both ? `Good work, ${ME}. Both of them. Get some sleep.` : `You brought one home, ${ME}. That's one more than we had.`, 0);
+    win(both ? "NIGHTINGALE IS HOME" : "ONE OF THEM IS HOME", 5200);
+  }
+}
+
 // ---------------------------------------------------------------------------------------------------- each frame
 export function missionUpdate(dt, IN, aiming) {
   for (const o of MI.props) if (o.fall && o.fall < 1) { o.fall = Math.min(1, o.fall + dt * (0.12 + o.fall * 1.1)); const t = o.g.getObjectByName("tower"); if (t) t.rotation.z = o.fall * o.fall * 1.52; if (o.fall >= 1) { FX.blast(o.p.clone().add(V3(-6, 0.3, 0)), 0.6, true); if (o.box) o.box.min.y = o.box.max.y = -99; } }
   if (B && !B.guest) rfStep(dt);
   if (MI.extra && !B.S.over) for (const q of MI.extra) if (q.fuse) { q.fuse -= dt; if (q.fuse <= 0) { q.fuse = 0; q.boom(); } }
   if (!MI.on) return; const P = B.player(), S = B.S; MI.t += dt;
+  if (MI.kind === "story" && (S.over || MI.won || MI.lost)) radioStep(dt);
   if (S.over || MI.won || MI.lost) return;
   for (const q of MI.pts) if (q.fuse) { q.fuse -= dt; if (q.fuse <= 0) { q.fuse = 0; q.boom(); } }
+  if (MI.kind === "story") return storyStep(dt);
   // his man: lost, he's lost it
   const M = MI.man; if (M && !M.alive) return lose({ rescue: "THE PRISONER IS DEAD", snatch: "THE OFFICER IS DEAD", pilot: "THE PILOT IS DEAD" }[MI.kind]);
   if (MI.kind === "snatch" && M && !M.captive && !MI.home) { const d = Math.min(...humans().map(h => near(h.pos, M.pos))); if (d < 7 && !B.units.some(u => u !== M && u.team === "red" && u.alive && !u.captive && near(u.pos, M.pos) < 14)) MI.surrender(); }
@@ -245,7 +345,7 @@ function convoyStep(dt) {
 }
 
 // ---------------------------------------------------------------------------------------------------- with F, on the screen, on the map
-const usable = q => !q.done && q.verb && (MI.guest ? true : !!q.act) && !(q.still && MI.trucks.some(t => t.q === q && t.speed > 0.6));
+const usable = q => !q.done && !q.hidden && q.verb && (MI.guest ? true : !!q.act) && !(q.still && MI.trucks.some(t => t.q === q && t.speed > 0.6));
 const here = () => { const P = B && B.player(); if (!P || !P.alive || P.aboard || MI.won) return null; let b = null, bd = 2.6; const L = MI.guest ? MI.guest.pts : MI.extra ? MI.pts.concat(MI.extra) : MI.pts; for (let i = 0; i < L.length; i++) { const q = L[i]; if (!usable(q)) continue; const d = near(q.p, P.pos) - (q.still ? 2.2 : 0); if (d < bd && Math.abs(q.p.y - P.pos.y) < 3) { bd = d; b = q; b.i = i; } } return b; };
 export const missionHere = () => (MI.on || MI.guest || MI.extra) ? here() : null;
 // a mortar on the roof of the open block (rooftop.js): a charge on it, whatever the battle's about
@@ -260,11 +360,11 @@ export const missionTitle = () => MI.guest ? MI.guest.o : null;
 // the marks: where each thing is (a charge under the town only once you're near it; the house searched, gone)
 export function missionMarks() {
   if (MI.guest) return MI.guest.m; if (!MI.on) return [];
-  const P = B.player(), out = []; for (const q of MI.pts) { if (q.done || q.out) continue; const d = near(q.p, P.pos); if (MI.kind === "rescue" && d > 55) continue; if (MI.kind === "defuse" && d > 60) continue; out.push({ p: q.p, label: q.fuse ? `${Math.ceil(q.fuse)}` : q.label, up: q.zone ? 3 : q.still ? 1.6 : 1.3 }); }
+  const P = B.player(), out = []; for (const q of MI.pts) { if (q.done || q.out || q.hidden) continue; const d = near(q.p, P.pos); if (MI.kind === "rescue" && d > 55) continue; if (MI.kind === "defuse" && d > 60) continue; out.push({ p: q.p, label: q.fuse ? `${Math.ceil(q.fuse)}` : q.label, up: q.zone ? 3 : q.still ? 1.6 : 1.3 }); }
   if (MI.home) out.push({ p: V3(BASE.x, height(BASE.x, BASE.z), BASE.z), label: "BASE", up: 3 }); return out;
 }
 // a man hit: the officer's last hit to the body only puts him on his knees
-export function missionHurt(v, dmg, head) { if (MI.kind === "snatch" && v === MI.man && !MI.home && !v.captive && !head && v.hp - dmg < 45) { MI.surrender(); return true; } return false; }
+export function missionHurt(v, dmg, head) { if (MI.kind === "story" && v.tough && dmg > 0) { v.hp -= dmg * v.tough; if (v.hp > 0) { v.bleed = 0; return true; } v.hp = 0.5; v.tough = 0; return false; } if (MI.kind === "snatch" && v === MI.man && !MI.home && !v.captive && !head && v.hp - dmg < 45) { MI.surrender(); return true; } return false; }
 // everyone's down: is the battle over? not if there's something left to do
 export function missionClear() { if (!MI.on) return false; if (MI.t - MI.said > 20) { MI.said = MI.t; B.toast({ convoy: "THE TOWN IS CLEAR · WATCH THE ROAD" }[MI.kind] || "THE TOWN IS CLEAR · FINISH THE JOB"); } return true; }
 

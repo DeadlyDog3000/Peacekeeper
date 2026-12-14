@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.85",
+  "date": "2026-12-14",
+  "title": "Story: Operation Nightingale",
+  "notes": [
+   "The first story operation: a drone crew, callsign Nightingale, has gone silent behind the line at Antonivka. It is pinned at the top of the eastern front's orders and played solo",
+   "Find their downed drone and take its flight log, find the house they hid in and stop the wounded man's bleeding, hold the house for two minutes until smoke goes down on the road, then bring both of them home",
+   "Battalion and the crew talk to you over the radio as it unfolds, and the ending is written for how it went: both men home, one lost, or neither",
+   "It starts at first light with its own title card, and the war map marks it complete once you've finished it"
+  ]
+ },
+ {
   "v": "0.3.84",
   "date": "2026-12-14",
   "title": "The global war rests at night",

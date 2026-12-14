@@ -138,7 +138,7 @@ async function start() {
   await loadVehicles((Q.get("threat") ? Q.get("threat").split(",") : ORDER.threats || []).concat(MOTOR.heli ? ["hawk", "bird"] : [], MOTOR.tank ? ["armour", "jeep"] : [], ORDER.kind === "recover" ? ["jeep"] : [], ORDER.kind === "pilot" ? ["bird"] : []));
   if ((ORDER.threats || []).includes("snipers") || Q.get("threat")) S.sniperT = await operatorTemplate("red", { camo: EN.looks[0].camo, cover: EN.looks[0].cover || 0x4a5240, gun: EN.sniper, head: "soldier6", flag: EN.flag, wrap: EN.looks[0].wrap || null, vest: EN.looks[0].vest || null });
   ld(0.86, "DEPLOYING SQUAD");
-  const guestT = COOP || ["rescue", "pilot"].includes(ORDER.kind) ? await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: "soldier3", flag: FL }) : null;
+  const guestT = COOP || ["rescue", "pilot", "story"].includes(ORDER.kind) ? await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: "soldier3", flag: FL }) : null;
   spawn(blue, GUEST ? [] : mates, red);
   // (guest: a co-op guest's game sends up no men of its own — the host's are sent to it)
   initThreats({ guest: !!GUEST, scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER, visible,
@@ -153,7 +153,7 @@ async function start() {
   CO.init({ units, VIEW, player: () => player });
   DO.init({ units, toast, VIEW, player: () => player });
   MI.initMission({ cleared: () => { if (!S.over && S.wave2) cleared(); }, scene, units, Unit, player: () => player, toast, cast, hurt, S, VIEW, ORDER, earn, end, camera, blueT: guestT, guest: !!GUEST, drone: dronePos,
-    newMark: (u, t) => { u.wantMk = t || u.name; }, sendUse });
+    newMark: (u, t) => { u.wantMk = t || u.name; }, sendUse, village: VILLAGE });
   // (the lobby told where you are: a friend sees you're in a battle, and, hosting or in one, its room to join)
   LB.connect({ where: "battle", room: COOP ? COOP.code : null, point: Q.get("point") || "", town: Q.get("name") || "" });
   if (COOP) setTimeout(() => { radioTag(); const st = document.createElement("style"); st.textContent = "body:has(#pause.on) #radioTag { opacity: 0 !important; }"; document.head.appendChild(st); }, 0);
@@ -1566,6 +1566,8 @@ function end(won) {
     : won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES ${FRONT.ours === "UKRAINE" ? "EAST" : "ON"}.` : player.alive ? `${VILLAGE} REMAINS IN HOSTILE HANDS.` : `YOU FELL AT ${VILLAGE}. IT REMAINS IN HOSTILE HANDS.`;
   if (TOWN && Q.get("war") === "global") sub += GUEST ? " THE HOST REPORTS IT TO THE WAR." : " THE WHOLE FRONT SEES IT.";
   if (!won && S.why) sub = S.why + ". " + sub;
+  // (a story operation: its own ending, written for how it went)
+  if (S.storyEnd) { sub = S.storyEnd; $("endTitle").textContent = won ? "OPERATION COMPLETE" : "OPERATION FAILED"; }
   if (S.deaths) sub += ` YOU WERE KILLED ${S.deaths === 1 ? "ONCE" : S.deaths + " TIMES"} AND REDEPLOYED.`;
   if (S.met.length) sub += ` MET: ${S.met.map(t => C.THREATS[t].name).join(", ")}.`;
   const fmt = n => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US"), day = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
@@ -1575,8 +1577,8 @@ function end(won) {
   const tDelay = 1.6 + res.lines.length * 0.22;
   $("end").innerHTML = `<div class="ep">
       <div class="ep-top"><span>AFTER-ACTION REPORT</span><span>${SECTOR} SECTOR · ${day}</span></div>
-      <div class="ep-stamp">${won ? "SECURED" : player.alive ? "FAILED" : "K.I.A."}</div>
-      <h1>${won ? "SECTOR SECURED" : player.alive ? "MISSION FAILED" : "KILLED IN ACTION"}</h1>
+      <div class="ep-stamp">${S.storyEnd && won ? "COMPLETE" : won ? "SECURED" : player.alive ? "FAILED" : "K.I.A."}</div>
+      <h1>${S.storyEnd ? (won ? "OPERATION COMPLETE" : "OPERATION FAILED") : won ? "SECTOR SECURED" : player.alive ? "MISSION FAILED" : "KILLED IN ACTION"}</h1>
       <p>${sub}</p>
       <div class="ep-stats">${stats.map(([k, v, u], i) => `<div style="animation-delay:${0.7 + i * 0.12}s"><b data-n="${v}">0</b><em>${u}</em><span>${k}</span></div>`).join("")}</div>
       <div class="ep-cols">

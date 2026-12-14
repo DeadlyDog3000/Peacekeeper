@@ -359,6 +359,8 @@ export const KINDS = {
   recon: { name: "RECONNAISSANCE", text: "Put your sights, or a drone, on three things in the town and report them, then get home. Unseen pays more.", pay: 2900 },
   defuse: { name: "BOMB DISPOSAL", text: "They've wired the town to blow. Find the four charges and cut the leads before the clock runs out.", pay: 4000 },
   recover: { name: "RECOVER THE HUMVEE", text: "They took one of our Humvees. Get to it, get in and drive it home in one piece.", pay: 3300 },
+  // (the story's operations: never offered as contracts, played from their own card on the war map)
+  story: { name: "OPERATION NIGHTINGALE", text: "A drone crew, callsign Nightingale, has been silent for two hours behind the village. Find their drone, find them, and bring them home.", pay: 6000, story: true },
 };
 // What's waiting is never known for certain. Each contract has its truth — how many hostiles, and what else is there —
 // and the intel on it, which may be good, fair or poor: a count to within one, to within a few, or none at all; the
@@ -389,7 +391,7 @@ function brief(diff) {
 export function orders(sectors = []) {
   const p = load();
   if (!p.orders || !p.orders.length || p.orders.some(o => !o.intel)) {
-    const kinds = pickN(Object.keys(KINDS), 3), out = [];
+    const kinds = pickN(Object.keys(KINDS).filter(k => !KINDS[k].story), 3), out = [];
     for (let i = 0; i < 3; i++) { const k = kinds[i], diff = 1 + Math.floor(Math.random() * 3);
       const sec = sectors.length ? sectors[Math.floor(Math.random() * sectors.length)] : null;
       out.push({ id: Math.random().toString(36).slice(2, 8), kind: k, diff, sector: sec, pay: Math.round(KINDS[k].pay * (0.7 + diff * 0.3) / 50) * 50, ...brief(diff) }); }
@@ -398,9 +400,12 @@ export function orders(sectors = []) {
   return p.orders;
 }
 // the mission at a town attacked with no contract: each town's its own, and another the next day
-export function townMission(id, day = Math.floor(Date.now() / 864e5)) { const K = Object.keys(KINDS).filter(k => k !== "defend"); let h = 2166136261 ^ day * 7919; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; return K[(h >>> 0) % K.length]; }
+export function townMission(id, day = Math.floor(Date.now() / 864e5)) { const K = Object.keys(KINDS).filter(k => k !== "defend" && !KINDS[k].story); let h = 2166136261 ^ day * 7919; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; return K[(h >>> 0) % K.length]; }
 // a battle with no contract: still not what it seems
-export function freeBattle(kind = "secure") { const diff = 1 + Math.floor(Math.random() * 2); return { id: null, kind, diff, pay: KINDS[kind].pay, ...brief(diff) }; }
+export function freeBattle(kind = "secure") { const diff = 1 + Math.floor(Math.random() * 2);
+  // (a story operation: what's there is what the story says, no more)
+  if (KINDS[kind] && KINDS[kind].story) return { id: null, kind, diff: 2, pay: KINDS[kind].pay, hostiles: 12, threats: [], intel: "GOOD", est: [10, 14], reported: [] };
+  return { id: null, kind, diff, pay: KINDS[kind].pay, ...brief(diff) }; }
 // the battle's end: pay, the dead struck off, the orders renewed
 // (killed, he's paid nothing at all: not for his kills, the squad's, the survivors or the contract)
 // (a battle won pays back every drone flown in it, as kit the contract covers)
