@@ -130,7 +130,7 @@ function molle(parent, mat, x0, x1, ys, z, k = 0, nz = 1) {
 // electronic headset (domed cups on arms from the rails, foam cushions, a boom mic). `cover` is the cover's material.
 // kind: "ach" (the issue helmet: a full cut, down over the ears' tops, plain), "fast" (high cut, rails, the NVG mount),
 // "exfil" (a bigger high-cut shell, heavy rails with lights on them, a counterweight pouch at the back)
-export function helmet(cover, kind = "fast") {
+export function helmet(cover, kind = "fast", face = null) {
   initMats();
   const ACH = kind === "ach", EX = kind === "exfil";
   // (the shell deep and roomy, as a real one sits — 1.5-2 cm of pads between it and the head all round, down over the
@@ -141,7 +141,7 @@ export function helmet(cover, kind = "fast") {
   // cut's sweeps up from the brow to leave the ears clear under a straight-topped cutout, and down again behind them
   const ss = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
   const CUT = ACH ? { f: 0.012, e: 0.017, b: -0.03, w0: 0.5, w1: 1.1, w2: 1.85, w3: 2.6 } : { f: 0.013, e: EX ? 0.07 : 0.064, b: EX ? -0.01 : -0.016, w0: 0.62, w1: 1.12, w2: 1.98, w3: 2.48 };
-  const cut = th => { const a = Math.abs(th); return CUT.f + (CUT.e - CUT.f) * ss(CUT.w0, CUT.w1, a) - (CUT.e - CUT.b) * ss(CUT.w2, CUT.w3, a); };
+  const cut = th => { const a = Math.abs(Math.atan2(Math.sin(th), Math.cos(th))); return CUT.f + (CUT.e - CUT.f) * ss(CUT.w0, CUT.w1, a) - (CUT.e - CUT.b) * ss(CUT.w2, CUT.w3, a); };
   // (the edge turned out a little, a lip all round: the issue helmet's more, as its brow and nape flare)
   const FL = ACH ? 0.05 : 0.026, flare = (y, l) => 1 + FL * Math.max(0, 1 - (y - l) / 0.016);
   const shell = new THREE.SphereGeometry(R0, 72, 36, 0, Math.PI * 2, 0, Math.PI * 0.62), p = shell.attributes.position;
@@ -191,8 +191,9 @@ export function helmet(cover, kind = "fast") {
   mesh(sbox(0.022, 0.012, 0.006, 0.003, 1), M.metal, 0, fy - 0.002, fz + 0.016, g).rotation.x = -slope;
   // loop velcro on the crown and back, and a strobe (not on the issue helmet)
   if (!ACH) { const vel = mesh(sbox(0.075, 0.004, 0.06, 0.0018, 1), M.coyote, ...on(0, 0.12, -0.01), g); vel.rotation.x = 0.08;
-    if (!EX) { mesh(sbox(0.03, 0.022, 0.018, 0.006, 1), M.poly, ...on(0, 0.075, -0.142), g).rotation.x = 0.45;
-      mesh(new THREE.SphereGeometry(0.006, 8, 6), M.glass, ...on(0, 0.083, -0.152), g); } }
+    // (the battery box and its light on the back: set on the shell, facing out, not standing off it)
+    if (!EX) { const q = surf(Math.PI, 0.079, 0.0085), bx = mesh(sbox(0.03, 0.022, 0.018, 0.006, 1), M.poly, q.p.x, q.p.y, q.p.z, g); bx.lookAt(q.p.clone().add(q.n));
+      const e = surf(Math.PI, 0.084, 0.0175).p; mesh(new THREE.SphereGeometry(0.006, 8, 6), M.glass, e.x, e.y, e.z, g); } }
   // ---- the headset (its own group, set down to the ears of the new face)
   const hs = new THREE.Group(); hs.position.y = 0.05; g.add(hs);
   // a cup: a dome turned on a lathe, oval, with a ribbed outer shell, a foam cushion at its rim, two buttons on top.
@@ -223,10 +224,46 @@ export function helmet(cover, kind = "fast") {
   const ws = mesh(new THREE.CapsuleGeometry(0.0085, 0.016, 4, 10), M.foam, -0.04, -0.176, 0.135, hs); ws.rotation.z = Math.PI / 2 - 0.3;
   // a down cable from the left cup, to the radio's lead at the collar
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.13, -0.13, -0.03), new THREE.Vector3(0.115, -0.19, -0.045), new THREE.Vector3(0.09, -0.24, -0.055)]), 10, 0.003, 5), M.rubber, 0, 0, 0, hs);
-  // chin strap: flat webbing from the shell's sides to a buckle under the jaw
-  for (const s of [-1, 1]) mesh(band([new THREE.Vector3(s * 0.112, -0.05, 0.04), new THREE.Vector3(s * 0.095, -0.17, 0.06), new THREE.Vector3(s * 0.05, -0.232, 0.075), new THREE.Vector3(s * 0.004, -0.243, 0.08)], 0.014, 0.003, P => new THREE.Vector3(P.x, -0.02, P.z - 0.0), 14), M.strap, 0, 0, 0, hs);
-  mesh(sbox(0.02, 0.008, 0.014, 0.003, 1), M.buckle, 0, -0.244, 0.08, hs);
+  chinStrap(hs, face);
   return shadow(g);
+}
+
+// the chin strap: flat webbing from inside the helmet's rim, down in front of the cup, along the jaw to a buckle under
+// the chin. Given his face (faceUnder) each point is set just off his own skin, so it lies on him: never hanging in the
+// air or through his cheek, whichever face he has. Without one, on a face of the usual size
+// (x, y, z in the headset's frame, for his left side; then which way is out from the skin there)
+const CHIN = [[0.09, -0.03, 0.045, 1], [0.09, -0.075, 0.046, 1], [0.088, -0.115, 0.048, 1], [0.076, -0.15, 0.052, 1], [0.064, -0.178, 0.056, 1],
+  [0.05, -0.197, 0.06, 2], [0.028, -0.211, 0.067, 3], [0, -0.217, 0.071, 3]];
+const CHIN_OUT = [null, [1, 0, 0.15], [0.6, -0.8, 0.1], [0.12, -1, 0.12]];
+function chinStrap(hs, face) {
+  const ends = [];
+  for (const s of [-1, 1]) {
+    const pts = CHIN.map(([x, y, z, k]) => {
+      const P = new THREE.Vector3(s * x, y, z), o = CHIN_OUT[k], n = new THREE.Vector3(s * o[0], o[1], o[2]).normalize();
+      if (!face) return P;
+      // (the skin nearest this point's line out: the furthest out of it along the line, and the strap just past that)
+      let far = -1, q = new THREE.Vector3();
+      for (const f of face) { q.subVectors(f, P); const t = q.dot(n); if (t < -0.04 || t > 0.04) continue; if (q.addScaledVector(n, -t).lengthSq() < 0.0001) far = Math.max(far, t); }
+      return far > -1 ? P.addScaledVector(n, far + 0.0045) : P;
+    });
+    // (its top: straight up from the first point into the helmet, past the rim to the liner)
+    pts.unshift(pts[0].clone().add(new THREE.Vector3(s * 0.004, 0.045, 0)));
+    mesh(band(pts, 0.014, 0.003, P => new THREE.Vector3(P.x, Math.min(0, P.y + 0.15), 0), 24), M.strap, 0, 0, 0, hs);
+    ends.push(pts[pts.length - 1]);
+  }
+  const c = ends[0].clone().add(ends[1]).multiplyScalar(0.5);
+  mesh(sbox(0.02, 0.007, 0.014, 0.003, 1), M.buckle, c.x, c.y - 0.003, c.z, hs);
+}
+// his face, for the chin strap: the skin of the head on `model`, as it is under a helmet worn on `bone` at `at`, turned
+// `rot`, scaled `s` (wear()'s numbers), in the helmet's headset frame; only round the jaw. null if there's no head
+export function faceUnder(model, bone, at, rot, s) {
+  if (!bone) return null; bone.updateWorldMatrix(true, false);
+  const m = new THREE.Matrix4().compose(bone.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(...at)), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(s, s, s)).invert();
+  const pts = [], v = new THREE.Vector3();
+  model.traverse(o => { if (!o.isSkinnedMesh || !/_head_skin$/.test(o.name)) return; const a = o.geometry.attributes.position;
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld).applyMatrix4(m); v.y -= 0.05;
+      if (v.y < 0.0 && v.y > -0.26 && v.z > 0.01 && Math.abs(v.x) < 0.12) pts.push(v.clone()); } });
+  return pts.length > 50 ? pts : null;
 }
 
 // ---------------------------------------------------------------------------------------------------- plate carrier

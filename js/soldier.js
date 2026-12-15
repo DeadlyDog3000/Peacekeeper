@@ -13,7 +13,7 @@ import { post, renderFrame } from "./rk/post.js";
 import { fitHead } from "./face.js";
 import { makeGlove, wearGlove, wrap, meshDist, seatPalm } from "./hands.js";
 import { buildGun, WEAPONS } from "./arms.js";
-import { M, initMats, mesh, helmet, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse } from "./kit.js";
+import { M, initMats, mesh, helmet, faceUnder, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse } from "./kit.js";
 
 const Q = new URLSearchParams(location.search);
 export const S = { kit: { camo: "marpat", helmet: "camo" } };
@@ -294,7 +294,8 @@ function buildGear() {
   bones.head.updateWorldMatrix(true, false);
   helmetCover = new THREE.MeshStandardMaterial({ color: 0xcfcfcf, roughness: 0.85, map: camoTexture(S.kit.camo, 1.2) });
   const cam = camoGear(camoTexture(S.kit.camo, 2.4)); gear.camoMats = [cam];
-  gear.helmet = wear(helmet(helmetCover), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
+  model.updateMatrixWorld(true); gear.face = faceUnder(model, bones.head, [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
+  gear.helmet = wear(helmet(helmetCover, "fast", gear.face), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
   gear.carrier = wear(carrier(cam), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
   gear.pack = wear(backpack(cam), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
   gear.belt = wear(belt(cam), "hips", [0, 0.02, 0.0]);
@@ -526,7 +527,7 @@ export function setGear(g) {
   if (!gear.pack || !g) return;
   // (the helmet and the vest he has on, rebuilt in place when they change)
   const swap = (k, make) => { const old = gear[k]; if (!old) return; const n = make(); n.position.copy(old.position); n.quaternion.copy(old.quaternion); n.scale.copy(old.scale); n.visible = old.visible; old.parent.add(n); old.parent.remove(old); gear[k] = n; };
-  if (g.helmet && gear.helmetKind !== g.helmet) { swap("helmet", () => helmet(helmetCover, g.helmet)); gear.helmetKind = g.helmet; }
+  if (g.helmet && gear.helmetKind !== g.helmet) { swap("helmet", () => helmet(helmetCover, g.helmet, gear.face)); gear.helmetKind = g.helmet; }
   if (g.vest && gear.vestKind !== g.vest) { swap("carrier", () => carrier(gear.camoMats[0], null, g.vest)); gear.vestKind = g.vest; }
   const k = ({ assault: 0.88, patrol: 0.96, ruck: 1.08 }[g.pack] || 0.88) / 0.88;
   // (the pack's body rebuilt at its size, in the old one's place; the straps stay fitted)

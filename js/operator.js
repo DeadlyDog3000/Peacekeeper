@@ -18,7 +18,7 @@ import { GFX } from "./gfx.js";
 import { fitHead } from "./face.js";
 import { applyLook, lookKey, clean as cleanLook } from "./look.js";
 import { makeGlove, wrap, meshDist } from "./hands.js";
-import { initMats, helmet, headWrap, wrapSkin, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse, mesh } from "./kit.js";
+import { initMats, helmet, faceUnder, headWrap, wrapSkin, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse, mesh } from "./kit.js";
 import { WEAPONS, buildGun, defaultAtt } from "./arms.js";
 
 const D = Math.PI / 180;
@@ -160,7 +160,8 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
     scene.add(obj); obj.updateMatrixWorld(true); b.attach(obj); return bake(obj); };
   const helmetCover = new THREE.MeshStandardMaterial({ color: cover || 0xcfcfcf, roughness: 0.85, map: cover ? null : camoTexture(camo, 1.2) });
   const cam = camoGear(camoTexture(camo, 2.4));
-  wear(wrap ? headWrap(wrap) : helmet(helmetCover, gear ? gear.helmet : "fast"), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
+  model.traverse(o => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.update(); });
+  wear(wrap ? headWrap(wrap) : helmet(helmetCover, gear ? gear.helmet : "fast", faceUnder(model, bones.head, [0, 0.11, 0.016], [-0.06, 0, 0], 0.8)), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
   wear(carrier(cam, null, vest || (gear ? gear.vest : "plate3")), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
   // (the side's flag on each shoulder: Ukraine's blue and yellow on ours, Russia's tricolour on theirs)
   const fk = flag === undefined ? (key === "red" ? "ru" : "ua") : flag, flagM = fk ? flagPatch(fk) : null;
