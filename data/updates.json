@@ -1,44 +1,54 @@
 [
  {
+  "v": "0.3.99",
+  "date": "2026-12-15",
+  "title": "A proper going-over of the text",
+  "notes": [
+   "Went through the game's text and rewrote a lot of it. Loading tips, battle messages, what your squad tells you. Shorter and plainer.",
+   "The machine gunners at the base have names now. Say hi to Brick.",
+   "Update notes are going to be shorter from now on. Promise."
+  ]
+ },
+ {
   "v": "0.3.98",
   "date": "2026-12-15",
-  "title": "Told when there's a new version",
+  "title": "New version? The menu tells you",
   "notes": [
-   "When a newer Peacekeeper is out than the one you're playing, the menu says so: in the app, close the game and open it again to get it; in the browser, reload the page",
-   "The app looks for updates when it starts, so one left open for days never got them. Now it says so instead of staying behind"
+   "If there's a newer Peacekeeper than the one you're playing, the menu says so now.",
+   "The app only checked for updates when it started, so if you left it open for days you never got them. Close it and open it again and you're up to date."
   ]
  },
  {
   "v": "0.3.97",
   "date": "2026-12-15",
-  "title": "No more twitching arms",
+  "title": "Arms don't twitch any more",
   "notes": [
-   "Soldiers' arms no longer twitch: the twist of the arm on the rifle came out one of two ways frame by frame, and the sleeves flicked between them. Now every arm is turned to the rifle the same way every frame",
-   "The left hand no longer hops along the rifle's handguard as soldiers move",
-   "Your soldier on the menu wears the face, skin tone and facial hair you chose in FACE"
+   "The soldiers' arms were twitching. The way the arm turned to hold the rifle came out slightly different from one frame to the next, so the sleeves flicked about. Fixed, and that one was really bugging us.",
+   "The left hand doesn't hop along the rifle any more either.",
+   "Your soldier on the menu now has the face you picked."
   ]
  },
  {
   "v": "0.3.96",
   "date": "2026-12-15",
-  "title": "Easier first battles, and the way on the compass",
+  "title": "Easier first battles",
   "notes": [
-   "New players' first three battles, from the NEXT BATTLE card on the menu, are solo battles at the RECRUIT level: fewer hostiles, and they shoot worse. After that it's the war you've chosen",
-   "The compass shows the way to go with a gold mark: the nearest thing the mission wants done, or the town until you're in it",
-   "When only a few hostiles are left and no more are coming, the compass points to the nearest of them, so you don't have to search every house for the last man",
-   "The browser version now has your own face in battle too"
+   "If you're new, your first three battles are solo and easier: fewer enemies, and they're worse shots. After that you're in the war you picked.",
+   "There's a gold mark on the compass now showing where to go.",
+   "When there are only a couple of enemies left, it points at them, so you're not searching every house for the last guy.",
+   "Faces work in the browser version too."
   ]
  },
  {
   "v": "0.3.95",
   "date": "2026-12-15",
-  "title": "Your own face, and no more twitching",
+  "title": "Make your own soldier",
   "notes": [
-   "A new FACE screen in the menu: choose your face, your skin tone, your facial hair (stubble, moustache, goatee, chinstrap or a full beard) and its colour, and turn your soldier round to see him",
-   "You wear your face in battle, and in co-op the others see you as you made yourself, not every player with the same face",
-   "Darker-skinned soldiers no longer have a pale band of skin under the chin: the neck is now the same colour as the face",
-   "The base's own guards now have different faces",
-   "Soldiers between 35 and 120 metres away no longer twitch: they're animated smoothly every frame"
+   "New FACE tab on the menu. Pick your face, skin tone, beard or moustache and its colour, and turn him round to have a look.",
+   "Other players in co-op see your face, instead of everyone looking the same.",
+   "Darker skinned soldiers had a pale strip under the chin. Gone now.",
+   "The guards at the base don't all have the same face any more.",
+   "Soldiers a bit further away were twitching. Smoothed that out."
   ]
  },
  {

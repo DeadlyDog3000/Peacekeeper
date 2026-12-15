@@ -39,7 +39,7 @@ export function updateDaylight(dt, force) {
   if (!D) return; const cam = D.cam; if (cam) { D.stars.position.copy(cam.position); D.moon.position.copy(cam.position).add(D.moonAt); }
   D.t -= dt; if (D.t > 0 && !force) return; D.t = 0.25;
   const t = HELD !== null ? HELD * DAY : (Date.now() / 1000) % DAY, n = darkAt(t), going = t < START + DUSK + NIGHT / 2; N = n;
-  if (said !== null) { if (n > 0.02 && said === 0) { said = 1; D.toast(going ? "NIGHT IS FALLING · THEY SEE LESS IN THE DARK, AND SO DO YOU" : "FIRST LIGHT"); } else if (said === 1 && !going && n < 0.98 && n > 0) { said = 2; D.toast("FIRST LIGHT"); } else if (n === 0) said = 0; } else said = n > 0.02 ? (going ? 1 : 2) : 0;
+  if (said !== null) { if (n > 0.02 && said === 0) { said = 1; D.toast(going ? "IT'S GETTING DARK. THEY CAN'T SEE MUCH EITHER" : "FIRST LIGHT"); } else if (said === 1 && !going && n < 0.98 && n > 0) { said = 2; D.toast("FIRST LIGHT"); } else if (n === 0) said = 0; } else said = n > 0.02 ? (going ? 1 : 2) : 0;
   if (Math.abs(n - D.last) < 0.0005) return; D.last = n;
   const w = 4 * n * (1 - n), mix = (a, b) => a + (b - a) * n, S = D.scene;   // (w: how much it's twilight)
   S.backgroundIntensity = D.bg * Math.pow(0.02, n); S.environmentIntensity = D.env * Math.pow(0.22, n);

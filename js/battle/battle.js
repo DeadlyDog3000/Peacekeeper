@@ -76,7 +76,7 @@ if (!GUEST && INTENSITY > 1) {
   if (ORDER.hostiles) ORDER.hostiles = Math.round(ORDER.hostiles * (1 + (INTENSITY - 1) * 0.12));
 }
 if (BEGIN) { ORDER.hostiles = Math.max(5, Math.round((ORDER.hostiles || 14 + ORDER.diff * 3) * FOES));
-  setTimeout(() => toast(`${BEGIN.name} LEVEL · FEWER HOSTILES, AND THEY SHOOT WORSE · CHANGE IT IN OPTIONS`), 2500); }
+  setTimeout(() => toast(`${BEGIN.name} LEVEL: FEWER OF THEM, AND THEY'RE WORSE SHOTS. YOU CAN CHANGE THIS IN OPTIONS`), 2500); }
 // (cut off: every town round it is ours, so nothing gets through to them — no lorries, no tank, no helicopter)
 const CUT = Q.get("cut") === "1" && !GUEST && Q.get("kind") !== "defend";
 if (CUT) { ORDER.threats = (ORDER.threats || []).filter(t => t !== "armour" && t !== "heli" && t !== "reinforced"); ORDER.tanks = 0; ORDER.helis = 0;
@@ -101,10 +101,10 @@ function meet(t) { if (S.met.includes(t) || S.over) return; S.met.push(t); FX.ra
 // ---------------------------------------------------------------------------------------------------- loading
 const LD = { p: 0 };
 function ld(p, step) { LD.p = Math.max(LD.p, p); $("ldFill").style.width = (LD.p * 100).toFixed(0) + "%"; $("ldPct").textContent = Math.round(LD.p * 100) + "%"; if (step) $("ldStep").textContent = step; }
-const TIPS = ["Move between cover. Out in the open field, you are seen first.", "Crouch behind the sandbags and the walls: it steadies your aim and makes you smaller.",
-  "Your squad follows you and fires on what it sees. Stay near them.", "Short bursts. The first round goes where you aim; the fifth does not.", "The hostiles hold the houses. Clear them one by one.",
-  "A suppressor keeps the hostiles from hearing you past thirty metres. They still hear the rounds land.", "Hit and bleeding? A bandage stops it. A field dressing stops it and patches you up, but takes longer.",
-  "The armoury at the base refills your pack: ammunition, bandages, dressings and drones. Guns and kit are chosen in the barracks before you deploy.", "Scroll the mouse wheel to look through your own eyes."];
+const TIPS = ["Cover first, shooting second. Out in the open you're the first thing they see.", "Crouch behind sandbags. Your aim steadies and you're harder to hit.",
+  "Your squad follows you and shoots what they see. Don't leave them behind.", "Short bursts. The first round goes where you aim. The fifth goes where it likes.", "They're in the houses. Take them one at a time.",
+  "With a suppressor they can't hear you past about thirty metres. They still hear the bullets land.", "Bleeding? A bandage stops it. A field dressing stops it and patches you up, but takes longer.",
+  "The armoury back at base refills your ammo, bandages, dressings and drones.", "Scroll the mouse wheel to go first person.", "The gold mark on the compass shows where you need to go."];
 $("ldTip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 
 async function start() {
@@ -237,7 +237,7 @@ function spawn(blue, mates, reds) {
     const u = new Unit(T, "blue", m.name, new THREE.Vector3(s0.x + dx, 0, s0.z + dz), 0); u.ai.slot = new THREE.Vector3(dx * 1.4, 0, dz);
     u.man = m; u.ms = C.manStats(m); u.kills = 0; u.idx = i; });
   // the base's machine gunners: a man of the base on each gun in its nests (drive.js works the guns), not of the squad
-  (BASE.mgs || []).forEach((g, i) => { const T = mates.length ? mates[(mates.length * 2 - 1 - i) % mates.length] : S.guardT, u = new Unit(T, "blue", "MG GUNNER", g.man.clone(), g.yaw);
+  (BASE.mgs || []).forEach((g, i) => { const T = mates.length ? mates[(mates.length * 2 - 1 - i) % mates.length] : S.guardT, u = new Unit(T, "blue", ["BRICK", "DUTCH", "MOOSE", "SPARKY", "TEX", "BISCUIT"][i % 6], g.man.clone(), g.yaw);
     u.crew = true; u.ai.gunner = g; u.ai.post = g.man.clone(); g.crew = u; });
   const red = reds[0]; S.reds = reds;
   // the hostiles, at the corners of the houses and behind the sandbags, facing south
@@ -301,7 +301,7 @@ function issue() {
 // (the counter-attack: half by lorry down the north road (missions.js), half on foot from the east, setting out from
 // 150 m beyond the easternmost of ours, where none of us can see them start)
 function wave3() {
-  S.wave3 = true; toast("COUNTER-ATTACK · HOLD THE VILLAGE");
+  S.wave3 = true; toast("THEY WANT IT BACK. HOLD THE VILLAGE");
   const n = Math.round((8 + ORDER.diff * 3) * FOES), east = Math.ceil(n / 2); MI.reinforce(n - east);
   const far = Math.min(EDGE - 40, Math.max(170, ...units.filter(u => u.alive && u.team === "blue").map(u => u.pos.x + 150)));
   for (let i = 0; i < east; i++) { const z = 10 + i * 6, u = new Unit(S.reds[i % S.reds.length], "red", "HOSTILE", new THREE.Vector3(far + i * 2, 0, z), -Math.PI / 2);
@@ -309,7 +309,7 @@ function wave3() {
 }
 // (the second wave: lorries in from the north edge of the map, the men down off them short of the fight: missions.js)
 function wave2() {
-  S.wave2 = true; toast("ENEMY REINFORCEMENTS · LORRIES ON THE NORTH ROAD");
+  S.wave2 = true; toast("LORRIES ON THE NORTH ROAD. THEY'VE CALLED FOR HELP");
   const big = (ORDER.threats || []).includes("reinforced");
   if (big) { setTimeout(() => meet("reinforced"), 2500); setTimeout(() => { if (!S.over) wave3(); }, 40000); }
   MI.reinforce(Math.round((5 + ORDER.diff * 3) * (big ? 2 : 1) * FOES));
@@ -319,7 +319,7 @@ function cleared() {
   CO.clear();
   if (ORDER.kind === "defend" && !S.wave3) setTimeout(wave3, 6000);
   else if (ORDER.kind !== "raid") setTimeout(() => end(true), 1800);
-  else if (S.cache && !S.cache.gone) toast("VILLAGE CLEAR · DESTROY THE CACHE");
+  else if (S.cache && !S.cache.gone) toast("VILLAGE IS CLEAR. NOW BLOW THE CACHE");
 }
 // every gun the armoury has, laid on its side on the table at the back of the tent, muzzles to the right
 async function rackGuns() {
@@ -509,7 +509,7 @@ function kill(v, by, head = false) {
   if (v.isPlayer) setTimeout(downed, 2400);
   creditRemote(by, head);
   if (GUEST) { updateHud(); return; }
-  if (v === S.hvt) { toast("THE COMMANDER IS DOWN"); setTimeout(() => end(true), 2200); }
+  if (v === S.hvt) { toast("THEIR COMMANDER'S DOWN"); setTimeout(() => end(true), 2200); }
   const left = units.filter(o => o.team === "red" && o.alive && !o.captive).length;
   if (!S.wave2 && left <= 3 && !S.noWave && !CUT) wave2();
   else if (left === 0 && MI.missionClear()) {}
@@ -618,7 +618,7 @@ function think(u, dt) {
     // (the flank turned: all of them round the side, then the assault)
     if (O.flank && O.mode === "move" && units.filter(o => o.man && o.alive).every(o => !o.ai.spot || o.ai.spot.distanceTo(o.pos) < 2.5)) { const t = O.flank.target; O.flank = null; S.sq.mode = "move"; player && (S.sq.at = t);
       const mates = units.filter(o => o.man && o.alive); mates.forEach((o, i) => { const c = freeCover(o, t, 14); o.ai.spot = c ? c.p.clone() : t.clone().add(new THREE.Vector3(Math.cos(i * 2) * 2.5, 0, Math.sin(i * 2) * 2.5)); o.ai.spotLow = !!(c && c.low); });
-      S.sq.mode = "assault"; toast("SQUAD · FLANK TURNED · ASSAULTING"); }
+      S.sq.mode = "assault"; toast("WE'RE ROUND THEIR SIDE. GOING IN"); }
     const d = dest.distanceTo(u.pos);
     // (moving off once he's fallen 2.2 m behind his place, and on until he's within a metre of it: no stop-start at the
     //  edge; following, at about your pace, faster the further back he is)
@@ -825,7 +825,7 @@ function order(mode) {
   const mates = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && !u.escort && !u.captive && u.alive); if (!mates.length) return;
   if (!LOADOUT.orders.includes(mode)) { toast(`${C.ORDERS[mode].name} · NOT ON YOUR RADIO`); return; }
   // (suppressing: they stay where they are and fire at the place for eight seconds)
-  if (mode === "suppress") { S.sq.fireAt = crosshairPoint(); S.sq.fireT = 8; S.loud = true; toast("SQUAD · SUPPRESS THAT POSITION"); FX.clickSound("empty"); return; }
+  if (mode === "suppress") { S.sq.fireAt = crosshairPoint(); S.sq.fireT = 8; S.loud = true; toast("PUTTING ROUNDS ON IT. KEEP THEIR HEADS DOWN"); FX.clickSound("empty"); return; }
   let flank = null;
   if (mode === "flank") { const at = crosshairPoint(), d = at.clone().sub(player.pos).setY(0); const side = new THREE.Vector3(-d.z, 0, d.x).normalize();
     // (round whichever side has more to hide behind)
@@ -854,7 +854,7 @@ function clearVillage() {
   const mates = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && !u.escort && !u.captive && u.alive && !u.aboard); if (!mates.length) { toast("NO SQUAD TO SEND"); return; }
   S.sq.mode = "clear"; S.sq.flank = null; S.sq.at = null; S.sq.house = null; S.sq.cleared = S.sq.cleared || [];
   for (const u of mates) { u.ai.spot = null; u.ai.fcover = null; }
-  CO.order(mates, "assault"); toast("SQUAD · CLEAR THE HOUSES · ONE BY ONE"); FX.clickSound("empty"); FX.radioSound();
+  CO.order(mates, "assault"); toast("CLEARING THE HOUSES. ONE AT A TIME"); FX.clickSound("empty"); FX.radioSound();
 }
 function clearStep(dt) {
   const O = S.sq; if (O.mode !== "clear") return;
@@ -867,7 +867,7 @@ function clearStep(dt) {
     if (there && !held) { O.cleared.push(h); O.house = null; } }
   if (!O.house) {
     const left = HOUSES.filter(h => !O.cleared.includes(h));
-    if (!left.length) { O.mode = "hold"; for (const u of mates) { u.ai.spot = u.pos.clone(); u.ai.spotLow = false; } toast("SQUAD · THE VILLAGE IS CLEAR"); FX.radioSound(); return; }
+    if (!left.length) { O.mode = "hold"; for (const u of mates) { u.ai.spot = u.pos.clone(); u.ai.spotLow = false; } toast("THAT'S THE VILLAGE CLEAR"); FX.radioSound(); return; }
     // (the nearest one next, leaning toward the far side so they work on through rather than back)
     O.house = left.reduce((b, h) => { const c = h.distanceTo(mid) - h.z * 0.15; return c < b.c ? { h, c } : b; }, { h: null, c: 1e9 }).h;
     const n = O.cleared.length;
@@ -1362,7 +1362,7 @@ function blowCache() {
   FX.shotSound(p, { ...statsFor("svd", defaultAtt("svd")), suppressed: false }, false); FX.shotSound(p, { ...statsFor("g3", defaultAtt("g3")), suppressed: false }, false);
   VIEW.shake = Math.max(VIEW.shake, 1.5 * Math.max(0, 1 - player.pos.distanceTo(p) / 60));
   for (const o of units) if (o.alive) { const d = o.pos.distanceTo(p); if (d < 9) hurt(o, (9 - d) * 22, player); }
-  toast("CACHE DESTROYED"); S.bonus = (S.bonus || 0) + 400; earn(400, "CACHE"); setTimeout(() => end(true), 3500);
+  toast("CACHE GONE. NICE WORK"); S.bonus = (S.bonus || 0) + 400; earn(400, "CACHE"); setTimeout(() => end(true), 3500);
 }
 const nearArmoury = () => player && player.alive && player.pos.distanceTo(ARMOURY.p) < ARMOURY.r;
 let ARM = null;
@@ -1485,7 +1485,7 @@ function updateHud() {
   if (!player) return;
   const red = units.filter(u => u.team === "red" && u.alive && !u.captive).length; outlineLast(red);
   const mt = MI.missionText(), ti = MI.missionTitle(); if (ti && $("obj").textContent !== ti) $("obj").textContent = ti;
-  $("objSub").textContent = mt ? mt : ORDER.kind === "raid" ? (S.cache && S.cache.gone ? "CACHE DESTROYED" : S.cache && S.cache.fuse ? `CHARGE · ${Math.ceil(S.cache.fuse)}` : `FIND THE CACHE · HOSTILES: ${red}`)
+  $("objSub").textContent = mt ? mt : ORDER.kind === "raid" ? (S.cache && S.cache.gone ? "CACHE GONE. NICE WORK" : S.cache && S.cache.fuse ? `CHARGE · ${Math.ceil(S.cache.fuse)}` : `FIND THE CACHE · HOSTILES: ${red}`)
     : ORDER.kind === "hvt" ? (S.hvt && S.hvt.alive ? `THE COMMANDER IS ALIVE · HOSTILES: ${red}` : "TARGET DOWN")
     : ORDER.kind === "defend" && S.wave3 ? `HOLD · HOSTILES: ${red}` : `HOSTILES REMAINING: ${red}${S.wave2 ? "" : "+"}`;
   const a = player.arm;
@@ -1502,7 +1502,7 @@ function updateHud() {
   $("healing").classList.toggle("on", !!player.healing || !!fHold || !!(S.cache && S.cache.hold) || MI.missionHolding()); if (player.healing) $("healLabel").textContent = (player.healing.kind === "bandage" ? "APPLYING BANDAGE" : "APPLYING FIELD DRESSING") + (player.healing.who ? " · " + player.healing.who.name : "");
   { const mh = MI.missionHere(), dp = mh ? `<b>HOLD F</b> ${mh.verb}` : nearArmoury() && !driving() ? null : drivePrompt() || (!nearCache() && !driving() && player.alive ? DO.prompt(player) : null);
     $("prompt").classList.toggle("on", (nearArmoury() || nearCache() || !!dp) && !S.armoury && !S.paused); $("prompt").innerHTML = nearCache() ? "<b>HOLD F</b> SET THE CHARGE" : dp || "HOLD <b>F</b> ARMOURY · AMMUNITION · MEDICAL"; }
-  if (player.spare + player.mag < player.gun.magSize && !S.lowWarned) { S.lowWarned = true; toast("LOW ON AMMUNITION · RESUPPLY AT THE ARMOURY"); }
+  if (player.spare + player.mag < player.gun.magSize && !S.lowWarned) { S.lowWarned = true; toast("RUNNING LOW ON AMMO. THERE'S MORE AT THE ARMOURY"); }
   if (player.spare + player.mag >= player.gun.magSize) S.lowWarned = false;
   // the squad
   $("squad").innerHTML = units.filter(u => u.team === "blue" && !u.isPlayer && !u.wasPlayer && !u.crew && !u.captive).map(u => `<div class="sq${u.alive ? "" : " kia"}"><b>${u.name}</b><i style="width:${Math.max(0, u.hp)}%"></i><span>${u.alive ? (u.unarmed ? "WITH YOU" : u.ai.target ? "ENGAGING" : ({ follow: "ON YOU", move: "MOVING", assault: "ASSAULT", hold: "HOLDING", clear: "CLEARING" }[S.sq.mode] || "ON YOU")) : "KIA"}</span></div>`).join("");
@@ -1536,7 +1536,7 @@ function markers() {
     const arrived = o => o.pos.distanceTo(at) < (S.sq.mode === "assault" || S.sq.mode === "clear" ? 15 : 7) || (o.ai.spot && o.ai.spot.distanceTo(o.pos) < 3 && o.ai.spot.distanceTo(at) < 16);
     const there = at && (at.distanceTo(player.pos) < 8 || (men.length && men.filter(arrived).length * 2 > men.length));
     if (there) S.sq.reached = at;
-    if (at && S.sq.reached === at && S.sq.mode === "assault" && !units.some(o => o.team === "red" && o.alive && !o.captive && o.pos.distanceTo(at) < 35)) { S.sq.mode = "hold"; toast("SQUAD · POSITION TAKEN · HOLDING"); }
+    if (at && S.sq.reached === at && S.sq.mode === "assault" && !units.some(o => o.team === "red" && o.alive && !o.captive && o.pos.distanceTo(at) < 35)) { S.sq.mode = "hold"; toast("WE'VE GOT THE SPOT. HOLDING HERE"); }
     const show = !!at && !!men.length && S.sq.mode !== "follow" && S.sq.mode !== "hold" && S.sq.reached !== at; om.classList.toggle("on", show);
     if (show) pin(om, at.clone().setY(at.y + 0.4), `${S.sq.mode === "assault" ? "ASSAULT" : "MOVE"} · ${Math.round(at.distanceTo(player.pos))} M`); }
   for (const u of units) { if (!u.mk) continue; const p = u.op.head(new THREE.Vector3()); p.y += 0.45; const v = p.clone().project(camera);

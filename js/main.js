@@ -45,11 +45,15 @@ const save = () => localStorage.setItem(SAVE, JSON.stringify(S.kit));
 paintCity($("city"), FRONT_ID); document.body.classList.add("front-" + FRONT_ID);
 // ---- the loading screen: the soldier's steps (pk-load events), the map's, then a fade
 const LD = { p: 0, tips: [
-  "Co-op: the front is held together. Stay within reach of your squad.",
-  "Hostile forces are AI-controlled. They flank, suppress and fall back.",
-  "Sectors held by your side push the front line on the War Map.",
-  "Short controlled bursts keep the muzzle on target.",
-  "Change the camouflage and helmet cover in LOADOUT.",
+  "Stay close to your squad. They're better shots than they look.",
+  "They flank. If one side has gone quiet, look at that side.",
+  "Short bursts. Holding the trigger down mostly hits the sky.",
+  "Get behind something solid. Grass isn't solid.",
+  "Every town on the war map was fought for by somebody. Some of them were you.",
+  "Lost a town? Take it back. The front moves every day.",
+  "Grow a moustache in FACE. Nobody's going to stop you.",
+  "Camouflage and helmet covers are in LOADOUT.",
+  "Co-op is better with a friend. Mostly so there's someone to blame.",
 ] };
 const ldSet = (p, step) => {
   LD.p = Math.max(LD.p, p); $("ldFill").style.width = (LD.p * 100).toFixed(0) + "%"; $("ldPct").textContent = Math.round(LD.p * 100) + "%";
@@ -296,9 +300,9 @@ function quick(S = war(), now = clock()) {
   el.disabled = !best; el.classList.toggle("def", !!best && W.action(S, best.id) === "defend");
   if (!best) { $("qgHead").textContent = "NEXT BATTLE"; $("qgName").textContent = "NOTHING TO FIGHT FOR"; $("qgSub").textContent = ""; return; }
   const a = W.action(S, best.id), op = S.ops[best.id], sec = sectorOf(best.sector).name;
-  $("qgHead").textContent = NEW ? `YOUR FIRST BATTLES · ${3 - (C.load().battles || 0)} TO GO` : a === "defend" ? "THEY'RE IN THE TOWN · DEFEND IT" : a === "join" ? "OUR ATTACK · UNDER WAY" : "NEXT BATTLE";
+  $("qgHead").textContent = NEW ? (n => `YOUR FIRST BATTLES: ${n} EASY ONE${n === 1 ? "" : "S"} LEFT`)(3 - (C.load().battles || 0)) : a === "defend" ? "THEY'RE IN THE TOWN · DEFEND IT" : a === "join" ? "OUR ATTACK · UNDER WAY" : "NEXT BATTLE";
   $("qgName").textContent = (a === "attack" ? "ATTACK " : a === "defend" ? "DEFEND " : "JOIN · ") + best.name;
-  $("qgSub").textContent = [sec !== best.name ? sec + " SECTOR" : "", NEW ? "SOLO · RECRUIT LEVEL · FEWER HOSTILES" : mode === "global" ? (op ? `${op.players || 0}/${op.slots || 4} IN` : "CO-OP") : "SOLO", op ? ((t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`)(Math.max(0, Math.round((op.end - now) / 1000)))) + " LEFT" : ""].filter(Boolean).join(" · ");
+  $("qgSub").textContent = [sec !== best.name ? sec + " SECTOR" : "", NEW ? "SOLO, AND EASIER" : mode === "global" ? (op ? `${op.players || 0}/${op.slots || 4} IN` : "CO-OP") : "SOLO", op ? ((t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`)(Math.max(0, Math.round((op.end - now) / 1000)))) + " LEFT" : ""].filter(Boolean).join(" · ");
 }
 $("quickGo").addEventListener("click", () => { if (!quickP) return;
   // (a newcomer's battle is the solo war's, but the menu stays on the war he chose: not saved as his choice)

@@ -232,7 +232,7 @@ export function coopUpdate(dt) {
     u.speed += (Math.hypot(v.x, v.z) - u.speed) * k; X.animate(u, v.dot(fw), v.dot(rt), u.net.run, false); }
   drawTags(); drawDrones(dt); drawVehicles(dt); drawThreats(dt);
   // (a guest who hasn't heard from the host for a while is told so, not left in a battle that's stopped for him)
-  if (role === "guest" && lastSnap && !heardGap && performance.now() - lastSnap > 4000 && !X.S.over) { heardGap = true; X.toast("NOT HEARING FROM THE HOST · HIS GAME MAY HAVE STOPPED"); console.warn("co-op: no news from the host for 4 s"); }
+  if (role === "guest" && lastSnap && !heardGap && performance.now() - lastSnap > 4000 && !X.S.over) { heardGap = true; X.toast("NOTHING FROM THE HOST. THEIR GAME MIGHT HAVE CLOSED"); console.warn("co-op: no news from the host for 4 s"); }
   sendT -= dt; if (sendT > 0) return; sendT = 0.1;
   if (role === "host") {
     if (!remotes.some(Boolean)) { shots.length = 0; FXQ.length = 0; RELAY.length = 0; return; }

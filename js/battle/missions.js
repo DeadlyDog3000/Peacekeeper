@@ -161,7 +161,7 @@ function rescue() {
 function snatch() {
   const R0 = B.units.filter(u => u.team === "red" && !u.ai.gunner && !u.ai.compound && u.pos.z > -20), u = R0.sort((a, b) => b.pos.z - a.pos.z)[Math.floor(R0.length * 0.25)] || B.units.find(u => u.team === "red"); if (!u) return;
   u.name = "OFFICER"; u.hp = 130; u.ai.flank = false; MI.man = u; B.newMark(u, "OFFICER");
-  MI.surrender = () => { if (u.captive || !u.alive) return; u.hp = Math.max(u.hp, 45); u.bleed = 0; hands(u); B.toast("HE'S GIVING UP · TAKE HIM"); const q = pt(u.pos, "OFFICER", "TAKE HIM", 2, () => { q.done = true; follow(u, "OFFICER"); pay(700, "TAKEN ALIVE"); goHome("HE'S YOURS · BRING HIM BACK TO THE BASE"); }); };
+  MI.surrender = () => { if (u.captive || !u.alive) return; u.hp = Math.max(u.hp, 45); u.bleed = 0; hands(u); B.toast("HE'S GIVING UP. GO AND GET HIM"); const q = pt(u.pos, "OFFICER", "TAKE HIM", 2, () => { q.done = true; follow(u, "OFFICER"); pay(700, "TAKEN ALIVE"); goHome("HE'S YOURS · BRING HIM BACK TO THE BASE"); }); };
   MI.say = () => MI.home ? `KEEP HIM ALIVE · ${homeText()}` : u.captive ? "TAKE HIM" : "WOUND THE OFFICER OR CORNER HIM · NOT IN THE HEAD";
 }
 function pilot() {
@@ -182,7 +182,7 @@ function convoy() {
   MI.say = () => MI.clock > 0 ? `THE CONVOY IS HERE IN ${clock(MI.clock)} · GET TO THE ROAD` : `LORRIES LEFT: ${MI.trucks.filter(t => t.alive && !t.out).length}${MI.through ? " · ONE GOT THROUGH" : ""} · SHOOT THE ENGINES`;
 }
 function rollOut() {
-  FX.radioSound(); B.toast("HERE THEY COME · THREE LORRIES FROM THE NORTH");
+  FX.radioSound(); B.toast("HERE THEY COME. THREE LORRIES, FROM THE NORTH");
   for (let i = 0; i < 3; i++) { const z = 235 + i * 17, o = prop("truck", V3(roadX(z), 0, z), Math.PI), t = { o, g: o.g, pos: o.g.position.clone(), z, r: 2.5, hp: 300, alive: true, air: false, team: "red", name: "LORRY", speed: 0, men: 3 + Math.floor(R() * 2), crouch: false, snd: FX.engineLoop("humvee"), get chest() { return this.pos.clone(); } };
     t.top = () => t.pos.clone().add(V3(0, 1, 0)); t.onHit = (dmg, by) => { if (!t.alive || (by && by.team === "red")) return; hitTruck(t, dmg * 0.45); }; t.onBlast = p => { if (t.alive) hitTruck(t, 260 * Math.max(0.3, 1 - t.pos.distanceTo(p) / 9)); }; t.strike = () => hitTruck(t, 999); TARGETS.push(t); MI.trucks.push(t);
     t.q = { p: t.pos, label: "LORRY", verb: "SET THE CHARGE", secs: 2.5, done: false, still: true, act: () => { t.q.fuse = 6; t.q.act = null; B.toast("CHARGE SET · SIX SECONDS"); t.q.boom = () => hitTruck(t, 999); } }; MI.pts.push(t.q); }

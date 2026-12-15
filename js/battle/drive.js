@@ -283,7 +283,7 @@ function exposed(v, dmg, by) {
 }
 function wreck(v, by) {
   if (!v.alive) return;
-  if (v.air && !v.falling && !v.ground) { v.falling = true; v.hp = 0; if (DV.in === v) B.toast("THE TAIL ROTOR'S GONE · BRACE"); return; }
+  if (v.air && !v.falling && !v.ground) { v.falling = true; v.hp = 0; if (DV.in === v) B.toast("TAIL ROTOR'S GONE. BRACE!"); return; }
   v.alive = false; v.snd.stop();
   const p = v.pos.clone();
   explode(p, v.air ? 12 : 9, 140, { team: "red", name: "WRECK", pos: p, isPlayer: false, ai: {} }, v.air ? 2.4 : 2.0);
@@ -434,7 +434,7 @@ export function driveUpdate(dt, IN) {
   dropStep(dt);
   // the edge of the fight, on foot as much as in anything
   if (P && P.alive) { const far = Math.max(Math.abs(P.pos.x), Math.abs(P.pos.z));
-    if (far > LIMIT) { DV.warn -= dt; if (DV.warn <= 0) { DV.warn = 5; FX.radioSound(); B.toast("RETURN TO THE AREA OF OPERATIONS"); } } else DV.warn = 0; }
+    if (far > LIMIT) { DV.warn -= dt; if (DV.warn <= 0) { DV.warn = 5; FX.radioSound(); B.toast("WRONG WAY. THE FIGHT'S BEHIND YOU"); } } else DV.warn = 0; }
   if (v) { DV.hudT = (DV.hudT || 0) - dt; if (DV.hudT <= 0) { DV.hudT = 0.1; hud(); } }
 }
 // a vehicle kept inside the edge: put back on it, and what was carrying it further taken away
@@ -1076,15 +1076,15 @@ function hud() {
     G2.innerHTML = `<span>SPEED <b>${Math.round(Math.hypot(v.vel.x, v.vel.z) * 3.6)}</b> km/h</span><span>ALT <b>${Math.round(agl)}</b> m</span><span>V/S <b>${v.vel.y >= 0 ? "+" : ""}${v.vel.y.toFixed(1)}</b></span>`
       + `<span>ROTOR <b>${Math.round(v.rpm * 100)}</b>%</span>${v.aboard && v.aboard.length ? `<span>ABOARD <b>${v.aboard.length}</b></span>` : ""}`;
     K.textContent = "MOUSE TURN · W/S FORWARD/BACK · A/D SIDEWAYS · SPACE UP · CTRL DOWN · " + (v.kind === "bird" ? "" : "LEFT BUTTON GUNS · ") + (v.aboard && v.aboard.length ? "J OR TAB PUT THE SQUAD OUT · " : "") + "WHEEL CAMERA · F GET OUT (LANDED)";
-    W.textContent = v.falling ? "AUTOROTATE · LEVEL HER" : (agl < 25 && v.vel.y < -5) ? "SINK RATE · PULL UP" : up.y < 0.6 ? "BANK ANGLE" : v.rpm < 0.95 && !v.ground ? "ROTOR LOW" : outside(g.position) ? "RETURN TO THE AREA OF OPERATIONS" : "";
+    W.textContent = v.falling ? "AUTOROTATE · LEVEL HER" : (agl < 25 && v.vel.y < -5) ? "SINK RATE · PULL UP" : up.y < 0.6 ? "BANK ANGLE" : v.rpm < 0.95 && !v.ground ? "ROTOR LOW" : outside(g.position) ? "WRONG WAY. THE FIGHT'S BEHIND YOU" : "";
   } else if (v.jeep) {
     G2.innerHTML = `<span>SPEED <b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h</span>${v.st.gun ? `<span>${v.st.gun.name} <b>${v.playerGun ? "YOU" : v.gunner ? v.gunner.name : "NO ONE"}</b></span>` : ""}${v.riders.length ? `<span>IN THE BACK <b>${v.riders.length}</b></span>` : ""}`;
     K.textContent = v.playerGun ? "MOUSE AIM · LEFT BUTTON FIRE · RIGHT BUTTON CLOSER · G BACK TO THE WHEEL" : `W/S DRIVE · A/D ${v.tracked ? "TURN" : "STEER"} · MOUSE LOOK · ${v.m.hasGun ? "G TAKE THE GUN · " : ""}F GET OUT`;
-    W.textContent = outside(v.m.g.position) ? "RETURN TO THE AREA OF OPERATIONS" : "";
+    W.textContent = outside(v.m.g.position) ? "WRONG WAY. THE FIGHT'S BEHIND YOU" : "";
   } else {
     G2.innerHTML = `<span>SPEED <b>${Math.round(Math.abs(v.speed) * 3.6)}</b> km/h</span><span>GUN <b>${v.reload > 0 ? "LOADING " + v.reload.toFixed(1) : "READY"}</b></span>`;
     K.textContent = "W/S DRIVE · A/D TURN · MOUSE TURRET · LEFT BUTTON GUN · SPACE MG · RIGHT BUTTON SIGHT · F GET OUT";
-    W.textContent = outside(v.m.g.position) ? "RETURN TO THE AREA OF OPERATIONS" : "";
+    W.textContent = outside(v.m.g.position) ? "WRONG WAY. THE FIGHT'S BEHIND YOU" : "";
   }
 }
 const outside = p => Math.max(Math.abs(p.x), Math.abs(p.z)) > LIMIT;

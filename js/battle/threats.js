@@ -150,7 +150,7 @@ function checkMines() {
     for (const u of B.units) { if (!u.alive) continue; const d = Math.hypot(u.pos.x - m.p.x, u.pos.z - m.p.z);
       if (d < 0.55) { m.live = false; B.scene.remove(m.g); explode(m.p.clone().add(new THREE.Vector3(0, 0.1, 0)), 6, 170, shooter("MINE", m.p), 0.7); B.meet("mines"); break; } }
     // (careful going — crouched, slow — and you see it in the grass in front of you)
-    if (m.live && !m.seen && P.crouch && P.speed < 2.4 && P.pos.distanceTo(m.p) < 4.5) { m.seen = true; B.meet("mines"); B.toast("MINE · IN THE GRASS AHEAD"); mark(m); }
+    if (m.live && !m.seen && P.crouch && P.speed < 2.4 && P.pos.distanceTo(m.p) < 4.5) { m.seen = true; B.meet("mines"); B.toast("MINE! IN THE GRASS, RIGHT AHEAD"); mark(m); }
   }
 }
 // a seen mine marked with a red-and-white strip of tape on a stick, as sappers mark them
@@ -268,7 +268,7 @@ function droneUpdate(D, dt) {
   if (D.friendly) { if (!T || !T.alive) { D.state = "fall"; D.alive = false; D.snd.stop(); return; } }
   else if (!T || !T.alive) { const blues = B.units.filter(u => u.alive && u.team === "blue"); if (!blues.length) return; T = D.target = R() < 0.55 && P.alive ? P : blues[Math.floor(R() * blues.length)]; }
   const aim = D.friendly ? T.top() : T.chest, to = aim.clone().sub(D.pos), dist = to.length();
-  if (D.state === "in" && Math.hypot(to.x, to.z) < (D.friendly ? 45 : 60)) { D.state = "dive"; if (!D.friendly && T.isPlayer) B.toast("FPV · DIVING ON YOU"); }
+  if (D.state === "in" && Math.hypot(to.x, to.z) < (D.friendly ? 45 : 60)) { D.state = "dive"; if (!D.friendly && T.isPlayer) B.toast("DRONE! IT'S DIVING ON YOU"); }
   let want;
   if (D.state === "in") { want = to.clone().setY(0).normalize().multiplyScalar(26); want.y = (height(D.pos.x, D.pos.z) + 20 - D.pos.y) * 1.5; }
   else { want = to.clone().normalize().multiplyScalar(D.friendly ? 30 : 24);
@@ -337,7 +337,7 @@ function tank() {
 }
 function killTank(T) {
   T.alive = false; T.snd.stop(); const p = T.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
-  explode(p, 9, 120, B.player(), 2.2); B.earn(1200, "ARMOUR DESTROYED"); B.toast("THE TANK IS BURNING");
+  explode(p, 9, 120, B.player(), 2.2); B.earn(1200, "ARMOUR DESTROYED"); B.toast("THE TANK'S ON FIRE");
   // (its ammunition goes up: the turret thrown off)
   setTimeout(() => { explode(p.clone().add(new THREE.Vector3(0, 0.6, 0)), 6, 60, B.player(), 1.6); T.flying = { v: new THREE.Vector3((R() < 0.5 ? -1 : 1) * (2 + R() * 2), 13, (R() - 0.5) * 3), w: (R() - 0.5) * 3 }; }, 1800);
   ST.wrecks.push({ p: T.pos.clone().add(new THREE.Vector3(0, 2, 0)), t: 0, burn: 120, k: 1.2 });
@@ -712,7 +712,7 @@ function heli() {
     troops: Math.min(8, 6 + (B.ORDER.diff || 0)), out: 0, gunsT: [0, 0], gunsN: [0, 0],
     snd: FX.engineLoop("heli"), team: "red", name: "HELICOPTER", get chest() { return this.pos; }, speed: 50, crouch: false, smoke: 0 };
   H.lz = landingZone(H.pos, P.pos);
-  H.onHit = (dmg, by) => { if (!H.alive) return; H.hp -= dmg; if (H.hp < 450 && !H.hurt) { H.hurt = true; B.toast("THE HELICOPTER IS HIT · SMOKING"); } if (H.hp <= 0) downHeli(H, by); };
+  H.onHit = (dmg, by) => { if (!H.alive) return; H.hp -= dmg; if (H.hp < 450 && !H.hurt) { H.hurt = true; B.toast("WE'RE HIT! SHE'S SMOKING"); } if (H.hp <= 0) downHeli(H, by); };
   TARGETS.push(H);
   return H;
 }
