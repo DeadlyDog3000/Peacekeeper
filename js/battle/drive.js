@@ -78,7 +78,7 @@ export function myVehicles() {
   const out = []; if (!B) return out;
   for (const k of ["tank", ...CARS, "heli", "bird"]) { const v = DV[k]; if (!v || !v.alive || !v.m) continue;
     const h = spot(k), g = v.m.g; if (DV.in !== v && (!h || Math.hypot(g.position.x - h.x, g.position.z - h.z) < 4)) continue;
-    const q = g.quaternion; out.push([k, r2(g.position.x), r2(g.position.y), r2(g.position.z), r2(q.x), r2(q.y), r2(q.z), r2(q.w), r2(v.rpm || 0), r2(v.tur || 0), r2(v.gun || 0), r2(Math.abs(v.speed || 0))]); }
+    const q = g.quaternion; out.push([k, r2(g.position.x), r2(g.position.y), r2(g.position.z), r2(q.x), r2(q.y), r2(q.z), r2(q.w), r2(v.rpm || 0), r2(v.tur || 0), r2(v.gun || 0), r2(Math.abs(v.speed || 0)), v.air || v.started ? 1 : 0]); }
   return out;
 }
 // ---- riding in another player's vehicle (coop.js keeps the riders): where each one sits. In the open he sits and can
@@ -337,7 +337,7 @@ function getIn(v) {
   const P = B.player();
   if (v.nest) return manGun(v);
   if (!v.air) { const at = v.m.g.position; if (v.jeep) { FX.driveSound("door_open", at); setTimeout(() => FX.driveSound("door_close", at), 700); } else FX.driveSound("hatch", at);
-    // (her engine running from the moment someone's in, with no starter heard; it runs on after he gets out)
+    // (her engine running from the moment someone's in, with no starter heard; off again when he gets out)
     v.started = true; }
   DV.in = v; P.aboard = v; show(P, v.air ? !!v.m.pilot : !!(v.jeep && GLAZED[v.kind]), false); P.crouch = false;
   B.VIEW.yaw = v.air ? yawOf(v.q) : v.yaw + v.tur; B.VIEW.pitch = v.air ? -0.15 : -0.05;
@@ -374,6 +374,8 @@ function getOut(dead = false) {
   const v = DV.in, P = B.player(); if (!v) return;
   if (v.nest) return offGun(v, dead);
   DV.in = null; P.aboard = null; show(P, true); P.crouch = false;
+  // (out of a car or the tank: he switches her off, her engine quiet and no smoke from her pipe)
+  if (!v.air) v.started = false;
   if (!v.air && !dead) FX.driveSound(v.jeep ? "door_open" : "hatch", v.m.g.position);
   // (out of the door, or off the back deck)
   const side = new THREE.Vector3(v.air ? 3.4 : 2.9, 0, v.air ? 3 : 0).applyQuaternion(v.m.g.quaternion), at = v.m.g.position.clone().add(side);
@@ -784,7 +786,7 @@ function jeepStep(J, dt, IN) {
   // (a hard stop at speed: the tyres skid on the dirt)
   J.skidT = Math.max(0, (J.skidT || 0) - dt);
   if (thr && Math.sign(thr) !== Math.sign(J.speed) && Math.abs(J.speed) > 9 && !J.skidT) { J.skidT = 2.5; FX.driveSound("skid", J.pos); }
-  // (her engine runs once someone's started her; quiet on the lot before that)
+  // (her engine runs while someone's in her; quiet on the lot, and once he's out)
   // (a Humvee's diesel heard over the fight: her real speed, the running engine soon over the idle, and loud in the cab)
   runOver(J, J.speed); place(J); J.snd.at(J.pos, Math.abs(J.speed) * (J.tracked ? 0.6 : 1), thr ? 0.6 : 0.15, J.started && J.alive ? (J.tracked ? 1 : 1.8) : 0);
   // (her exhaust: a thin grey breath at idle, a dark puff when she's given the throttle)

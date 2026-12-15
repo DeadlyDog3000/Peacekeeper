@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.93",
+  "date": "2026-12-14",
+  "title": "Exhaust only with the engine on",
+  "notes": [
+   "A vehicle's engine now switches off when you get out: her engine goes quiet and no more smoke comes from her pipe",
+   "Other players' Humvees, pickups and M113s now smoke from their own pipes too, but only while someone's in them with the engine running"
+  ]
+ },
+ {
   "v": "0.3.92",
   "date": "2026-12-14",
   "title": "Exhaust from the pipe",

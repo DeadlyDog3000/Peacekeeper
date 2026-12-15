@@ -310,7 +310,7 @@ function vehSeen(n, r) {
   if (!P) { const m = proxyVehicle(r[0]); if (!m) return; P = { m, p: new THREE.Vector3(r[1], r[2], r[3]), q: new THREE.Quaternion(r[4], r[5], r[6], r[7]).normalize(), spin: 0 };
     m.m.g.position.copy(P.p); m.m.g.quaternion.copy(P.q); VEH.set(key, P); }
   { const now = performance.now(); if (P.at0) { const dtv = (now - P.at0) / 1000; if (dtv > 0.03) P.mv = Math.hypot(r[1] - P.p.x, r[3] - P.p.z) / dtv; } P.at0 = now; }
-  P.p.set(r[1], r[2], r[3]); P.q.set(r[4], r[5], r[6], r[7]).normalize(); P.rpm = +r[8] || 0; P.tur = +r[9] || 0; P.gun = +r[10] || 0; P.spd = +r[11] || 0; P.t = 0;
+  P.p.set(r[1], r[2], r[3]); P.q.set(r[4], r[5], r[6], r[7]).normalize(); P.rpm = +r[8] || 0; P.tur = +r[9] || 0; P.gun = +r[10] || 0; P.spd = +r[11] || 0; P.on = r[12] === undefined ? 2 : r[12] ? 1 : 0; P.t = 0;
 }
 function drawVehicles(dt) {
   const k = 1 - Math.exp(-dt * 10);
@@ -322,7 +322,12 @@ function drawVehicles(dt) {
     else { if (M.tur) M.tur.rotation.y = P.tur; if (M.mant) M.mant.rotation.x = -P.gun;
       if (M.wheels) { P.roll = (P.roll || 0) + P.spd / (M.wheelR || 0.465) * dt; for (const w of M.wheels) w.w.rotation.x = P.roll; }
       if (M.tracks) for (const t of M.tracks) t.move(P.spd * dt);
-      P.m.snd.at(g.position, P.spd, P.spd > 0.5 ? 0.45 : 0.15, P.m.k === "tank" ? 0.55 : P.m.k === "m113" ? 1 : 1.8); }
+      P.m.snd.at(g.position, P.spd, P.spd > 0.5 ? 0.45 : 0.15, !P.on ? 0 : P.m.k === "tank" ? 0.55 : P.m.k === "m113" ? 1 : 1.8);
+      // (her exhaust, as his own machine draws it: out of her pipe's end while her engine runs, dark when he's pulling away)
+      const E = M.exhaust; P.exT = (P.exT || 0) - dt;
+      if (E && P.on === 1 && P.exT <= 0) { const hard = P.spd > (P.spd0 || 0) + 0.02 && P.spd < 25; P.exT = hard ? 0.07 : 0.22; g.updateMatrixWorld();
+        X.FX.exhaust(g.localToWorld(E.p.clone()), hard ? 1 : 0.45, !!M.tracks, E.d.clone().transformDirection(g.matrixWorld)); }
+      P.spd0 = P.spd; }
   }
 }
 
