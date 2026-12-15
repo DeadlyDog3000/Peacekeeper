@@ -266,8 +266,12 @@ async function deployAt(p, m = mode) {
 $("deploy").addEventListener("click", () => chosen && deployAt(chosen));
 // the next battle, on the menu's front page: a town of ours they're in (defend it) first, then one of our attacks with
 // the most men already in it, then the town of theirs on the line most worth taking. One press and you're on your way
-var quickP = null;
+var quickP = null, quickM = null;
+// (a new player's first three battles: from the solo war, at the RECRUIT level, whatever war the menu is showing — his
+//  first battle isn't a full-strength attack in the dark; after that, the war he's chosen)
+const newcomer = () => (C.load().battles || 0) < 3 && C.soloLevelSet() === "auto" && W.solo();
 function quick(S = war(), now = clock()) {
+  const NEW = newcomer(); if (NEW) { S = NEW; now = Date.now(); } quickM = NEW ? "solo" : mode;
   let best = null, bs = -1;
   for (const p of W.POINTS) { const a = W.action(S, p.id); if (!a || a === "holding") continue; const op = S.ops[p.id];
     const sc = a === "defend" ? 300 - (op ? (op.end - now) / 1e4 : 0) : a === "join" ? 200 + (op && op.players || 0) * 10 : 100 + (W.intensity(S, p.id) || 0);
@@ -276,11 +280,14 @@ function quick(S = war(), now = clock()) {
   el.disabled = !best; el.classList.toggle("def", !!best && W.action(S, best.id) === "defend");
   if (!best) { $("qgHead").textContent = "NEXT BATTLE"; $("qgName").textContent = "NOTHING TO FIGHT FOR"; $("qgSub").textContent = ""; return; }
   const a = W.action(S, best.id), op = S.ops[best.id], sec = sectorOf(best.sector).name;
-  $("qgHead").textContent = a === "defend" ? "THEY'RE IN THE TOWN · DEFEND IT" : a === "join" ? "OUR ATTACK · UNDER WAY" : "NEXT BATTLE";
+  $("qgHead").textContent = NEW ? `YOUR FIRST BATTLES · ${3 - (C.load().battles || 0)} TO GO` : a === "defend" ? "THEY'RE IN THE TOWN · DEFEND IT" : a === "join" ? "OUR ATTACK · UNDER WAY" : "NEXT BATTLE";
   $("qgName").textContent = (a === "attack" ? "ATTACK " : a === "defend" ? "DEFEND " : "JOIN · ") + best.name;
-  $("qgSub").textContent = [sec !== best.name ? sec + " SECTOR" : "", mode === "global" ? (op ? `${op.players || 0}/${op.slots || 4} IN` : "CO-OP") : "SOLO", op ? ((t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`)(Math.max(0, Math.round((op.end - now) / 1000)))) + " LEFT" : ""].filter(Boolean).join(" · ");
+  $("qgSub").textContent = [sec !== best.name ? sec + " SECTOR" : "", NEW ? "SOLO · RECRUIT LEVEL · FEWER HOSTILES" : mode === "global" ? (op ? `${op.players || 0}/${op.slots || 4} IN` : "CO-OP") : "SOLO", op ? ((t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`)(Math.max(0, Math.round((op.end - now) / 1000)))) + " LEFT" : ""].filter(Boolean).join(" · ");
 }
-$("quickGo").addEventListener("click", () => { if (!quickP) return; pick(quickP); $("quickGo").disabled = true; $("qgName").textContent = "CALLING IT IN…"; deployAt(quickP).finally(() => quick()); });
+$("quickGo").addEventListener("click", () => { if (!quickP) return;
+  // (a newcomer's battle is the solo war's, but the menu stays on the war he chose: not saved as his choice)
+  if (quickM === "solo" && mode !== "solo") { const was = mode; mode = "solo"; return void deployAt(quickP).finally(() => { mode = was; }); }
+  pick(quickP); $("quickGo").disabled = true; $("qgName").textContent = "CALLING IT IN…"; deployAt(quickP).finally(() => quick()); });
 // (the panels below the bar of tabs: its height, as it is on this screen)
 { const fit = () => document.documentElement.style.setProperty("--topH", Math.ceil($("top").getBoundingClientRect().bottom) + "px"); fit(); addEventListener("resize", fit); document.fonts && document.fonts.ready.then(fit); }
 

@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.96",
+  "date": "2026-12-15",
+  "title": "Easier first battles, and the way on the compass",
+  "notes": [
+   "New players' first three battles, from the NEXT BATTLE card on the menu, are solo battles at the RECRUIT level: fewer hostiles, and they shoot worse. After that it's the war you've chosen",
+   "The compass shows the way to go with a gold mark: the nearest thing the mission wants done, or the town until you're in it",
+   "When only a few hostiles are left and no more are coming, the compass points to the nearest of them, so you don't have to search every house for the last man",
+   "The browser version now has your own face in battle too"
+  ]
+ },
+ {
   "v": "0.3.95",
   "date": "2026-12-15",
   "title": "Your own face, and no more twitching",

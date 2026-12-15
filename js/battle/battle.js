@@ -1508,7 +1508,7 @@ function updateHud() {
   $("squad").innerHTML = units.filter(u => u.team === "blue" && !u.isPlayer && !u.wasPlayer && !u.crew && !u.captive).map(u => `<div class="sq${u.alive ? "" : " kia"}"><b>${u.name}</b><i style="width:${Math.max(0, u.hp)}%"></i><span>${u.alive ? (u.unarmed ? "WITH YOU" : u.ai.target ? "ENGAGING" : ({ follow: "ON YOU", move: "MOVING", assault: "ASSAULT", hold: "HOLDING", clear: "CLEARING" }[S.sq.mode] || "ON YOU")) : "KIA"}</span></div>`).join("");
   // compass
   const deg = ((-VIEW.yaw * 180 / Math.PI) % 360 + 360) % 360;
-  $("compass").style.backgroundPositionX = `${-deg * 4 + 200}px`; $("heading").textContent = String(Math.round(deg)).padStart(3, "0");
+  $("compass").style.backgroundPositionX = `${-deg * 4 + 200}px`; $("heading").textContent = String(Math.round(deg)).padStart(3, "0"); compassMark();
   const sp = (IN.aim ? 6 : 16) + player.bloom * 600 + (player.speed > 0.5 ? 10 : 0) - (player.op.info.beam && !IN.aim ? 4 : 0);
   $("cross").style.setProperty("--s", sp.toFixed(1) + "px"); $("cross").classList.toggle("aim", IN.aim);
 }
@@ -1542,6 +1542,26 @@ function markers() {
   for (const u of units) { if (!u.mk) continue; const p = u.op.head(new THREE.Vector3()); p.y += 0.45; const v = p.clone().project(camera);
     const on = u.alive && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && !S.paused && !($("scope").className);
     u.mk.style.display = on ? "block" : "none"; if (on) { u.mk.style.transform = `translate(${(v.x + 1) / 2 * innerWidth}px, ${(1 - v.y) / 2 * innerHeight}px) translate(-50%, -100%)`; u.mk.style.opacity = Math.max(0.35, 1 - p.distanceTo(camera.position) / 60); } }
+}
+// the way to go, on the compass: the nearest thing the mission wants done; else the town, till you're in it; and the
+// last few hostiles once no more are coming, so the end of a battle isn't a hunt through every house for one man
+const _cv = new THREE.Vector3(), _cq = new THREE.Quaternion(); let _town = null;
+function compassMark() {
+  let el = $("compassObj"); const box = $("compassBox"); if (!box) return;
+  if (!el) { el = document.createElement("div"); el.id = "compassObj";
+    el.style.cssText = "position:absolute;top:1px;width:0;height:0;pointer-events:none;transform:translateX(-50%);font:600 11px/1 inherit;color:#f0c24a;text-shadow:0 0 3px #000;white-space:nowrap";
+    el.innerHTML = '<i style="position:absolute;left:-5px;top:0;width:8px;height:8px;background:#f0c24a;transform:rotate(45deg);box-shadow:0 0 4px #000"></i><b style="position:absolute;top:-1px;font-weight:700"></b>'; box.appendChild(el); }
+  let at = null; const L = MI.missionMarks();
+  if (L.length) { let bd = 1e9; for (const m of L) { const d = m.p.distanceTo(player.pos); if (d < bd) { bd = d; at = m.p; } } }
+  else { const red = units.filter(u => u.team === "red" && u.alive && !u.captive && !u.crew);
+    if (S.wave2 && red.length && red.length <= 3) { let bd = 1e9; for (const u of red) { const d = u.pos.distanceTo(player.pos); if (d < bd) { bd = d; at = u.pos; } } }
+    else if (HOUSES.length) { if (!_town) { _town = new THREE.Vector3(); for (const h of HOUSES) _town.add(h); _town.divideScalar(HOUSES.length); }
+      if (_town.distanceTo(player.pos) > 60) at = _town; } }
+  if (!at || S.over || !player.alive) { el.style.display = "none"; return; }
+  _cv.copy(at).sub(camera.position).applyQuaternion(_cq.copy(camera.quaternion).invert());
+  const a = Math.atan2(_cv.x, -_cv.z) * 180 / Math.PI, x = Math.max(-47, Math.min(47, a)), edge = Math.abs(a) > 47;
+  el.style.display = "block"; el.style.left = `calc(50% + ${x * 4}px)`;
+  const b = el.lastChild; b.textContent = edge ? (a < 0 ? "‹" : "›") : ""; b.style.left = a < 0 ? "6px" : "-14px";
 }
 let hmT = 0; function hitMark(kill) { const h = $("hitmark"); h.classList.remove("on", "kill"); void h.offsetWidth; h.classList.add("on"); if (kill) h.classList.add("kill"); clearTimeout(hmT); hmT = setTimeout(() => h.classList.remove("on", "kill"), 220); }
 function damageFlash(from) {
