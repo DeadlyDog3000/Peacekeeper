@@ -1,5 +1,17 @@
 [
  {
+  "v": "0.3.95",
+  "date": "2026-12-15",
+  "title": "Your own face, and no more twitching",
+  "notes": [
+   "A new FACE screen in the menu: choose your face, your skin tone, your facial hair (stubble, moustache, goatee, chinstrap or a full beard) and its colour, and turn your soldier round to see him",
+   "You wear your face in battle, and in co-op the others see you as you made yourself, not every player with the same face",
+   "Darker-skinned soldiers no longer have a pale band of skin under the chin: the neck is now the same colour as the face",
+   "The base's own guards now have different faces",
+   "Soldiers between 35 and 120 metres away no longer twitch: they're animated smoothly every frame"
+  ]
+ },
+ {
   "v": "0.3.94",
   "date": "2026-12-15",
   "title": "Time played counts real play",

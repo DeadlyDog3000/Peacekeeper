@@ -16,6 +16,7 @@ import { mergeGeometries } from "../lib/utils/BufferGeometryUtils.js";
 import { camoTexture } from "./camo.js";
 import { GFX } from "./gfx.js";
 import { fitHead } from "./face.js";
+import { applyLook, lookKey, clean as cleanLook } from "./look.js";
 import { makeGlove, wrap, meshDist } from "./hands.js";
 import { initMats, helmet, headWrap, wrapSkin, carrier, backpack, radioSet, belt, kneepad, camoGear, loadGuns, boot, blouse, mesh } from "./kit.js";
 import { WEAPONS, buildGun, defaultAtt } from "./arms.js";
@@ -120,9 +121,11 @@ function flagPatch(k) {
   const t = new THREE.CanvasTexture(flagCanvas(k, "patch", 108, 72)); t.colorSpace = THREE.SRGBColorSpace;
   return PATCHES[k] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, metalness: 0, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
 }
-export async function operatorTemplate(key, { camo = "marpat", cover = null, gun = "m4", att = null, head = "soldier", gear = null, flag = undefined, wrap = null, vest = null } = {}) {
+export async function operatorTemplate(key, { camo = "marpat", cover = null, gun = "m4", att = null, head = "soldier", gear = null, flag = undefined, wrap = null, vest = null, look = null } = {}) {
+  // (look: a player's own face, skin and facial hair, look.js; without one, the face as it comes)
+  if (look) { look = cleanLook(look); head = look.face; }
   // (flag: the side's on the sleeves, none if null; wrap: a head wrap instead of the helmet; vest: the rig's kind)
-  const ck = key + ":" + head + ":" + gun + ":" + camo + ":" + cover + ":" + flag + ":" + wrap + ":" + vest + (gear ? ":" + gear.pack + gear.radio + gear.helmet + gear.vest : "");
+  const ck = key + ":" + head + ":" + gun + ":" + camo + ":" + cover + ":" + flag + ":" + wrap + ":" + vest + (gear ? ":" + gear.pack + gear.radio + gear.helmet + gear.vest : "") + ":" + lookKey(look);
   if (A.templates[ck]) return A.templates[ck];
   const scene = new THREE.Scene(), bones = {};
   const model = SkeletonUtils.clone(A.gltf.scene); scene.add(model);
@@ -144,6 +147,8 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
   model.updateMatrixWorld(true);
   // the face (its own copy of the head: fitting it takes its meshes)
   try { const hd = await A.loader.loadAsync(head === "soldier" ? "models/soldier_head.glb" : `models/heads/${head}.glb`); fitHead({ modelScene: model }, "soldier", hd); } catch (e) { console.warn("head", e); }
+  // (the skin round his neck in his face's colour, and a chosen tone or beard painted on)
+  try { applyLook(model, look || { face: head }); } catch (e) { console.warn("look", e); }
   earsUnderCups(model);
   // (a head wrap: cut from his own head, so it fits: kit.js)
   if (wrap) { const heads = []; model.traverse(o => { if (o.isSkinnedMesh && /_head_skin$/.test(o.name)) heads.push(o); }); for (const o of heads) o.parent.add(wrapSkin(o, wrap)); }

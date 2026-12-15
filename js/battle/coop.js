@@ -11,6 +11,7 @@ import * as V from "./voice.js";
 import { myDrone, droneProxy, squadDroneList, threatList, threatProxy } from "./threats.js";
 import { myVehicles, proxyVehicle, rideSeat, ownVehicle, rideHook, vehicleName } from "./drive.js";
 import { height } from "./world.js";
+import { myLook, pack as packLook, lookKey, unpack as unpackLook } from "../look.js";
 
 let X = null, R = null, role = null, sendT = 0, nid = 0;
 const remotes = [null, null, null];    // host: the guests' men, by their seat in the room
@@ -34,6 +35,15 @@ const clean = v => String(v || "").toUpperCase().replace(/[^A-Z0-9 _.-]/g, "").t
 const myName = () => { try { return clean(localStorage.getItem("peacekeeper.callsign")) || "SOLDIER"; } catch { return "SOLDIER"; } };
 const tagNames = new Map();            // guest: the names the host sent, by man id
 let namesT = 0; const tags = new Map();
+// (each player's own face, skin and facial hair, look.js: the host keeps the guests' by seat and sends everyone's with the names;
+//  a man already in the field is given his new body where he stands, his gun and all)
+const looks = new Map(), tagLooks = new Map();
+function wear(u, lk) { const L = unpackLook(lk); if (!L || !X.lookT || u.team !== "blue") return; const k = lookKey(L); if (u.lookK === k) return; u.lookK = k;
+  X.lookT(L).then(T => { if (!T || u.lookK !== k || !u.alive) return; u.lookT = T;
+    const old = u.op, par = old.root.parent; if (!par) return; const op = new old.constructor(T, par); op.root.position.copy(old.root.position); op.yaw = old.yaw; op.root.rotation.y = old.root.rotation.y;
+    unhang(u); u.op = op; u.pos = op.root.position;
+    const was = !!u.netIn; u.netIn = false; if (was) inside(u, true);
+    if (u.netGun) { try { op.setWeapon(u.netGun, defaultAtt(u.netGun)); } catch {} } }).catch(e => console.warn("look", e)); }
 // ctx: { role, code, units, player(), Unit, guestT, redT(i), hurt, end, leave, toast, FX, S, animate, sector, name, gunKey() }
 // ---- riding with another player: in his helicopter, his pickup's bed, on his tank or in his Humvee. His vehicle is
 // his machine's; everywhere else it's a stand-in (drawVehicles). The rider says which and which seat ("rd": [owner's
@@ -109,14 +119,14 @@ export function initCoop(ctx) {
      .on("join", j => { const i = j.from; drop(i); everJoined = true; const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
         const u = new X.Unit(X.guestT, "blue", "GUEST " + (i + 1), at, p.yaw); u.remote = true; u.seat = i; u.net = { p: at.clone(), yaw: p.yaw, pitch: 0 }; remotes[i] = u; id(u);
         R.send({ t: "hello", to: i, ver: MYVER, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed, point: X.point || "", kind: X.defend ? "defend" : "" }); namesT = 0; V.peer(i); })
-     .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return; const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (first) X.toast(`${n} HAS JOINED`);
+     .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return; const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (unpackLook(j.lk)) { looks.set(j.from, j.lk); wear(u, j.lk); } if (first) X.toast(`${n} HAS JOINED`);
         if (first) versions(n, j.v); })
      .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.tagName || u.name} HAS LEFT`); drop(j.from); V.gone(j.from); })
      // (a guest's line of chat: shown here, and passed on to everyone with his name)
      .on("chat", j => { const u = remotes[j.from], m = cleanChat(j.m); if (!m) return; const n = (u && (u.tagName || u.name)) || "GUEST"; X.chat(n, m); R.send({ t: "chat", n, m, s: j.from }); })
      .on("me", j => { let u = remotes[j.from]; if (!u) return;
         // (back from the base: a new man for him, his old body left where it fell; told his new id)
-        if (j.a && !u.alive && j.re) { const i = j.from, at = new THREE.Vector3(j.p[0], j.p[1], j.p[2]), n = new X.Unit(X.guestT, "blue", u.tagName || u.name, at, j.y || 0);
+        if (j.a && !u.alive && j.re) { const i = j.from, at = new THREE.Vector3(j.p[0], j.p[1], j.p[2]), n = new X.Unit(u.lookT || X.guestT, "blue", u.tagName || u.name, at, j.y || 0); n.lookT = u.lookT; n.lookK = u.lookK;
           n.remote = true; n.seat = i; n.tagName = u.tagName; n.net = { p: at.clone(), yaw: j.y || 0, pitch: 0 }; u.wasPlayer = true; remotes[i] = n; u = n; id(n);
           R.send({ t: "self", to: i, self: n.nid }); namesT = 0; X.toast(`${n.tagName || n.name} IS BACK IN THE FIGHT`); }
         take(u, j, j.ts); u.netDrone = j.dr || null; if (j.dr) droneSeen(u.nid, j.dr);
@@ -129,9 +139,9 @@ export function initCoop(ctx) {
      .on("use", j => { const u = remotes[j.from]; if (u && u.alive && X.useMission) X.useMission(+j.i | 0, u.pos); })
      .on("error", j => X.toast(j.why));
   } else {
-    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || "")) || (j.kind !== undefined && (j.kind === "defend") !== X.defend)) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point, j.kind); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName(), v: MYVER }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); versions("THE HOST", j.ver); })
+    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || "")) || (j.kind !== undefined && (j.kind === "defend") !== X.defend)) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point, j.kind); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName(), v: MYVER, lk: packLook(myLook()) }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); versions("THE HOST", j.ver); })
      .on("chat", j => { if (j.s === mySeat) return; const m = cleanChat(j.m); if (m) X.chat(clean(j.n) || "PLAYER", m); })
-     .on("names", j => { for (const [n, nm] of j.m || []) { if (n === selfId) continue; const c = clean(nm); tagNames.set(n, c); const u = byId.get(n); if (u) u.tagName = u.name = c; } })
+     .on("names", j => { for (const [n, nm, lk] of j.m || []) { if (n === selfId) continue; const c = clean(nm); tagNames.set(n, c); const u = byId.get(n); if (u) u.tagName = u.name = c; if (unpackLook(lk)) { tagLooks.set(n, lk); if (u) wear(u, lk); } } })
      .on("snap", snap)
      .on("self", j => { if (j.to === undefined || j.to === mySeat) selfId = j.self; })
      .on("hurt", j => { const p = X.player(); X.hurt(p, +j.dmg || 0, { pos: new THREE.Vector3(j.from[0], 0, j.from[1]), team: "red", name: "HOSTILE", isPlayer: false, ai: {} }, !!j.head); })
@@ -175,7 +185,7 @@ function snap(j) {
   const seen = new Set();
   for (const r of j.u) { const [n, red, x, y, z, yaw, pitch, alive, po, run, ab, rd] = r; if (n === selfId) continue; seen.add(n);
     let u = byId.get(n);
-    if (!u) { if (!alive) continue; u = new X.Unit(red ? X.redT(n) : X.guestT, red ? "red" : "blue", red ? "HOSTILE" : "SQUAD", new THREE.Vector3(x, y, z), yaw); u.proxy = true; u.nid = n; byId.set(n, u); if (tagNames.has(n)) u.tagName = u.name = tagNames.get(n); }
+    if (!u) { if (!alive) continue; u = new X.Unit(red ? X.redT(n) : X.guestT, red ? "red" : "blue", red ? "HOSTILE" : "SQUAD", new THREE.Vector3(x, y, z), yaw); u.proxy = true; u.nid = n; byId.set(n, u); if (tagNames.has(n)) u.tagName = u.name = tagNames.get(n); if (!red && tagLooks.has(n)) wear(u, tagLooks.get(n)); }
     take(u, { p: [x, y, z], y: yaw, pi: pitch, po, r: run }, j.ts); if (u.alive) inside(u, !!ab); u.ride = rideOk(rd);
     if (!alive && u.alive) { u.alive = false; u.op.ground = u.pos.y; u.op.die(null); } }
   for (const r of j.v || []) if (r[0] !== selfId) vehSeen(r[0], r.slice(1));
@@ -239,7 +249,7 @@ export function coopUpdate(dt) {
     const ts = Math.round(performance.now());
     R.send(m ? { t: "snap", ts, u, s: shots.splice(0), d, v, x, th, m } : { t: "snap", ts, u, s: shots.splice(0), d, v, x, th });
     // (who's who, every few seconds: a guest who joins late learns every name)
-    namesT -= 0.1; if (namesT <= 0) { namesT = 2; R.send({ t: "names", m: [[id(X.player()), myName()], ...remotes.filter(u => u && u.tagName).map(u => [id(u), u.tagName])] }); }
+    namesT -= 0.1; if (namesT <= 0) { namesT = 2; R.send({ t: "names", m: [[id(X.player()), myName(), packLook(myLook())], ...remotes.filter(u => u && u.tagName).map(u => [id(u), u.tagName, looks.get(u.seat) || 0])] }); }
   } else {
     const p = X.player(); if (!p) return;
     R.send({ t: "me", ts: Math.round(performance.now()), p: [f2(p.pos.x), f2(p.pos.y), f2(p.pos.z)], y: f2(p.yaw), pi: f2(p.pitch), po: p.prone ? 2 : p.crouch ? 1 : 0, r: p.speed > 3.5 ? 1 : 0, a: p.alive ? 1 : 0, re: reT > 0 ? (reT -= 0.1, 1) : 0, g: X.gunKey(), dr: packDrone(myDrone()) || 0, ab: p.aboard ? 1 : 0, rd: RIDE ? [RIDE.owner, RIDE.k, RIDE.i] : 0, vh: myVehicles(), x: FXQ.splice(0) });

@@ -1,0 +1,22 @@
+/* PEACEKEEPER — the FACE screen (lookui.js) */
+.lk { position: absolute; inset: 0; display: flex; flex-direction: column; background: rgba(10, 12, 14, .94); color: #d8dcd4; font: 13px/1.3 inherit; }
+.lk-head { display: flex; align-items: baseline; gap: 18px; padding: 18px 28px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.lk-head .gs-back { white-space: nowrap; }
+.lk-head b { font-size: 22px; letter-spacing: .14em; }
+.lk-head em { font-style: normal; opacity: .55; letter-spacing: .08em; font-size: 11px; }
+.lk-body { flex: 1; display: flex; min-height: 0; }
+.lk-view { position: relative; flex: 1.2; cursor: grab; background: radial-gradient(ellipse at 50% 40%, #4a525c, #1b1f24 75%); }
+.lk-view:active { cursor: grabbing; }
+.lk-view canvas { width: 100%; height: 100%; display: block; }
+.lk-view span { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; font-size: 10px; letter-spacing: .14em; opacity: .45; }
+.lk-wait { position: absolute; top: 16px; left: 18px; font-style: normal; font-size: 11px; letter-spacing: .14em; opacity: .7; }
+.lk-side { flex: 1; max-width: 520px; padding: 22px 28px; overflow: auto; }
+.lk-side h4 { margin: 18px 0 8px; font-size: 11px; letter-spacing: .16em; opacity: .6; font-weight: 600; }
+.lk-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.lk-row.off { opacity: .35; pointer-events: none; }
+.lk-row button, .lk-rand { background: rgba(255,255,255,.06); color: inherit; border: 1px solid rgba(255,255,255,.14); padding: 8px 12px; font: inherit; font-size: 11px; letter-spacing: .1em; cursor: pointer; }
+.lk-row button:hover, .lk-rand:hover { border-color: rgba(255,255,255,.4); }
+.lk-row button.on { border-color: #d9b45a; box-shadow: inset 0 0 0 1px #d9b45a; color: #f0d58c; }
+.lk-row .lk-sw { width: 34px; height: 34px; padding: 0; }
+.lk-row .lk-sw.on { box-shadow: 0 0 0 2px #d9b45a; }
+.lk-rand { margin-top: 26px; }

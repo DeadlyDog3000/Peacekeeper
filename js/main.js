@@ -5,6 +5,7 @@ import { gunIcon, openGunsmith } from "./gunsmith.js";
 import { openGear, gearIcon } from "./gearui.js";
 import { openArmoury } from "./armouryui.js";
 import { openGarage } from "./garage.js";
+import { openLook } from "./lookui.js";
 import { paintCity } from "./city.js";
 import { CAMOS, camoCanvas } from "./camo.js";
 import { startMusic, setMusicVolume, renderMusic } from "./music.js";
@@ -358,6 +359,7 @@ function screen(kind) {
   SCREEN.classList.add("on"); document.body.classList.add("screen"); SCREEN.classList.toggle("clear", kind === "equipment" || kind === "radio");
   if (kind === "primary" || kind === "secondary" || kind === "special") openGunsmith(SCREEN, { guns, slot: kind === "primary" ? "p" : kind === "special" ? "x" : "s", onChange: money, onBack: done });
   else if (kind === "garage") openGarage(SCREEN, { onChange: money, onBack: done });
+  else if (kind === "look") openLook(SCREEN, { camo: S.kit.camo, onBack: done });
   else if (kind === "equipment" || kind === "radio") openGear(SCREEN, { page: kind, onChange: () => { money(); dressUp(); }, onBack: done,
     look: { camo: S.kit.camo, helmet: S.kit.helmet, camos: CAMOS, covers: COVERS, setCamo: k => { setCamo(k); save(); }, setHelmet: k => { setHelmet(k); save(); } } });
   else openArmoury(SCREEN, { guns, tab: "pack", onChange: money, onClose: done });
