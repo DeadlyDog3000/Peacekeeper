@@ -44,11 +44,13 @@ let VER = null; const ver = () => VER || (VER = fetch(new URL("../data/updates.j
 // — a key, the mouse or a touch in the last minute. Left open behind another tab or window, or walked away from, it isn't
 // counted. Each beat takes the seconds since the last one that got through)
 const ACT = { s: 0, at: Date.now() }, IDLE = 60e3;
+// (the studio's own browser, marked by its admin page, says so: its play isn't counted)
+const OWN = (() => { try { return localStorage.getItem("dd-admin") === "1" ? 1 : 0; } catch { return 0; } })();
 for (const e of ["keydown", "mousedown", "mousemove", "wheel", "pointerdown", "touchstart"]) addEventListener(e, () => { ACT.at = Date.now(); }, { passive: true, capture: true });
 export const playingNow = () => document.visibilityState === "visible" && document.hasFocus() && Date.now() - ACT.at < IDLE;
 setInterval(() => { if (playingNow()) ACT.s++; }, 1000);
 export const beat = (where = "menu") => { if (testing) return Promise.resolve(null); const act = ACT.s; ACT.s = 0;
-  return ver().then(v => call("/pk/beat", { id: myId, front: FRONT_ID, where, plat: PLAT, v, act })).then(j => { if (!j) ACT.s += act; return j; }); };
+    return ver().then(v => call("/pk/beat", { id: myId, front: FRONT_ID, where, plat: PLAT, v, act, own: OWN })).then(j => { if (!j) ACT.s += act; return j; }); };
 // (a battle's end that didn't reach the server — the network down as it ended — is kept and sent again, so a town won is
 // never lost on the way; kept for an hour at most, the life of a battle)
 const OWED = "peacekeeper.owed";

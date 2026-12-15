@@ -148,7 +148,7 @@ const server = http.createServer(async (req, res) => {
     const b = req.method === "POST" ? await body(req) : {}, Fr = frontOf(typeof b.front === "string" ? b.front : null);
     if (!Fr) return send(res, 404, { error: "no such front" });
     const WAR = Fr.WAR, BY = Fr.BY;
-    if (p === "/pk/beat" && req.method === "POST") { if (ID.test(b.id || "")) { BEATS.set(b.id, { t: Date.now(), f: Fr.key }); played(b.id, b.where, b.plat, b.v, b.act); } return send(res, 200, war(Fr)); }
+    if (p === "/pk/beat" && req.method === "POST") { if (ID.test(b.id || "")) { BEATS.set(b.id, { t: Date.now(), f: Fr.key }); played(b.id, b.where, b.plat, b.v, b.act, b.own); } return send(res, 200, war(Fr)); }
     if (p === "/pk/deploy" && req.method === "POST") {
       const id = b.point, now = Date.now();
       if (!BY[id] || !ID.test(b.id || "")) return send(res, 400, { error: "bad deploy" });
@@ -346,8 +346,13 @@ setInterval(tsave, 60e3);
 const dayOf = t => new Intl.DateTimeFormat("en-CA", { timeZone: STZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
 const SESS = new Map();   // (in memory: an install's last beat and where it was, so time is counted between beats)
 const PLATS = ["mac", "windows", "linux", "browser"], cleanV = v => /^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(String(v || "")) ? v : null;
-function played(id, where, plat, v, act) {
+function played(id, where, plat, v, act, own) {
   const now = Date.now(), d = dayOf(now), m = d.slice(0, 7), h = crypto.createHash("sha256").update(ST.salt + id).digest("hex").slice(0, 20);
+  // (the studio's own copies aren't players: kept by their scrambled number in ST.own, marked by hand or by a browser the
+  //  admin page has marked as the studio's, and never counted)
+  const OWN = ST.own || (ST.own = []);
+  if (own === 1 && !OWN.includes(h)) { OWN.push(h); tdirty = true; }
+  if (OWN.includes(h)) return;
   const D = ST.d[d] || (ST.d[d] = { n: 0, new: 0, s: 0, bs: 0, ses: 0, b: 0 }), M = ST.m[m] || (ST.m[m] = { n: 0, new: 0, s: 0 });
   const S = SESS.get(h), gap = S ? (now - S.t) / 1000 : Infinity;
   // (the time: the seconds the game says were really played since its last beat — in front, the player at it — no more than
