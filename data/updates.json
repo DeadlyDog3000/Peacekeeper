@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.106",
+  "date": "2026-12-15",
+  "title": "An honest light",
+  "notes": [
+   "The red LIVE light on the menu blinked even when the server couldn't be reached. Now it says OFFLINE when it's out of reach, and YOUR OWN WAR when you're playing solo."
+  ]
+ },
+ {
   "v": "0.3.105",
   "date": "2026-12-15",
   "title": "No more pale ring round the neck",

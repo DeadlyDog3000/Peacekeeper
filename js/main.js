@@ -123,6 +123,10 @@ function redraw(force) {
   const ours = W.POINTS.filter(p => S.own[p.id] === "ua").length;
   $("stSectors").textContent = Object.keys(S.ops).length; $("stOnline").textContent = mode === "global" ? (GLOBAL && typeof GLOBAL.online === "number" ? GLOBAL.online.toLocaleString() : "—") : "1";
   $("wmHeld").textContent = `${ours} OF ${W.POINTS.length} TOWNS HELD` + (mode === "global" && !testing && Date.now() - LIVE.at > 40e3 ? (STALE ? " · APP TOO OLD" : " · OFFLINE, AS LAST SEEN") : "");
+  // (the theatre's light: LIVE only when the server's really answering; your own war is just yours, and with the server
+  //  out of reach it says so, rather than a red light blinking at a map from an hour ago)
+  const off = mode === "global" && !testing && LIVE.ok === false, th = $("thLive");
+  if (th) { th.textContent = mode !== "global" ? "YOUR OWN WAR" : off ? (STALE ? "○ APP TOO OLD" : "○ OFFLINE") : "● LIVE"; th.classList.toggle("off", mode !== "global" || off); }
   if (!$("miniSector").matches(":hover")) $("miniSector").textContent = warLine();
   quick(S, now);
   if (chosen) pick(chosen, true);

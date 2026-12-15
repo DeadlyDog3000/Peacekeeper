@@ -80,6 +80,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 .cardhead span { font-size: 10px; letter-spacing: .3em; color: var(--dim); }
 .cardhead b { font-size: 16px; font-weight: 600; letter-spacing: .12em; }
 .cardhead .live { margin-left: auto; font-style: normal; font-size: 10px; color: #ff6a55; letter-spacing: .2em; animation: blink 2.4s infinite; }
+.cardhead .live.off { color: #8a8f86; animation: none; }
 @keyframes blink { 50% { opacity: .35; } }
 .mapcard { cursor: pointer; transition: border-color .15s; }
 .mapcard:hover { border-color: rgba(240,242,246,.55); }

@@ -32,8 +32,8 @@ export const LIVE = { at: Date.now() };
 async function call(path, body, ms = 4000) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms); LIVE.status = 0;
   try { const r = await fetch(SERVER + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ac.signal } : { signal: ac.signal });
-    LIVE.at = Date.now(); LIVE.status = r.status; if (!r.ok && r.status !== 429) return null; const j = await r.json(); if (j && j.points) try { localStorage.setItem(WAR_KEY, JSON.stringify(j)); } catch {} return j; }
-  catch { return null; } finally { clearTimeout(t); }
+    LIVE.at = Date.now(); LIVE.status = r.status; LIVE.ok = true; if (!r.ok && r.status !== 429) return null; const j = await r.json(); if (j && j.points) try { localStorage.setItem(WAR_KEY, JSON.stringify(j)); } catch {} return j; }
+  catch { LIVE.ok = false; return null; } finally { clearTimeout(t); }
 }
 export const getWar = () => testing ? Promise.resolve(lastWar()) : call("/pk/war" + FQ);
 // (with where it's from, the menu or a battle, the kind of computer and the game's version: for the play counts, kept
