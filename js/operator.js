@@ -517,7 +517,9 @@ export class Operator {
       // (the support hand where his arm can close on the handguard: a long gun's spot past his reach, slid back along
       //  the handguard until it isn't — it hung in the air short of the gun before)
       if (sd === "L" && !this.rl) { const sh = this.bones.upper_armL.getWorldPosition(new THREE.Vector3()), reach = this._reachL ||= this.armLen("L"), fw = dirW(new THREE.Vector3(0, 0, 1));
-        for (let k = 0; k < 20 && W.distanceTo(sh) > reach * 0.96; k++) W.addScaledVector(fw, -0.015); }
+        // (slid back exactly as far as it must, not in 15 mm steps: the steps made the left hand hop as he moved)
+        const R = reach * 0.96, d = W.clone().sub(sh), df = d.dot(fw), disc = df * df - d.lengthSq() + R * R;
+        if (d.length() > R) W.addScaledVector(fw, -Math.min(0.3, Math.max(0, disc >= 0 ? df - Math.sqrt(disc) : df))); }
       if (sd === "L" && this.hl && !this.rl) W = this.healHand(W);
       if (sd === "L" && this.rl) {
         this._lHome = W; const r = this.reloadHand(p); W = r.W;
@@ -582,7 +584,12 @@ export class Operator {
     const cosA = (a * a + d * d - b * b) / (2 * a * d), h = a * Math.sqrt(Math.max(0, 1 - cosA * cosA));
     const mid = S0.clone().addScaledVector(dir, a * cosA), pl = pole.clone(); pl.addScaledVector(dir, -pl.dot(dir)).normalize();
     const E = mid.addScaledVector(pl, h), T = S0.clone().addScaledVector(dir, d);
-    aim(up, E.clone().sub(S0)); fo.updateWorldMatrix(true, false);
+    // (the arm turned to the hand from its resting pose, not from wherever this frame's clip left it: from the clip — a
+    //  walk swings the arms a long way — the twist of the upper arm and forearm came out one way or another frame by
+    //  frame, and the arm and sleeve flicked between them: the twitch)
+    const rq = this._rq ||= new Map(this.rest);
+    up.quaternion.copy(rq.get(up)); up.updateWorldMatrix(false, false);
+    aim(up, E.clone().sub(S0)); fo.quaternion.copy(rq.get(fo)); fo.updateWorldMatrix(true, false);
     aim(fo, T.clone().sub(fo.getWorldPosition(new THREE.Vector3())));
     ha.updateWorldMatrix(true, false); ha.parent.getWorldQuaternion(_q2);
     ha.quaternion.copy(_q2.invert().multiply(q)); ha.updateWorldMatrix(false, true);

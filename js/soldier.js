@@ -1,6 +1,7 @@
 // PEACEKEEPER — the soldier on the main menu: a Reckoning MakeHuman rig re-dressed in modern kit (camouflage, a high-cut
 // helmet with headset, a plate carrier with its pouches, a carbine held at the low ready), on a rooftop at night.
 import * as THREE from "three";
+import { myLook, applyLook } from "./look.js";
 import { FRONT_ID } from "./nation.js";
 import { GLTFLoader } from "../lib/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "../lib/libs/meshopt_decoder.module.js";
@@ -176,7 +177,8 @@ async function loadSoldier() {
   model.updateMatrixWorld(true);
   // the face: Reckoning's new MakeHuman head (models/soldier_head.glb, from tools/blender/mpfb_head.py soldier)
   progress(0.35, "LOADING FACE");
-  try { const head = await loader.loadAsync("models/soldier_head.glb"); P.modelScene = model; fitHead(P, "soldier", head); }
+  // (in the player's own look: his face, his skin, his facial hair, look.js)
+  try { const L = myLook(), head = await loader.loadAsync(L.face === "soldier" ? "models/soldier_head.glb" : `models/heads/${L.face}.glb`); P.modelScene = model; fitHead(P, "soldier", head); applyLook(model, L); }
   catch (e) { console.warn("head", e); }
   earsUnderCups();
   model.updateMatrixWorld(true);

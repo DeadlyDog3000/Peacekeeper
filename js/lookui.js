@@ -2,10 +2,10 @@
 // (his own look: look.js; worn in battle, and shown to the others in co-op)
 import * as THREE from "three";
 import { loadOperatorAssets, operatorTemplate } from "./operator.js";
-import { FACES, TONES, BEARDS, BEARD_COLS, BEARD_COL_NAMES, myLook, saveLook } from "./look.js";
+import { FACES, TONES, BEARDS, BEARD_COLS, BEARD_COL_NAMES, myLook, saveLook, lookKey } from "./look.js";
 
 export function openLook(root, { camo = null, onBack = () => {} } = {}) {
-  let L = myLook(), alive = true, T = null, build = 0, yaw = 0.35, drag = null;
+  let L = myLook(); const was = lookKey(L); let alive = true, T = null, build = 0, yaw = 0.35, drag = null;
   root.innerHTML = `<div class="lk">
     <div class="lk-head"><button class="gs-back">‹ BACK</button><b>FACE</b><em>HOW YOU LOOK IN THE FIELD · THE OTHERS IN CO-OP SEE IT TOO</em></div>
     <div class="lk-body">
@@ -39,7 +39,8 @@ export function openLook(root, { camo = null, onBack = () => {} } = {}) {
   view.onpointerdown = e => { drag = [e.clientX, yaw]; view.setPointerCapture(e.pointerId); };
   view.onpointermove = e => { if (drag) yaw = drag[1] + (e.clientX - drag[0]) * 0.012; };
   view.onpointerup = view.onpointercancel = () => drag = null;
-  $(".gs-back").onclick = () => { alive = false; R.dispose(); onBack(); };
+  // (back with a new look: the menu made again, the soldier on it in his new face — a face can't be changed on him in place)
+  $(".gs-back").onclick = () => { alive = false; R.dispose(); if (lookKey(myLook()) !== was && /index\.html|\/$/.test(location.pathname)) { root.innerHTML = '<div class="lk"><div class="lk-head"><b>FACE</b><em>DRESSING YOUR SOLDIER…</em></div></div>'; location.reload(); } else onBack(); };
   (function loop() { if (!alive) return; requestAnimationFrame(loop);
     const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; if (cv.width !== Math.round(w * R.getPixelRatio())) R.setSize(w, h, false);
     if (!T) return; const nb = T.bones.neck || T.bones.head; nb.updateWorldMatrix(true, false); const p = nb.getWorldPosition(new THREE.Vector3());

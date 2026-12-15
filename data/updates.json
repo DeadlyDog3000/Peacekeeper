@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.97",
+  "date": "2026-12-15",
+  "title": "No more twitching arms",
+  "notes": [
+   "Soldiers' arms no longer twitch: the twist of the arm on the rifle came out one of two ways frame by frame, and the sleeves flicked between them. Now every arm is turned to the rifle the same way every frame",
+   "The left hand no longer hops along the rifle's handguard as soldiers move",
+   "Your soldier on the menu wears the face, skin tone and facial hair you chose in FACE"
+  ]
+ },
+ {
   "v": "0.3.96",
   "date": "2026-12-15",
   "title": "Easier first battles, and the way on the compass",
