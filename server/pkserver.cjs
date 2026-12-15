@@ -129,9 +129,15 @@ function crowd(op) {
     else if (c === op.room && op.claim && now - op.claim < 30e3) { n += 1 + (op.waiting || 0); slots += 4; } }
   return { players: n, slots };
 }
+// the newest game there is, from the GitHub release the apps update from: looked at every ten minutes, and sent with
+// the war, so a game that's older (an app left open for days never looks for itself) says so on its menu
+let LATEST = null;
+const lookLatest = () => fetch("https://github.com/DeadlyDog3000/Peacekeeper/releases/latest/download/update.json", { cache: "no-store", signal: AbortSignal.timeout(15000) })
+  .then(r => r.ok ? r.json() : null).then(m => { if (m && /^\d+\.\d+\.\d+$/.test(m.version || "")) LATEST = m.version; }).catch(() => {});
+lookLatest(); setInterval(lookLatest, 10 * 60e3).unref();
 const war = Fr => { const WAR = Fr.WAR; return { front: Fr.key, points: WAR.own, ops: Object.fromEntries(Object.entries(WAR.ops).map(([k, o]) => [k, { kind: o.kind, phase: o.phase, end: o.end, ...crowd(o) }])), now: Date.now(),
   paused: WAR.pausedAt ? WAR.paused : null, pausedAt: WAR.pausedAt || 0,
-  online: online(Fr.key), battles: WAR.battles, won: WAR.won, war: WAR.war, history: WAR.history.slice(0, 5), sectors: sectors(Fr), attacks: {}, open: {} }; };
+  online: online(Fr.key), battles: WAR.battles, won: WAR.won, war: WAR.war, history: WAR.history.slice(0, 5), sectors: sectors(Fr), attacks: {}, open: {}, latest: LATEST }; };
 const code5 = () => Array.from(crypto.randomBytes(5), b => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[b % 32]).join("");
 
 function body(req, max = 4096) { return new Promise((res, rej) => { let n = 0, out = ""; req.on("data", d => { n += d.length; if (n > max) { rej(new Error("too big")); req.destroy(); } else out += d; }); req.on("end", () => { try { res(JSON.parse(out || "{}")); } catch (e) { rej(e); } }); }); }

@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.98",
+  "date": "2026-12-15",
+  "title": "Told when there's a new version",
+  "notes": [
+   "When a newer Peacekeeper is out than the one you're playing, the menu says so: in the app, close the game and open it again to get it; in the browser, reload the page",
+   "The app looks for updates when it starts, so one left open for days never got them. Now it says so instead of staying behind"
+  ]
+ },
+ {
   "v": "0.3.97",
   "date": "2026-12-15",
   "title": "No more twitching arms",

@@ -13,7 +13,7 @@ import { setClickVolume } from "./clicks.js";
 import { loadProjection, buildMap, sectorOf } from "./warmap.js";
 import { getWar, lastWar, keepBeating, room, newCode, deployTo, LIVE, STALE, testing } from "./net.js";
 import * as LB from "./lobby.js";
-import { watchSpeed } from "./browser.js";
+import { watchSpeed, inBrowser } from "./browser.js";
 import * as W from "./war.js";
 import { NATIONS, NATION, ME, FRONT, FRONT_ID, FRONTS, nk, played, setNation } from "./nation.js";
 import { flagCanvas } from "./flags.js";
@@ -153,7 +153,23 @@ function setMode(m) { if (noGlobal()) m = "solo"; mode = m; try { localStorage.s
   for (const b of document.querySelectorAll("[data-war]")) b.classList.toggle("on", b.dataset.war === m);
   $("coopBox").hidden = m === "global"; redraw(true); }
 for (const b of document.querySelectorAll("[data-war]")) b.onclick = () => setMode(b.dataset.war);
-keepBeating(w => { fromServer(w); redraw(); });
+keepBeating(w => { fromServer(w); redraw(); newGameOut(w); });
+// (a newer game out than this one, as the server has it: said on the menu till it's closed — an app left open never
+//  looks for its own updates, and a browser tab can be days old)
+let MYV = null, toldNew = null;
+fetch("data/updates.json", { cache: "no-store" }).then(r => r.json()).then(L => { MYV = L && L[0] && L[0].v; }).catch(() => {});
+const newerV = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+function newGameOut(w) {
+  if (!w || typeof w.latest !== "string" || !/^\d+\.\d+\.\d+$/.test(w.latest) || !MYV || toldNew === w.latest || !newerV(w.latest, MYV)) return;
+  toldNew = w.latest; document.getElementById("newGame")?.remove();
+  const b = document.createElement("div"); b.id = "newGame";
+  b.style.cssText = "position:fixed;right:22px;bottom:22px;max-width:min(560px,60vw);z-index:60;display:flex;gap:14px;align-items:center;padding:10px 16px;background:rgba(14,16,18,.94);border:1px solid #d9b45a;color:#f0d58c;font:600 12px/1.2 inherit;letter-spacing:.12em;box-shadow:0 6px 24px rgba(0,0,0,.5)";
+  const say = document.createElement("span"); say.textContent = `PEACEKEEPER ${w.latest} IS OUT · ` + (inBrowser ? "RELOAD THE PAGE TO PLAY IT" : "CLOSE THE GAME AND OPEN IT AGAIN TO GET IT"); b.appendChild(say);
+  const btn = (t, f) => { const e = document.createElement("button"); e.textContent = t; e.style.cssText = "background:none;border:1px solid rgba(240,213,140,.5);color:inherit;font:inherit;letter-spacing:inherit;padding:5px 10px;cursor:pointer"; e.onclick = f; b.appendChild(e); };
+  if (inBrowser) btn("RELOAD", () => location.reload());
+  btn("×", () => b.remove());
+  document.body.appendChild(b);
+}
 // (the solo war's clock, and every clock on the map, each second)
 setInterval(() => { if (mode === "solo") { for (const n of W.soloTick()) soloNews(n); } else W.soloPause(); redraw(); }, 1000);
 const soloNews = n => { const p = W.BY[n.id]; if (!p && n.t !== "war") return;
