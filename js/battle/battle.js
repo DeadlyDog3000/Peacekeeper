@@ -19,6 +19,7 @@ import { route, navFrame, findPath } from "./nav.js";
 import { wheel, ICON } from "./radial.js";
 import { buildWorld, layPaths, height, COLLIDE, BLOCK, COVER, roadX, BASE, ARMOURY, HOUSES, MOTOR, EDGE, houseAt, COMPOUND, inCompound, DEFENDING, groundAt, lodWorld, onlyNear, flatLights } from "./world.js";
 import { loadOperatorAssets, operatorTemplate, Operator } from "../operator.js";
+import { myLook, lookKey, FACES } from "../look.js";
 import { GFX } from "../gfx.js";
 import * as C from "../campaign.js";
 import * as LB from "../lobby.js";
@@ -132,10 +133,10 @@ async function start() {
   // (each man his own face: a template for each)
   const cover = KIT.helmet === "camo" ? null : { tan: 0x9c8a68, black: 0x1d1f22, green: 0x4a5240 }[KIT.helmet] || null;
   const FL = NAT.flag, ISS = C.ISSUE[0], EN = FRONT.enemy;
-  const blue = await operatorTemplate("blue", { camo: KIT.camo, cover, gun: LOADOUT.primary, att: LOADOUT.pAtt, head: "soldier", gear: LOADOUT.gear, flag: FL });
+  const blue = await operatorTemplate("blue", { camo: KIT.camo, cover, gun: LOADOUT.primary, att: LOADOUT.pAtt, head: "soldier", look: myLook(), gear: LOADOUT.gear, flag: FL });
   const mates = [];
   // (no squad left: the base still has its own men on the guns)
-  if (!PRO.squad.length) S.guardT = await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: "soldier3", flag: FL });
+  if (!PRO.squad.length) S.guardT = await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: FACES[1 + Math.floor(Math.random() * (FACES.length - 1))], flag: FL });
   for (const m of PRO.squad) mates.push(await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: m.face, flag: FL }));
   ld(0.78, "HOSTILE FORCES");
   // (the enemy as the front has them: each face in one of its looks, no insignia on the newer fronts)
@@ -143,7 +144,9 @@ async function start() {
   await loadVehicles((Q.get("threat") ? Q.get("threat").split(",") : ORDER.threats || []).concat(MOTOR.heli ? ["hawk", "bird"] : [], MOTOR.tank ? ["armour", "jeep"] : [], ORDER.kind === "recover" ? ["jeep"] : [], ORDER.kind === "pilot" ? ["bird"] : []));
   if ((ORDER.threats || []).includes("snipers") || Q.get("threat")) S.sniperT = await operatorTemplate("red", { camo: EN.looks[0].camo, cover: EN.looks[0].cover || 0x4a5240, gun: EN.sniper, head: "soldier6", flag: EN.flag, wrap: EN.looks[0].wrap || null, vest: EN.looks[0].vest || null });
   ld(0.86, "DEPLOYING SQUAD");
-  const guestT = COOP || ["rescue", "pilot", "story"].includes(ORDER.kind) ? await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: "soldier3", flag: FL }) : null;
+  const guestT = COOP || ["rescue", "pilot", "story"].includes(ORDER.kind) ? await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: "soldier4", flag: FL }) : null;
+  // (each co-op player in his own face, skin and facial hair: a template for each look, made when it's first seen)
+  const LOOKT = new Map(), lookT = L => { const k = lookKey(L); if (!LOOKT.has(k)) LOOKT.set(k, operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, look: L, flag: FL })); return LOOKT.get(k); };
   spawn(blue, GUEST ? [] : mates, red);
   // (guest: a co-op guest's game sends up no men of its own — the host's are sent to it)
   initThreats({ guest: !!GUEST, scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER, visible,
@@ -162,7 +165,7 @@ async function start() {
   // (the lobby told where you are: a friend sees you're in a battle, and, hosting or in one, its room to join)
   LB.connect({ where: "battle", room: COOP ? COOP.code : null, point: Q.get("point") || "", town: Q.get("name") || "" });
   if (COOP) setTimeout(() => { radioTag(); const st = document.createElement("style"); st.textContent = "body:has(#pause.on) #radioTag { opacity: 0 !important; }"; document.head.appendChild(st); }, 0);
-  if (COOP) initCoop({ VIEW, role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate, mission: () => MI.net(`${MISSION.name} · ${VILLAGE}`), takeMission: MI.take, useMission: MI.use,
+  if (COOP) initCoop({ VIEW, role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, lookT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate, mission: () => MI.net(`${MISSION.name} · ${VILLAGE}`), takeMission: MI.take, useMission: MI.use,
     sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
     layout: TH.layout, seed: TH.seed, chat: chatLine, point: Q.get("point") || "", defend: DEFENDING,
     goto: (sector, name, lay, seed, point, kind) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); if (lay) { q.set("lay", lay); q.set("seed", seed); } if (point) q.set("point", point); else if (point === "") q.delete("point"); if (kind) q.set("kind", kind); else if (kind === "") q.delete("kind"); location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
