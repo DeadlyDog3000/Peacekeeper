@@ -13,6 +13,8 @@ export const CAMOS = {
   desert:   { name: "DESERT",            base: "#c4ab80", spots: ["#9e8160", "#b39a72", "#d8c6a2"], kind: "blob" },
   olive:    { name: "OLIVE DRAB",        base: "#55553d", spots: [], kind: "plain" },
   khaki:    { name: "KHAKI",             base: "#8f8160", spots: [], kind: "plain" },
+  // (the Russian army's digital flora: their cloth and helmet covers; not one of ours)
+  emr:      { name: "DIGITAL FLORA",     base: "#929a7d", spots: ["#6b7a4e", "#47543a", "#6a5a40", "#2e3226"], kind: "pixel", enemy: true },
 };
 
 function rnd(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }

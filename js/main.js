@@ -388,7 +388,7 @@ function screen(kind) {
   else if (kind === "garage") openGarage(SCREEN, { onChange: money, onBack: done });
   else if (kind === "look") openLook(SCREEN, { camo: S.kit.camo, onBack: done });
   else if (kind === "equipment" || kind === "radio") openGear(SCREEN, { page: kind, onChange: () => { money(); dressUp(); }, onBack: done,
-    look: { camo: S.kit.camo, helmet: S.kit.helmet, camos: CAMOS, covers: COVERS, setCamo: k => { setCamo(k); save(); }, setHelmet: k => { setHelmet(k); save(); } } });
+    look: { camo: S.kit.camo, helmet: S.kit.helmet, camos: Object.fromEntries(Object.entries(CAMOS).filter(([, c]) => !c.enemy)), covers: COVERS, setCamo: k => { setCamo(k); save(); }, setHelmet: k => { setHelmet(k); save(); } } });
   else openArmoury(SCREEN, { guns, tab: "pack", onChange: money, onClose: done });
 }
 document.querySelectorAll(".lo-call").forEach(c => c.onclick = () => screen(c.dataset.go));

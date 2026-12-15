@@ -140,9 +140,9 @@ async function start() {
   for (const m of PRO.squad) mates.push(await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: m.face, flag: FL }));
   ld(0.78, "HOSTILE FORCES");
   // (the enemy as the front has them: each face in one of its looks, no insignia on the newer fronts)
-  const red = []; for (const [i, f] of RED_FACES.entries()) { const L = EN.looks[i % EN.looks.length]; red.push(await operatorTemplate("red", { camo: L.camo, cover: L.cover || 0x4a5240, gun: EN.gun, head: f, flag: EN.flag, wrap: L.wrap || null, vest: L.vest || null })); }
+  const red = []; for (const [i, f] of RED_FACES.entries()) { const L = EN.looks[i % EN.looks.length]; red.push(await operatorTemplate("red", { camo: L.camo, cover: L.cover || (L.helmet ? null : 0x4a5240), gun: EN.gun, head: f, flag: EN.flag, wrap: L.wrap || null, vest: L.vest || null, helmetKind: L.helmet || null })); }
   await loadVehicles((Q.get("threat") ? Q.get("threat").split(",") : ORDER.threats || []).concat(MOTOR.heli ? ["hawk", "bird"] : [], MOTOR.tank ? ["armour", "jeep"] : [], ORDER.kind === "recover" ? ["jeep"] : [], ORDER.kind === "pilot" ? ["bird"] : []));
-  if ((ORDER.threats || []).includes("snipers") || Q.get("threat")) S.sniperT = await operatorTemplate("red", { camo: EN.looks[0].camo, cover: EN.looks[0].cover || 0x4a5240, gun: EN.sniper, head: "soldier6", flag: EN.flag, wrap: EN.looks[0].wrap || null, vest: EN.looks[0].vest || null });
+  if ((ORDER.threats || []).includes("snipers") || Q.get("threat")) S.sniperT = await operatorTemplate("red", { camo: EN.looks[0].camo, cover: EN.looks[0].cover || (EN.looks[0].helmet ? null : 0x4a5240), gun: EN.sniper, head: "soldier6", flag: EN.flag, wrap: EN.looks[0].wrap || null, vest: EN.looks[0].vest || null, helmetKind: EN.looks[0].helmet || null });
   ld(0.86, "DEPLOYING SQUAD");
   const guestT = COOP || ["rescue", "pilot", "story"].includes(ORDER.kind) ? await operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, head: "soldier4", flag: FL }) : null;
   // (each co-op player in his own face, skin and facial hair: a template for each look, made when it's first seen)

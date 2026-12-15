@@ -121,11 +121,11 @@ function flagPatch(k) {
   const t = new THREE.CanvasTexture(flagCanvas(k, "patch", 108, 72)); t.colorSpace = THREE.SRGBColorSpace;
   return PATCHES[k] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, metalness: 0, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
 }
-export async function operatorTemplate(key, { camo = "marpat", cover = null, gun = "m4", att = null, head = "soldier", gear = null, flag = undefined, wrap = null, vest = null, look = null } = {}) {
+export async function operatorTemplate(key, { camo = "marpat", cover = null, gun = "m4", att = null, head = "soldier", gear = null, flag = undefined, wrap = null, vest = null, look = null, helmetKind = null } = {}) {
   // (look: a player's own face, skin and facial hair, look.js; without one, the face as it comes)
   if (look) { look = cleanLook(look); head = look.face; }
   // (flag: the side's on the sleeves, none if null; wrap: a head wrap instead of the helmet; vest: the rig's kind)
-  const ck = key + ":" + head + ":" + gun + ":" + camo + ":" + cover + ":" + flag + ":" + wrap + ":" + vest + (gear ? ":" + gear.pack + gear.radio + gear.helmet + gear.vest : "") + ":" + lookKey(look);
+  const ck = key + ":" + head + ":" + gun + ":" + camo + ":" + cover + ":" + flag + ":" + wrap + ":" + vest + (gear ? ":" + gear.pack + gear.radio + gear.helmet + gear.vest : "") + ":" + lookKey(look) + ":" + helmetKind;
   if (A.templates[ck]) return A.templates[ck];
   const scene = new THREE.Scene(), bones = {};
   const model = SkeletonUtils.clone(A.gltf.scene); scene.add(model);
@@ -161,7 +161,7 @@ export async function operatorTemplate(key, { camo = "marpat", cover = null, gun
   const helmetCover = new THREE.MeshStandardMaterial({ color: cover || 0xcfcfcf, roughness: 0.85, map: cover ? null : camoTexture(camo, 1.2) });
   const cam = camoGear(camoTexture(camo, 2.4));
   model.traverse(o => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.update(); });
-  wear(wrap ? headWrap(wrap) : helmet(helmetCover, gear ? gear.helmet : "fast", faceUnder(model, bones.head, [0, 0.11, 0.016], [-0.06, 0, 0], 0.8)), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
+  wear(wrap ? headWrap(wrap) : helmet(helmetCover, helmetKind || (gear ? gear.helmet : "fast"), faceUnder(model, bones.head, [0, 0.11, 0.016], [-0.06, 0, 0], 0.8)), "head", [0, 0.11, 0.016], [-0.06, 0, 0], 0.8);
   wear(carrier(cam, null, vest || (gear ? gear.vest : "plate3")), "chest", [0, -0.03, 0.118], [0.04, 0, 0], 0.88);
   // (the side's flag on each shoulder: Ukraine's blue and yellow on ours, Russia's tricolour on theirs)
   const fk = flag === undefined ? (key === "red" ? "ru" : "ua") : flag, flagM = fk ? flagPatch(fk) : null;
