@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.100",
+  "date": "2026-12-15",
+  "title": "Battles load faster",
+  "notes": [
+   "Every face was carrying pictures far bigger than you'd ever see: the eyes, the hair under the helmet, the teeth. Shrunk them. Each face is a third smaller, so a battle downloads about 9 MB less.",
+   "Faces look the same. We checked up close."
+  ]
+ },
+ {
   "v": "0.3.99",
   "date": "2026-12-15",
   "title": "A proper going-over of the text",
