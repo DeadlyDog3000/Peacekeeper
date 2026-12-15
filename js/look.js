@@ -125,22 +125,59 @@ function paint(img, P, U, ix, L, fz) {
 // ---- a soldier dressed in a look: after face.js has fitted the face to him
 export function applyLook(model, L) {
   L = clean(L);
-  let skin = null, teeth = null; model.traverse(o => { if (o.isMesh && /_head_skin$/.test(o.name)) skin = o; });
-  // (the body's skin round the neck, in this face's colour: its own material, so no other man's changes)
-  const want = shown(L);
-  model.traverse(o => {
-    if (!o.isMesh || !o.visible || /_head_/.test(o.name)) return;
-    const mats = [].concat(o.material); let hit = false;
+  let skin = null; model.traverse(o => { if (o.isMesh && /_head_skin$/.test(o.name)) skin = o; });
+  if (skin && !(L.tone < 0 && L.beard === "none")) paintSkin(skin, L);
+  neckToMatch(model, skin, L);
+}
+// the body's skin round the neck, in the colour the face shows where they meet (its own material, so no other man's
+// changes): the face's picture read along the bottom of its neck, and the body's own colour taken from its points just
+// below there, not the whole body's (they were a shade paler and pinker, and the join showed as a line)
+function neckToMatch(model, skin, L) {
+  // (the band where they overlap: the body's neck runs up inside the face's, to a top found from its points near the
+  //  neck's middle; the join shows a little below that top, where the body's is the wider)
+  const v = new THREE.Vector3(), world = (o, i) => { v.fromBufferAttribute(o.geometry.attributes.position, i); if (o.isSkinnedMesh) o.applyBoneTransform(i, v); return v.applyMatrix4(o.matrixWorld); };
+  const bodies = []; model.traverse(o => { if (o.isMesh && o.visible && !/_head_/.test(o.name) && [].concat(o.material).some(m => m && /(^|_)skin$/.test(m.name || "") && !m.userData.lookDone)) bodies.push(o); });
+  let band = null;
+  if (skin) { let cx = 0, cz = 0, n = 0, lo = Infinity; const hp = skin.geometry.attributes.position;
+    for (let i = 0; i < hp.count; i++) lo = Math.min(lo, world(skin, i).y);
+    for (let i = 0; i < hp.count; i++) { world(skin, i); if (v.y < lo + 0.08) { cx += v.x; cz += v.z; n++; } }
+    if (n) { cx /= n; cz /= n; let top = -Infinity;
+      for (const o of bodies) { const C = o.geometry.attributes.color; if (!C) continue; for (let i = 0; i < C.count; i++) { world(o, i); if (Math.hypot(v.x - cx, v.z - cz) < 0.1 && v.y > lo) top = Math.max(top, v.y); } }
+      if (top > lo) band = { lo: top - 0.07, hi: top - 0.015, x: cx, z: cz }; } }
+  // (and darkened as much as the face's own skin shader darkens it: measured side by side under the same light, the
+  //  body's plain material showed the same colour about 1.4 times as bright on screen, twice and more in linear light)
+  const edge = band ? edgeTone(skin, band, world) : null, want = edge ? edge.map((c, i) => c * [0.46, 0.43, 0.39][i]) : shown(L);
+  for (const o of bodies) {
+    const C = o.geometry.attributes.color; let avg = [0.6, 0.45, 0.36];
+    if (C) { let r = 0, g = 0, b = 0, n = 0, rn = 0, gn = 0, bn = 0, nn = 0; const step = band ? 1 : Math.max(1, Math.floor(C.count / 4000));
+      for (let i = 0; i < C.count; i += step) { r += C.getX(i); g += C.getY(i); b += C.getZ(i); n++;
+        if (!band) continue; world(o, i); if (v.y < band.lo || v.y > band.hi || Math.hypot(v.x - band.x, v.z - band.z) > 0.1) continue;
+        rn += C.getX(i); gn += C.getY(i); bn += C.getZ(i); nn++; }
+      avg = nn > 8 ? [rn / nn, gn / nn, bn / nn] : n ? [r / n, g / n, b / n] : avg; }
+    const mats = [].concat(o.material);
     const now = mats.map(m => { if (!m || !/(^|_)skin$/.test(m.name || "") || m.userData.lookDone) return m;
-      hit = true; const c = m.clone(); c.userData = { ...m.userData, lookDone: true };
-      // (the body's own colour is in its points: their average taken, and the material set to bring it to the face's)
-      let avg = [0.6, 0.45, 0.36]; const C = o.geometry.attributes.color;
-      if (C) { let r = 0, g = 0, b = 0, n = 0; const step = Math.max(1, Math.floor(C.count / 4000)); for (let i = 0; i < C.count; i += step) { r += C.getX(i); g += C.getY(i); b += C.getZ(i); n++; } if (n) avg = [r / n, g / n, b / n]; }
+      const c = m.clone(); c.userData = { ...m.userData, lookDone: true };
       c.color.setRGB(want[0] / Math.max(0.02, avg[0]), want[1] / Math.max(0.02, avg[1]), want[2] / Math.max(0.02, avg[2]), THREE.LinearSRGBColorSpace);
       return c; });
-    if (hit) o.material = Array.isArray(o.material) ? now : now[0];
-  });
-  if (!skin || (L.tone < 0 && L.beard === "none")) return;
+    o.material = Array.isArray(o.material) ? now : now[0];
+  }
+}
+// the colour the face's skin shows in that band (linear, its material's colour on it): its picture read at its points
+// there; null if the picture can't be read
+function edgeTone(skin, band, world) {
+  const g = skin.geometry, P = g.attributes.position, U = g.attributes.uv, mat = skin.material, img = mat.map && mat.map.image;
+  if (!U || !img || !img.width) return null;
+  const N = 128, cv = document.createElement("canvas"); cv.width = cv.height = N; const x = cv.getContext("2d", { willReadFrequently: true });
+  try { x.drawImage(img, 0, 0, N, N); } catch (e) { return null; }
+  const d = x.getImageData(0, 0, N, N).data; let r = 0, gg = 0, b = 0, n = 0;
+  for (let i = 0; i < P.count; i++) { const w = world(skin, i); if (w.y < band.lo || w.y > band.hi) continue;
+    const u = U.getX(i) - Math.floor(U.getX(i)), t = U.getY(i) - Math.floor(U.getY(i)), vv = mat.map.flipY ? 1 - t : t;
+    const k = (Math.min(N - 1, Math.floor(vv * N)) * N + Math.min(N - 1, Math.floor(u * N))) * 4;
+    r += lin(d[k]); gg += lin(d[k + 1]); b += lin(d[k + 2]); n++; }
+  if (n < 10) return null; const C = mat.color;
+  return [r / n * C.r, gg / n * C.g, b / n * C.b];
+}
+function paintSkin(skin, L) {
   const g = skin.geometry, P = g.attributes.position, U = g.attributes.uv, mat = skin.material;
   if (!U || !g.index || !mat.map || !mat.map.image) return;
   const fz = front(P);
