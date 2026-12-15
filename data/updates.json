@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.94",
+  "date": "2026-12-15",
+  "title": "Time played counts real play",
+  "notes": [
+   "The count of time played sent to the server is now only the time the game is really being played: its window in front, its tab showing, and a key, the mouse or a touch in the last minute",
+   "Left open behind another tab or window, or on the menu and walked away from, it isn't counted, and you're not counted as a player that day until you play"
+  ]
+ },
+ {
   "v": "0.3.93",
   "date": "2026-12-14",
   "title": "Exhaust only with the engine on",
