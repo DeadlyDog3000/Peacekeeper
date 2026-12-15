@@ -216,8 +216,10 @@ export function helmet(cover, kind = "fast") {
     mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 12), M.metal, rail.x + s * 0.003, rail.y, rail.z, hs).rotation.z = Math.PI / 2;
   }
   // the boom mic from his right cup round to the corner of his mouth, its windscreen on the end
-  const boom = [new THREE.Vector3(-0.15, -0.085, 0.02), new THREE.Vector3(-0.132, -0.14, 0.08), new THREE.Vector3(-0.08, -0.175, 0.122), new THREE.Vector3(-0.042, -0.176, 0.134)];
+  // (it comes out of a swivel on the cup's lower front edge, so it's fixed to the headset and doesn't hang in the air)
+  const boom = [new THREE.Vector3(-0.124, -0.123, 0.012), new THREE.Vector3(-0.13, -0.15, 0.06), new THREE.Vector3(-0.085, -0.172, 0.117), new THREE.Vector3(-0.042, -0.176, 0.134)];
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(boom), 20, 0.0032, 6), M.poly, 0, 0, 0, hs);
+  mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.016, 14), M.rubber, -0.119, -0.123, 0.012, hs).rotation.z = Math.PI / 2;
   const ws = mesh(new THREE.CapsuleGeometry(0.0085, 0.016, 4, 10), M.foam, -0.04, -0.176, 0.135, hs); ws.rotation.z = Math.PI / 2 - 0.3;
   // a down cable from the left cup, to the radio's lead at the collar
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.13, -0.13, -0.03), new THREE.Vector3(0.115, -0.19, -0.045), new THREE.Vector3(0.09, -0.24, -0.055)]), 10, 0.003, 5), M.rubber, 0, 0, 0, hs);

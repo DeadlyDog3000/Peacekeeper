@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.101",
+  "date": "2026-12-15",
+  "title": "Mic's attached now",
+  "notes": [
+   "The headset microphone was floating next to the earcup instead of coming out of it. It's fixed onto the cup now, on a little swivel."
+  ]
+ },
+ {
   "v": "0.3.100",
   "date": "2026-12-15",
   "title": "Battles load faster",
