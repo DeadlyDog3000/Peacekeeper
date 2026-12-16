@@ -3,6 +3,9 @@
 // it goes three and a half seconds after it leaves your hand, wherever it's got to. The blast is threats.js's own, with
 // the splinters thrown wide, so low cover helps less than you'd hope. The enemy near where it lands shouts about it.
 // Two in the pack each time you go out (redeploying gives you two more).
+//
+// And theirs: some of them carry one, and a man who's lost sight of you a moment after seeing you lobs it where you were.
+// You hear about it when it lands near you.
 import * as THREE from "three";
 import { height } from "./world.js";
 import { explode } from "./threats.js";
@@ -40,10 +43,26 @@ export function throwNade() {
   return true;
 }
 
+// one of theirs, thrown by u at a spot: on an arc that comes down there, give or take (worse the further it is)
+export function enemyNade(u, spot) {
+  if (!B || LIVE.length > 12) return false;
+  const from = u.pos.clone().add(new THREE.Vector3(0, 1.7, 0)), miss = 1.2 + from.distanceTo(spot) * 0.07, a = Math.random() * 6.283, r0 = Math.sqrt(Math.random()) * miss;
+  const to = spot.clone().add(new THREE.Vector3(Math.cos(a) * r0, 0, Math.sin(a) * r0)), flat = to.clone().sub(from).setY(0), D = flat.length(), h = to.y - from.y;
+  if (D < 3) return false;
+  // (a lob at forty degrees, the speed that lands it there: v^2 = g D^2 / (2 cos^2 a (D tan a - h)))
+  const th = 0.7, den = 2 * Math.cos(th) ** 2 * (D * Math.tan(th) - h); if (den <= 0) return false;
+  const sp = Math.min(19, Math.sqrt(9.8 * D * D / den)), v = flat.normalize().multiplyScalar(sp * Math.cos(th)).add(new THREE.Vector3(0, sp * Math.sin(th), 0));
+  // (not from under a roof, nor into a wall in front of him: indoors he keeps it)
+  if (B.cast(from, new THREE.Vector3(0, 1, 0), 3.5, u, false).point || B.cast(from, v.clone().normalize(), 5, u, false).point) return false;
+  const g = body(); g.position.copy(from); B.scene.add(g);
+  LIVE.push({ g, v, t: FUSE, by: u, rest: false, warned: false });
+  const q = x => Math.round(x * 100) / 100; FX.sendFx(["n", q(from.x), q(from.y), q(from.z), q(v.x), q(v.y), q(v.z)]);
+  return true;
+}
 // someone else's, in co-op: only to be seen, it does nothing when its time's up (their game makes the blast)
 export function ghostNade(at, v) {
   if (!B || LIVE.length > 12) return;
-  const g = body(); g.position.copy(at); B.scene.add(g); LIVE.push({ g, v, t: FUSE, by: null, rest: false, warned: true, ghost: true });
+  const g = body(); g.position.copy(at); B.scene.add(g); LIVE.push({ g, v, t: FUSE, by: null, rest: false, warned: false, ghost: true });
 }
 export function nadeUpdate(dt) {
   for (let i = LIVE.length - 1; i >= 0; i--) {
@@ -71,7 +90,9 @@ export function nadeUpdate(dt) {
       const s2 = Math.hypot(n.v.x, n.v.z); n.g.rotation.x += s2 * dt * 9; n.g.rotation.z += n.v.y * dt * 3;
     }
     // (once it's down and settling, whoever's near it sees it)
-    if (!n.warned && n.t < FUSE - 1.3) { n.warned = true; CO.blast(p.clone()); }
+    if (!n.warned && n.t < FUSE - 1.3) { n.warned = true; if (n.by && n.by.isPlayer) CO.blast(p.clone());
+      // (one that isn't yours, down near you: someone shouts it)
+      const me = B.player(); if (me && me.alive && !(n.by && n.by.isPlayer) && me.pos.distanceTo(p) < 12 && B.toast) B.toast("GRENADE!"); }
     if (n.t <= 0 && n.ghost) { B.scene.remove(n.g); LIVE.splice(i, 1); continue; }
     if (n.t <= 0) { B.scene.remove(n.g); LIVE.splice(i, 1); explode(p.clone().add(new THREE.Vector3(0, 0.12, 0)), 11, 190, n.by, 0.7, true); }
   }

@@ -31,7 +31,7 @@ import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, d
 import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
 import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera, orderSquadDrone } from "./threats.js";
-import { initNade, throwNade, nadeUpdate, NADE } from "./nade.js";
+import { initNade, throwNade, nadeUpdate, enemyNade, NADE } from "./nade.js";
 import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, raiseAlarm } from "./intel.js";
 import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
@@ -151,7 +151,7 @@ async function start() {
   const LOOKT = new Map(), lookT = L => { const k = lookKey(L); if (!LOOKT.has(k)) LOOKT.set(k, operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, look: L, flag: FL })); return LOOKT.get(k); };
   spawn(blue, GUEST ? [] : mates, red);
   // (guest: a co-op guest's game sends up no men of its own — the host's are sent to it)
-  initNade({ player: () => player, units, scene, camera, cast });
+  initNade({ player: () => player, units, scene, camera, cast, toast });
   initThreats({ guest: !!GUEST, scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER, visible,
     fpvs: () => PRO.pack.filter(i => i.kind === "fpv").length, useFpv: () => MED.use("fpv"),
     recons: () => PRO.pack.filter(i => i.kind === "recon").length, useRecon: () => MED.use("recon"), spot,
@@ -601,6 +601,13 @@ function think(u, dt) {
     A.target = best;
   }
   const T = A.target && A.target.alive ? A.target : null;
+  // (his grenade, if he has one: for a man who's just gone out of sight into cover, thrown where he was last seen)
+  if (u.team === "red" && !GUEST && !u.unarmed && !T && A.foe && A.foe.alive && A.lastSeen && S.time - A.foeT < 6) {
+    if (A.nade === undefined) A.nade = Math.random() < (BEGIN ? 0.12 : 0.4) ? 1 : 0;
+    if (A.nade) { A.nadeT = (A.nadeT === undefined ? 1.5 + Math.random() * 3 : A.nadeT) - dt;
+      if (A.nadeT <= 0) { A.nadeT = 6 + Math.random() * 6; const d = A.lastSeen.distanceTo(u.pos);
+        if (d > 8 && d < 26 && Math.random() < 0.55 && S.time - (S.lastNade || -99) > 7 && enemyNade(u, A.lastSeen)) { A.nade = 0; S.lastNade = S.time; } } }
+  }
   // where to go
   let goal = null, run = false;
   if (u.team === "blue" && A.gunner) {

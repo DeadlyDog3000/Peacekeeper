@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.138",
+  "date": "2026-12-16",
+  "title": "They throw them too",
+  "notes": [
+   "Some of the enemy carry a grenade now. If one of them sees you and you duck out of sight, he might lob it where you were.",
+   "They won't throw from indoors, and they miss more the further away you are. If one lands near you, someone shouts. Move.",
+   "Fewer of them carry one on the Recruit and Beginner levels."
+  ]
+ },
+ {
   "v": "0.3.137",
   "date": "2026-12-16",
   "title": "Seeing your friend's grenade",
