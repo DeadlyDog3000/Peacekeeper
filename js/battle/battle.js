@@ -31,7 +31,7 @@ import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, d
 import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
 import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera, orderSquadDrone } from "./threats.js";
-import { initNade, throwNade, nadeUpdate, enemyNade, smokeBlocks, NADE } from "./nade.js";
+import { initNade, throwNade, nadeUpdate, enemyNade, smokeBlocks, nadeNear, NADE } from "./nade.js";
 import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, raiseAlarm } from "./intel.js";
 import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
@@ -699,6 +699,12 @@ function think(u, dt) {
   }
   // (once he's gone down or come up he stays so a while: no bobbing, unless he's off at a run)
   if (u.crouch !== c0) { if (S.time - (A.postAt ?? -9) < 1.8 && !run) u.crouch = c0; else A.postAt = S.time; }
+  // (a grenade at his feet: after a moment to take it in, he's away from it at a run, whatever he was doing)
+  if (!A.sniper && !A.gunner && !u.crew && !u.captive) { const gz = nadeNear(u.pos, 7);
+    if (!gz) A.nadeSeen = 0; else { A.nadeSeen = (A.nadeSeen || 0) + dt;
+      if (A.nadeSeen > (A.nadeReact || (A.nadeReact = 0.25 + Math.random() * 0.5))) { const away = u.pos.clone().sub(gz).setY(0);
+        if (away.lengthSq() < 0.01) away.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+        goal = u.pos.clone().addScaledVector(away.normalize(), 10); goal.y = height(goal.x, goal.z); run = true; u.crouch = false; u.prone = false; A.up = true; } } }
   // moving
   let f = 0, s = 0;
   // (by the door or the gate if it's that way, and round whatever stands between: nav.js)

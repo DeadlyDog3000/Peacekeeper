@@ -79,6 +79,13 @@ export function ghostNade(at, v, smoke) {
   LIVE.push({ g, v, t: smoke ? S_END + FUSE_SMOKE : FUSE, by: null, rest: false, warned: smoke, ghost: true, kind });
 }
 
+// a live grenade lying within r of p that a man there would have seen land (not smoke, not one in the air)
+export function nadeNear(p, r) {
+  let best = null, bd = r * r;
+  for (const n of LIVE) { if (n.kind !== "frag" || n.ghost || n.t > FUSE - 1.4) continue; const d = n.g.position.distanceToSquared(p); if (d < bd) { bd = d; best = n.g.position; } }
+  return best;
+}
+
 // ---- smoke
 // (how far round it reaches, s seconds after it popped: up over three seconds, held, thinning out at the end)
 const reach = s => { const t = CLOCK - s.t0; return t < 0 ? 0 : t < S_GROW ? S_R * t / S_GROW : t < S_HOLD ? S_R : t < S_END ? S_R * (S_END - t) / (S_END - S_HOLD) : 0; };

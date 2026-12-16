@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.143",
+  "date": "2026-12-16",
+  "title": "Run from it",
+  "notes": [
+   "Soldiers on both sides now get away from a grenade they see land near them, after a moment to realise what it is.",
+   "So a grenade right at their feet still gets them, but one that lands a few metres off might just scatter them out of cover. Your squad does the same with theirs."
+  ]
+ },
+ {
   "v": "0.3.142",
   "date": "2026-12-16",
   "title": "Mission text, tidied",
