@@ -930,6 +930,17 @@ const SET = (() => { const r = (k, lo, hi, d) => { try { const v = +localStorage
 const VIEW = { yaw: 0, pitch: 0.02, aimK: 0, shake: 0, side: 1, fp: false, fpK: 0, lean: 0 };
 // the action wheel (Tab, radial.js): the squad's orders, and first aid
 let WH = null;
+// (smoke on your word: the nearest man who still has his throws it where you're looking, as far as he can reach)
+const smokers = () => units.filter(u => u.team === "blue" && !u.isPlayer && !u.remote && !u.crew && !u.escort && !u.captive && u.alive && !u.unarmed && u.ai && !u.ai.smokeUsed);
+function squadSmoke() {
+  const ms = smokers(); if (!ms.length) return;
+  const dir = camera.getWorldDirection(new THREE.Vector3()), eye = camera.position.clone(), h = cast(eye, dir, 35, player, false);
+  const at = h.point ? h.point.clone().addScaledVector(dir, -0.5) : eye.clone().addScaledVector(dir, 35); at.y = height(at.x, at.z);
+  const m = ms.sort((a, b) => a.pos.distanceTo(at) - b.pos.distanceTo(at))[0], d = m.pos.distanceTo(at);
+  if (d < 4) { toast(`${m.name}: THAT'S RIGHT ON TOP OF ME`); return; }
+  const far = d > 26; if (far) { const w = at.clone().sub(m.pos).setY(0).normalize(); at.copy(m.pos).addScaledVector(w, 25); at.y = height(at.x, at.z); }
+  if (enemyNade(m, at, "smoke")) { m.ai.smokeUsed = true; toast(far ? `${m.name}: SMOKE OUT, AS FAR AS I CAN THROW IT` : `${m.name}: SMOKE OUT`); } else toast(`${m.name}: I CAN'T GET IT THERE FROM HERE`);
+}
 function wheelNodes() {
   // (flying a helicopter with men aboard: the wheel is how they get out — on parachutes, or down the ropes)
   const A = airDrop();
@@ -942,6 +953,9 @@ function wheelNodes() {
     return { label: o.name, short: o.name.replace(" THERE", "").replace(" ME", ""), desc: o.desc, icon: ICON[k],
       off: !mates ? "NO ONE LEFT TO ORDER" : !LOADOUT.orders.includes(k) ? "YOUR RADIO CAN'T DO THAT. THE BARRACKS SELL ONE THAT CAN" : null, act: () => order(k) }; });
   orders.push({ label: "CLEAR THE HOUSES", short: "CLEAR", desc: "The squad goes through the buildings one by one, clearing each.", icon: ICON.assault, off: !mates ? "NO ONE LEFT TO ORDER" : null, act: () => clearVillage() });
+  { const sm = smokers().length;
+    orders.push({ label: "SMOKE THERE", short: "SMOKE", desc: "The nearest of them throws smoke where you're looking. Each man carries one.", note: sm + (sm === 1 ? " SMOKE LEFT" : " SMOKES LEFT"), icon: ICON.squad,
+      off: !mates ? "NO ONE LEFT TO ORDER" : !sm ? "THEY'VE THROWN ALL THEIR SMOKE" : null, act: () => squadSmoke() }); }
   // (looking at one of your men close by and hurt: the first aid is his, from your pack)
   const who = woundedMate();
   const heal = [

@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.157",
+  "date": "2026-12-16",
+  "title": "Smoke on your word",
+  "notes": [
+   "New squad order on TAB: SMOKE THERE. Look where you want it and the nearest of your men throws a smoke grenade there.",
+   "Each of them has one, and the wheel tells you how many are left. If it's further than he can throw, he gets it as close as he can."
+  ]
+ },
+ {
   "v": "0.3.156",
   "date": "2026-12-16",
   "title": "Smoke at night",
