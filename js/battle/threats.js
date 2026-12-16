@@ -86,10 +86,20 @@ export function threatUpdate(dt) {
 // ---------------------------------------------------------------------------------------------------- damage
 // a blast at p: everyone within r hurt by how near (much less behind something solid), the ground shaken
 // (frag: a fragmentation charge — a drone's — throws its splinters wide and over low cover: lethal across its radius)
+// (and the eyes: a blur and a pale haze closing in from the edges, clearing over a second or two)
+let CC = null;
+function concuss(k) {
+  if (!CC) { CC = document.createElement("div");
+    CC.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;background:radial-gradient(ellipse at center,rgba(232,228,218,0) 35%,rgba(232,228,218,.5) 100%)";
+    CC.addEventListener("transitionend", () => { if (CC.style.opacity === "0") CC.style.backdropFilter = CC.style.webkitBackdropFilter = "none"; });
+    document.body.appendChild(CC); }
+  CC.style.transition = "none"; CC.style.opacity = Math.min(1, 0.4 + 0.6 * k).toFixed(2); CC.style.backdropFilter = CC.style.webkitBackdropFilter = `blur(${(1.5 + 4 * k).toFixed(1)}px)`;
+  requestAnimationFrame(() => requestAnimationFrame(() => { CC.style.transition = `opacity ${(1.2 + 1.8 * k).toFixed(1)}s ease-out`; CC.style.opacity = "0"; }));
+}
 export function explode(p, r, dmg, by, size = 1, frag = false) {
   CO.blast(p);
   FX.blast(p, size, p.y - height(p.x, p.z) < 1.5); FX.boomSound(p, size); DO.blast(p, r);
-  { const me = B.player && B.player(), R = 10 * size; if (me && me.alive && FX.deafen) { const d = me.chest.distanceTo(p); if (d < R) FX.deafen(1 - d / R); } }
+  { const me = B.player && B.player(), R = 10 * size; if (me && me.alive && FX.deafen) { const d = me.chest.distanceTo(p); if (d < R) { FX.deafen(1 - d / R); if (d < R * 0.75) concuss(1 - d / R); } } }
   FX.sendFx(["b", Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10, size, p.y - height(p.x, p.z) < 1.5 ? 1 : 0]);
   const cam = B.camera.position; B.VIEW.shake = Math.max(B.VIEW.shake, 2.2 * size * Math.max(0, 1 - cam.distanceTo(p) / (60 * size)));
   for (const u of B.units) { if (!u.alive) continue; const c = u.chest, d = c.distanceTo(p); if (d > r) continue;
