@@ -119,6 +119,8 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 .row { margin: 0 14px; padding: 9px 12px; border: 1px solid var(--edge); background: rgba(255,255,255,.03); display: flex; flex-direction: column; gap: 2px; }
 .row b { font-weight: 500; font-size: 15px; }
 .row span { font-size: 11px; color: var(--dim); }
+.optGroup { padding: 18px 14px 6px; font-size: 10px; letter-spacing: .26em; opacity: .5; border-bottom: 1px solid rgba(255,255,255,.04); }
+.cardhead + .optGroup { padding-top: 8px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.04); }
 .setting input[type=range] { width: 46%; accent-color: var(--accent); }
 .setting input[type=text] { width: 46%; background: #111215; color: var(--text); border: 1px solid var(--edge-hi); font: inherit; padding: 4px 8px; text-transform: uppercase; letter-spacing: .06em; }

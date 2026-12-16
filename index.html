@@ -103,21 +103,26 @@
   <section id="pOptions" class="panel">
     <div class="card list">
       <div class="cardhead"><span>OPTIONS</span><b>SETTINGS</b></div>
+      <div class="optGroup">YOU</div>
       <label class="setting">CALLSIGN <input type="text" id="optCall" maxlength="14" spellcheck="false" autocomplete="off" aria-label="Your callsign"></label>
+      <label class="setting">TURN SOLDIER <span class="hint">drag him</span></label>
+      <div class="optGroup">SOUND</div>
       <label class="setting">MASTER VOLUME <input type="range" min="0" max="100" value="70" id="optVol"></label>
       <label class="setting">MUSIC <input type="range" min="0" max="100" value="50" id="optMus"></label>
+      <label class="setting">MICROPHONE <span style="display:flex;align-items:center;gap:10px;min-width:0;flex:0 1 auto"><span id="micLvl" title="What it hears" style="width:40px;height:6px;background:rgba(255,255,255,.08);overflow:hidden;flex:none"><i style="display:block;height:100%;width:0;background:var(--accent);transition:width .08s"></i></span><select id="optMic" style="width:170px;min-width:0;text-overflow:ellipsis"><option value="">SYSTEM DEFAULT</option></select></span></label>
+      <div class="optGroup">CONTROLS</div>
       <label class="setting">MOUSE SENSITIVITY <input type="range" min="20" max="300" value="100" id="optSens"></label>
       <label class="setting">INVERT MOUSE <select id="optInv"><option value="0">NO</option><option value="1">YES</option></select></label>
       <div class="setting">KEYS <button type="button" class="keyBtn" id="optKeysBtn">CHANGE ›</button></div>
       <div id="optKeys" hidden></div>
+      <div class="optGroup">WHAT YOU SEE</div>
       <label class="setting">CROSSHAIR <select id="optCross"><option value="#ffffff">WHITE</option><option value="#7dff6a">GREEN</option><option value="#ffe14d">YELLOW</option><option value="#ff5a4d">RED</option><option value="#5ee8ff">CYAN</option></select></label>
       <label class="setting">FIELD OF VIEW <input type="range" min="60" max="100" value="75" id="optFov"></label>
-      <label class="setting">SHADOWS <select id="optShadows"><option value="2">HIGH</option><option value="1">LOW</option><option value="0">OFF</option></select></label>
       <label class="setting">GRAPHICS <select id="optGfx"><option value="cinematic">CINEMATIC</option><option value="standard">STANDARD</option><option value="performance">PERFORMANCE</option></select></label>
-      <label class="setting">MICROPHONE <span style="display:flex;align-items:center;gap:10px;min-width:0;flex:0 1 auto"><span id="micLvl" title="What it hears" style="width:40px;height:6px;background:rgba(255,255,255,.08);overflow:hidden;flex:none"><i style="display:block;height:100%;width:0;background:var(--accent);transition:width .08s"></i></span><select id="optMic" style="width:170px;min-width:0;text-overflow:ellipsis"><option value="">SYSTEM DEFAULT</option></select></span></label>
-      <label class="setting">FRIENDS CAN JOIN MY BATTLES <select id="optOpen"><option value="1">YES</option><option value="0">NO</option></select></label>
+      <label class="setting">SHADOWS <select id="optShadows"><option value="2">HIGH</option><option value="1">LOW</option><option value="0">OFF</option></select></label>
+      <div class="optGroup">BATTLES</div>
       <label class="setting">SOLO BATTLES <select id="optSolo"><option value="auto">AUTO · EASIER WHILE YOU'RE NEW</option><option value="recruit">RECRUIT · EASIEST</option><option value="beginner">BEGINNER · EASIER</option><option value="normal">NORMAL</option></select></label>
-      <label class="setting">TURN SOLDIER <span class="hint">drag him</span></label>
+      <label class="setting">FRIENDS CAN JOIN MY BATTLES <select id="optOpen"><option value="1">YES</option><option value="0">NO</option></select></label>
       <p class="credits">MODELS · "Tank T-80U" by javanilga, "Combat FPV drone" by Amaranthus_retroflexus and "Russian Transport Heli" by
         Mateusz Woliński (jeandiz), Sketchfab, CC BY 4.0 · M4A1, AKM and small arms from OpenGameArt, CC0 · pistol by Loafbrr · MakeHuman, CC0 ·
         Poly Haven, CC0. Full list in CREDITS.md.</p>

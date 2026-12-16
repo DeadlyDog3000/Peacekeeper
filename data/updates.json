@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.121",
+  "date": "2026-12-15",
+  "title": "Tidier options",
+  "notes": [
+   "OPTIONS was getting long, so it's split up now: you, sound, controls, what you see, and battles."
+  ]
+ },
+ {
   "v": "0.3.120",
   "date": "2026-12-15",
   "title": "Crosshair",
