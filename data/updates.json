@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.120",
+  "date": "2026-12-15",
+  "title": "Crosshair",
+  "notes": [
+   "The crosshair has a thin dark edge now, so it doesn't disappear against a grey sky or a white wall.",
+   "You can also pick its colour in OPTIONS: white, green, yellow, red or cyan."
+  ]
+ },
+ {
   "v": "0.3.119",
   "date": "2026-12-15",
   "title": "Proper tents",

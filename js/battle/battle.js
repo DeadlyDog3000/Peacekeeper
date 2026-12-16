@@ -885,6 +885,7 @@ const IN = { keys: {}, fire: false, pull: false, aim: false, dx: 0, dy: 0 };
 // (the player's own settings from OPTIONS: how fast the mouse turns him, and how wide he sees, 75 being as it was)
 const SET = (() => { const r = (k, lo, hi, d) => { try { const v = +localStorage.getItem(k); return v >= lo && v <= hi ? v : d; } catch { return d; } };
   let inv = false; try { inv = localStorage.getItem("peacekeeper.invert") === "1"; } catch {}
+  try { const c = localStorage.getItem("peacekeeper.cross"); if (/^#[0-9a-f]{6}$/i.test(c || "")) document.documentElement.style.setProperty("--cross", c); } catch {}
   return { sens: r("peacekeeper.sens", 20, 300, 100) / 100, fov: r("peacekeeper.fov", 60, 100, 75) / 75, inv: inv ? -1 : 1 }; })();
 const VIEW = { yaw: 0, pitch: 0.02, aimK: 0, shake: 0, side: 1, fp: false, fpK: 0, lean: 0 };
 // the action wheel (Tab, radial.js): the squad's orders, and first aid

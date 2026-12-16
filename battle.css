@@ -51,7 +51,7 @@ body.battle { background: #0c0d0e; cursor: default; }
 #cross { --s: 16px; --l: 9px; --w: 2px; position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 /* the ticks plain white, no outline; each one's gap, length and thickness eased, so aiming draws the cross in small
    (and the spread opening and closing as you fire and move is smooth, not a jump a frame) */
-#cross i, #cross b { position: absolute; background: #fff; transition: top .14s ease-out, left .14s ease-out, width .14s ease-out, height .14s ease-out, opacity .14s; }
+#cross i, #cross b { position: absolute; background: var(--cross, #fff); box-shadow: 0 0 0 1px rgba(0,0,0,.42); transition: top .14s ease-out, left .14s ease-out, width .14s ease-out, height .14s ease-out, opacity .14s; }
 #cross i:nth-child(1) { width: var(--w); height: var(--l); left: calc(var(--w) / -2); top: calc(-1 * var(--l) - var(--s)); }
 #cross i:nth-child(2) { width: var(--w); height: var(--l); left: calc(var(--w) / -2); top: var(--s); }
 #cross i:nth-child(3) { width: var(--l); height: var(--w); top: calc(var(--w) / -2); left: calc(-1 * var(--l) - var(--s)); }

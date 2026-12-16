@@ -444,6 +444,9 @@ window.__music = { renderMusic };
     addEventListener("keydown", e => { if (!waiting) return; e.preventDefault(); e.stopImmediatePropagation(); const d = waiting.dataset.k; waiting = null;
       if (e.code !== "Escape" && !KEYS.FIXED.has(e.code) && e.code) { const b = KEYS.load(); KEYS.assign(b, d, e.code); KEYS.save(b); }
       draw(); }, true); }
+  // (the crosshair's colour, for whatever's behind it: read by the battle)
+  { const c = $("optCross"); try { const v = localStorage.getItem("peacekeeper.cross"); if (v && [...c.options].some(o => o.value === v)) c.value = v; } catch {}
+    c.addEventListener("change", () => { try { localStorage.setItem("peacekeeper.cross", c.value); } catch {} }); }
   const iv = $("optInv"); try { iv.value = localStorage.getItem("peacekeeper.invert") === "1" ? "1" : "0"; } catch {}
   iv.addEventListener("change", () => { try { localStorage.setItem("peacekeeper.invert", iv.value); } catch {} }); }
 
