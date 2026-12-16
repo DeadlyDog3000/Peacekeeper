@@ -313,7 +313,10 @@ $("quickGo").addEventListener("click", () => { if (!quickP) return;
   if (quickM === "solo" && mode !== "solo") { const was = mode; mode = "solo"; return void deployAt(quickP).finally(() => { mode = was; }); }
   pick(quickP); $("quickGo").disabled = true; $("qgName").textContent = "CALLING IT IN…"; deployAt(quickP).finally(() => quick()); });
 // (the panels below the bar of tabs: its height, as it is on this screen)
-{ const fit = () => document.documentElement.style.setProperty("--topH", Math.ceil($("top").getBoundingClientRect().bottom) + "px"); fit(); addEventListener("resize", fit); document.fonts && document.fonts.ready.then(fit); }
+{ const fit = () => document.documentElement.style.setProperty("--topH", Math.ceil($("top").getBoundingClientRect().bottom) + "px"); fit(); addEventListener("resize", fit); document.fonts && document.fonts.ready.then(fit);
+  // (and whenever the header itself grows: the funds, the level and the name come in after the first measure, and the
+  //  panels slid up under the tabs)
+  if (window.ResizeObserver) new ResizeObserver(fit).observe($("top")); }
 
 // ---- the calls for reinforcements: a card for each town of ours the enemy is in (both wars), with its time left
 const gone = new Set();

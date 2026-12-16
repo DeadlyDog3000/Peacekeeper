@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.107",
+  "date": "2026-12-15",
+  "title": "Your belt was inside out",
+  "notes": [
+   "Every strap in the game was built inside out, so you were looking at the back of it from the inside. On the battle belt that meant it vanished into your trousers and left a thin white line round your hips. They're the right way out now: belt, pack straps, chin straps, all of it.",
+   "The back button on FACE doesn't sit on top of the title any more.",
+   "The squad screen no longer slides up under the tabs, and a man with one battle has fought 1 BATTLE, not 1 BATTLES."
+  ]
+ },
+ {
   "v": "0.3.106",
   "date": "2026-12-15",
   "title": "An honest light",

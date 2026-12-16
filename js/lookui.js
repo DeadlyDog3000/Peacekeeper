@@ -7,7 +7,7 @@ import { FACES, TONES, BEARDS, BEARD_COLS, BEARD_COL_NAMES, myLook, saveLook, lo
 export function openLook(root, { camo = null, onBack = () => {} } = {}) {
   let L = myLook(); const was = lookKey(L); let alive = true, T = null, build = 0, yaw = 0.35, drag = null;
   root.innerHTML = `<div class="lk">
-    <div class="lk-head"><button class="gs-back">‹ BACK</button><b>FACE</b><em>HOW YOU LOOK IN THE FIELD · THE OTHERS IN CO-OP SEE IT TOO</em></div>
+    <div class="lk-head"><button class="gs-back" aria-label="Back">&#8592;</button><b>FACE</b><em>HOW YOU LOOK IN THE FIELD · THE OTHERS IN CO-OP SEE IT TOO</em></div>
     <div class="lk-body">
       <div class="lk-view"><canvas></canvas><i class="lk-wait">DRESSING…</i><span>DRAG TO TURN HIM</span></div>
       <div class="lk-side">

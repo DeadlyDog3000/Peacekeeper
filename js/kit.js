@@ -103,8 +103,10 @@ export function band(points, width, thick, face, segs = 40) {
   const V = 8;
   for (let i = 0; i < segs; i++) for (let k = 0; k < 4; k++) {
     const k2 = (k + 1) % 4, a = i * V + k * 2 + 1, b = i * V + k2 * 2, c = (i + 1) * V + k2 * 2, d = (i + 1) * V + k * 2 + 1;
-    idx.push(a, b, c, a, c, d);
+    idx.push(a, c, b, a, d, c);
   }
+  // (wound so their faces look outward: the other way round every strap showed its far side from inside, a strap's
+  //  thickness deeper than it is, and the battle belt, the thickest, sank into the trousers but for its lit edges)
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals();
