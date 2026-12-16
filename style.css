@@ -135,7 +135,8 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 #warMap::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 90px; z-index: 1; pointer-events: none;
   background: linear-gradient(rgba(4,5,7,0), rgba(4,5,7,.85) 60%, #040507); }
 .wm-head, .wm-side, .wm-legend { z-index: 2; }
-.wm-head { position: absolute; left: 2.6vw; top: 22px; display: flex; align-items: center; gap: 18px; }
+/* (kept clear of the side card, wrapping onto a second line in a narrow window rather than running under it) */
+.wm-head { position: absolute; left: 2.6vw; top: 22px; right: calc(2.6vw + 340px); display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 .wm-head span { display: block; font-size: 10px; letter-spacing: .36em; color: var(--dim); }
 .wm-head b { font-size: 30px; font-weight: 700; letter-spacing: .06em; }
 .back { padding: 9px 16px; font-size: 13px; letter-spacing: .16em; }
@@ -201,6 +202,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
   .logo { font-size: 24px; }
   .panel { width: auto; right: 2.6vw; top: auto; height: 46vh; }
   .wm-side { left: 2.6vw; right: 2.6vw; top: auto; bottom: 70px; width: auto; max-height: min(calc(100% - 170px), 46%); }
+  .wm-head { right: 2.6vw; }
 }
 
 /* ---- the loading screen ---- */
@@ -303,7 +305,7 @@ body.screen .lo-list, body.screen .lo-call, body.screen #loLines { visibility: h
 .pt.push text.clock { fill: #c9ced4; }
 .liberated { fill: url(#hatchB); stroke: none; pointer-events: none; }
 .k.grey { background: #9aa0a8; }
-.wm-mode { display: flex; align-items: center; gap: 0; margin-left: 18px; }
+.wm-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 0; margin-left: 18px; }
 .wm-mode button { padding: 8px 16px; font-family: var(--ui); font-size: 11px; letter-spacing: .22em; color: var(--dim); background: rgba(10,12,15,.7); border: 1px solid rgba(240,242,246,.22); cursor: pointer; }
 .wm-mode button + button { border-left: 0; }
 .wm-mode button.on { color: #05070a; background: var(--accent); border-color: var(--accent); }

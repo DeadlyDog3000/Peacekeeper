@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.108",
+  "date": "2026-12-15",
+  "title": "Room to breathe",
+  "notes": [
+   "On a wide screen your soldier's helmet was tucked behind the menu tabs. He stands a bit lower now, so you can see all of his head.",
+   "In a smaller window the war map's buttons slid under the town card, taking the towns-held count and ACTIVE BATTLES with them. They drop to a second line now instead."
+  ]
+ },
+ {
   "v": "0.3.107",
   "date": "2026-12-15",
   "title": "Your belt was inside out",

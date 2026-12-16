@@ -46,6 +46,8 @@ export async function startSoldier() {
   scene.environmentIntensity = 0.55;
   lights(); roof();
   addEventListener("resize", resize); resize();
+  // (again when the header grows, as the funds and the level come in)
+  { const top = document.getElementById("top"); if (top && window.ResizeObserver) new ResizeObserver(() => resize()).observe(top); }
   frameSquad(false);   // (the squad's light made now, dark, so turning it up later recompiles nothing)
   drag();
   await loadSoldier();
@@ -61,7 +63,16 @@ function resize() {
   renderer.setSize(w, h); camera.aspect = w / h;
   // (framed from the knees up, the man a little low so the top bar has the sky)
   const narrow = w / h < 1.2;
-  VIEW.fov = (narrow ? 30 : 19) * VIEW.fovK; VIEW.z = narrow ? 4.6 : 4.15; VIEW.look = narrow ? 1.12 : 1.22;
+  VIEW.fov = (narrow ? 30 : 22) * VIEW.fovK; VIEW.z = narrow ? 4.6 : 4.15; VIEW.look = narrow ? 1.12 : 1.22;
+  // (and the top of his helmet below the header, however tall it is on this screen: on a wide one it sat behind the tabs)
+  //  (found by putting the camera there and looking where the helmet's top lands, a few times over)
+  if (!VIEW.full && !VIEW.squad && !Q.get("cam")) {
+    // (the canvas is drawn a little bigger than the window, so measured on it; the helmet's top is at 1.74 m)
+    const top = document.getElementById("top"), cr = renderer.domElement.getBoundingClientRect(), ys = (top ? top.getBoundingClientRect().bottom : 0.16 * h) + 0.035 * h;
+    const want = 1 - 2 * (ys - cr.top) / (cr.height || h);
+    const half = VIEW.z * Math.tan(THREE.MathUtils.degToRad(VIEW.fov) / 2), base = VIEW.look, k = VIEW.zoom, v = new THREE.Vector3(); VIEW.zoom = 0;
+    for (let i = 0; i < 5; i++) { placeCamera(); camera.updateMatrixWorld(); v.set(0, 1.76, 0).project(camera); VIEW.look += (v.y - want) * half; }
+    VIEW.look = Math.max(base, VIEW.look); VIEW.zoom = k; }
   // (the loadout screen: all of him, head to boots, a little smaller)
   if (VIEW.full) { VIEW.fov = (narrow ? 40 : 30) * VIEW.fovK; VIEW.z = 4.6; VIEW.look = 0.98; }
   // (the squad screen: far enough back for him and every man with him, the group in the part of the screen left of the card)
