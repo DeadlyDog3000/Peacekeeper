@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.112",
+  "date": "2026-12-15",
+  "title": "Real HESCO walls",
+  "notes": [
+   "The walls round the base were flat boxes with a grid painted on. Now they're proper HESCO: wire mesh over fabric that bulges where the earth pushes on it, coil pins at the corners, dirt splashed up the bottom row and earth heaped in the tops."
+  ]
+ },
+ {
   "v": "0.3.111",
   "date": "2026-12-15",
   "title": "Callsign in Options",

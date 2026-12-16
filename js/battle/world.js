@@ -1915,14 +1915,57 @@ async function props(scene, stat) {
 // table of weapons; a quarters tent; a truck, cans, a generator; sandbags either side of the north gate.
 export const ARMOURY = { p: new THREE.Vector3(), r: 2.6, rack: null };
 function hescoMats() {
-  const S = 128, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
-  c.fillStyle = "#a89a7c"; c.fillRect(0, 0, S, S);
-  for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(${90 + Math.random() * 60},${80 + Math.random() * 50},${60 + Math.random() * 40},.25)`; c.fillRect(Math.random() * S, Math.random() * S, 2 + Math.random() * 3, 1 + Math.random() * 2); }
-  // (the earth bulging through the fabric between the wires, and the wire grid itself)
-  for (let y = 0; y < S; y += 16) for (let x = 0; x < S; x += 16) { const g = c.createRadialGradient(x + 8, y + 8, 2, x + 8, y + 8, 11); g.addColorStop(0, "rgba(255,245,220,.12)"); g.addColorStop(1, "rgba(40,30,20,.18)"); c.fillStyle = g; c.fillRect(x, y, 16, 16); }
-  c.strokeStyle = "rgba(60,62,60,.95)"; c.lineWidth = 1.4; for (let i = 0; i <= S; i += 16) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, S); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(S, i); c.stroke(); }
+  // (the geotextile, sun-bleached, with the galvanised mesh over it: painted once, a metre square, and a bump map made
+  //  from the same picture, the cloth pushed out through every square of the wire by the earth inside and the wire
+  //  standing proud of it)
+  const S = 512, N = 13, P = S / N, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
+  c.fillStyle = "#b4a78a"; c.fillRect(0, 0, S, S);
+  for (let i = 0; i < 9000; i++) { const l = 120 + Math.random() * 70; c.fillStyle = `rgba(${l},${l * 0.93},${l * 0.78},.16)`; c.fillRect(Math.random() * S, Math.random() * S, 1 + Math.random() * 5, 1); }
+  for (let i = 0; i < 40; i++) { const x = Math.random() * S, w = 2 + Math.random() * 6, g = c.createLinearGradient(0, 0, 0, S);
+    g.addColorStop(0, "rgba(70,60,45,0)"); g.addColorStop(0.5, "rgba(70,60,45,.07)"); g.addColorStop(1, "rgba(70,60,45,0)"); c.fillStyle = g; c.fillRect(x, 0, w, S); }
+  const hv = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const fx = (x % P) / P, fy = (y % P) / P, dx = Math.min(x % P, P - x % P), dy = Math.min(y % P, P - y % P);
+    const pillow = Math.pow(Math.sin(Math.PI * fx) * Math.sin(Math.PI * fy), 0.6), wire = Math.max(0, 1 - Math.min(dx, dy) / 2.2);
+    hv[y * S + x] = Math.max(pillow * 0.8, wire * 1.25); }
+  // (each square's pillow lit from above, a shade under it, and the wire: galvanised, light, a shadow cast below it)
+  for (let y = 0; y < S; y += P) for (let x = 0; x < S; x += P) { const g = c.createLinearGradient(0, y, 0, y + P);
+    g.addColorStop(0, "rgba(255,250,235,.10)"); g.addColorStop(0.55, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(40,32,22,.16)"); c.fillStyle = g; c.fillRect(x, y, P, P); }
+  c.strokeStyle = "rgba(55,47,36,.45)"; c.lineWidth = 2.4;
+  for (let i = 0; i <= N; i++) { const q = i * P; c.beginPath(); c.moveTo(q + 1.6, 0); c.lineTo(q + 1.6, S); c.stroke(); c.beginPath(); c.moveTo(0, q + 1.8); c.lineTo(S, q + 1.8); c.stroke(); }
+  c.strokeStyle = "#c3c6c2"; c.lineWidth = 2.1;
+  for (let i = 0; i <= N; i++) { const q = i * P; c.beginPath(); c.moveTo(q, 0); c.lineTo(q, S); c.stroke(); c.beginPath(); c.moveTo(0, q); c.lineTo(S, q); c.stroke(); }
+  c.fillStyle = "#e2e4e0"; for (let i = 0; i <= N; i++) for (let k = 0; k <= N; k++) c.fillRect(i * P - 1.5, k * P - 1.5, 3, 3);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  return { side: new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }), top: new THREE.MeshStandardMaterial({ map: tex("brown_mud_02", "diff"), normalMap: tex("brown_mud_02", "nor"), roughness: 1 }) };
+  const nc = document.createElement("canvas"); nc.width = nc.height = S; const nx = nc.getContext("2d"), im = nx.createImageData(S, S), H = (x, y) => hv[((y + S) % S) * S + ((x + S) % S)];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const ax = (H(x + 1, y) - H(x - 1, y)) * 2.2, ay = (H(x, y + 1) - H(x, y - 1)) * 2.2, l = Math.hypot(ax, ay, 1), o = (y * S + x) * 4;
+    im.data[o] = (-ax / l * 0.5 + 0.5) * 255; im.data[o + 1] = (ay / l * 0.5 + 0.5) * 255; im.data[o + 2] = (1 / l * 0.5 + 0.5) * 255; im.data[o + 3] = 255; }
+  nx.putImageData(im, 0, 0); const nt = new THREE.CanvasTexture(nc); nt.wrapS = nt.wrapT = THREE.RepeatWrapping; nt.anisotropy = 8;
+  return { side: new THREE.MeshStandardMaterial({ map: t, normalMap: nt, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.96, vertexColors: true }),
+    top: new THREE.MeshStandardMaterial({ map: tex("brown_mud_02", "diff"), normalMap: tex("brown_mud_02", "nor"), roughness: 1 }),
+    wire: new THREE.MeshStandardMaterial({ color: 0xa6aaa6, metalness: 0.55, roughness: 0.5 }) };
+}
+// one HESCO cell: its four sides of cloth and mesh, bulged out between the corners by the earth (more low down, where
+// it presses hardest, the top edge held straight by the rim's wire), coloured with the dirt splashed up off the ground
+// on the bottom tier; its earth heaped in the top, a little proud of the rim; the coil pins down its corners, the rim
+function hescoCell(x, yb, z, s, H, low, sides, tops, wires) {
+  // (its own dice, from where it stands: the world's are left alone, so all that's built after it comes out the same)
+  const rnd = mulberry((Math.round(x * 97) * 7919 + Math.round(z * 89) * 31 + Math.round(yb * 10)) | 0);
+  const nu = 6, nv = 7, B = 0.035 + rnd() * 0.025, tint = 0.92 + rnd() * 0.12, pos = [], uv = [], col = [], idx = [];
+  const prof = v => Math.pow(Math.sin(Math.PI * Math.min(1, 0.14 + v * 0.9)), 0.7) * (1.15 - 0.3 * v);
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a), base = pos.length / 3;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu, v = j / nv, w = (u - 0.5) * s, b = B * Math.pow(Math.sin(Math.PI * u), 0.8) * prof(v), h = s / 2 + b;
+      pos.push(x + nx * h + tx * w, yb + v * H, z + nz * h + tz * w); uv.push(k * s + u * s, yb + v * H);
+      const d = low ? Math.max(0, 1 - v * H / 0.45) : 0, sh = tint * (1 - 0.32 * d);
+      col.push(sh, sh * (1 - 0.06 * d), sh * (1 - 0.14 * d)); }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a0 = base + j * (nu + 1) + i, a1 = a0 + 1, b0 = a0 + nu + 1, b1 = b0 + 1; idx.push(a0, a1, b1, a0, b1, b0); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); sides.push(g);
+  const t = new THREE.PlaneGeometry(s * 0.99, s * 0.99, 4, 4); t.rotateX(-Math.PI / 2); const tp = t.attributes.position;
+  for (let i = 0; i < tp.count; i++) { const px = tp.getX(i) / (s / 2), pz = tp.getZ(i) / (s / 2); tp.setY(i, 0.05 * (1 - Math.min(1, px * px + pz * pz)) + (Math.abs(px) < 0.99 && Math.abs(pz) < 0.99 ? (rnd() - 0.5) * 0.03 : 0)); }
+  t.computeVertexNormals(); t.translate(x, yb + H - 0.035, z); tops.push(t);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = new THREE.CylinderGeometry(0.011, 0.011, H, 4, 1, true); p.translate(x + sx * s / 2, yb + H / 2, z + sz * s / 2); wires.push(p); }
+  for (let k = 0; k < 4; k++) { const r = new THREE.CylinderGeometry(0.006, 0.006, s, 4, 1, true); r.rotateZ(Math.PI / 2); r.rotateY(k * Math.PI / 2); const a = k * Math.PI / 2; r.translate(x + Math.sin(a) * s / 2, yb + H, z + Math.cos(a) * s / 2); wires.push(r); }
 }
 function signTex(text, bg = "#20241c", fg = "#e8e4d6", w = 512, h = 128, cross = false) {
   const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const c = cv.getContext("2d");
@@ -1961,14 +2004,13 @@ function tent(parent, x, z, ry, w, d, open, cloth) {
 async function base(stat, place) {
   const B = BASE, M2 = hescoMats(), y0 = height(B.x, B.z);
   // the wall: baskets a metre and a bit square, two gaps
-  const sideGeos = [], topGeos = [], S = 1.1, H = 1.45;
+  const sideGeos = [], topGeos = [], wireGeos = [], S = 1.1, H = 1.45;
   // (two tiers, the upper set a little in on the lower as they're stacked: 2.9 m, over a man's head and a tank's gun
   //  out in the fields, so no one is shot over the wall in the base)
   const TIERS = 2;
   const basket = (x, z) => { const y = height(x, z) - 0.05;
     for (let k = 0; k < TIERS; k++) { const s = k ? S * 0.97 : S, yb = y + k * (H - 0.02);
-      const b = new THREE.BoxGeometry(s, H, s); b.translate(x, yb + H / 2, z); sideGeos.push(b);
-      const t = new THREE.BoxGeometry(s * 0.96, 0.06, s * 0.96); t.translate(x, yb + H - 0.01, z); topGeos.push(t); }
+      hescoCell(x, yb, z, s, H, k === 0, sideGeos, topGeos, wireGeos); }
     const top = y + TIERS * (H - 0.02) + 0.02;
     COLLIDE.push({ min: new THREE.Vector3(x - S / 2, y - 0.2, z - S / 2), max: new THREE.Vector3(x + S / 2, top, z + S / 2), kind: "dirt" });
     BLOCK.push({ min: new THREE.Vector3(x - S / 2, y - 0.2, z - S / 2), max: new THREE.Vector3(x + S / 2, top, z + S / 2), kind: "dirt" }); };
@@ -1988,7 +2030,7 @@ async function base(stat, place) {
   run(C.x0, C.z0 + S, C.x0, C.z1 - S);
   run(C.x0, C.z0, C.x1, C.z0);
   run(C.x1, C.z0 + S, C.x1, B.z - B.hd - S, (x, z) => Math.abs(z - MOTOR.lot.z) < 5.5);
-  for (const [geos, m] of [[sideGeos, M2.side], [topGeos, M2.top]]) { const ms = new THREE.Mesh(mergeGeometries(geos), m); ms.castShadow = ms.receiveShadow = true; stat.add(ms); }
+  for (const [geos, m] of [[sideGeos, M2.side], [topGeos, M2.top], [wireGeos, M2.wire]]) { const ms = new THREE.Mesh(mergeGeometries(geos), m); ms.castShadow = ms.receiveShadow = true; stat.add(ms); }
   // sandbags either side of the north gate, outside
   sandbags(stat, B.x - 3.6, B.z + B.hd + 1.4, 0, 2.6, 4); sandbags(stat, B.x + 3.6, B.z + B.hd + 1.4, 0, 2.6, 4);
   // the base's machine guns: a nest outside each north corner, an L of sandbags round a gun on its tripod, laid out
