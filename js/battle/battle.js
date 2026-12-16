@@ -76,7 +76,7 @@ if (!GUEST && INTENSITY > 1) {
   if (ORDER.hostiles) ORDER.hostiles = Math.round(ORDER.hostiles * (1 + (INTENSITY - 1) * 0.12));
 }
 if (BEGIN) { ORDER.hostiles = Math.max(5, Math.round((ORDER.hostiles || 14 + ORDER.diff * 3) * FOES));
-  setTimeout(() => toast(`${BEGIN.name} LEVEL: FEWER OF THEM, AND THEY'RE WORSE SHOTS. YOU CAN CHANGE THIS IN OPTIONS`), 2500); }
+}
 // (cut off: every town round it is ours, so nothing gets through to them — no lorries, no tank, no helicopter)
 const CUT = Q.get("cut") === "1" && !GUEST && Q.get("kind") !== "defend";
 if (CUT) { ORDER.threats = (ORDER.threats || []).filter(t => t !== "armour" && t !== "heli" && t !== "reinforced"); ORDER.tanks = 0; ORDER.helis = 0;
@@ -1000,7 +1000,9 @@ function pause(on, first = false, quiet = false) {
       set(all); b.onclick = e => { e.stopPropagation(); set(!all); }; } }
   { const l = $("pLook"); if (l) l.style.display = first ? "none" : "flex"; }
   $("pauseSub").textContent = first ? `${SECTOR} SECTOR · ${MISSION.name} · ${MISSION.text.toUpperCase()}` : "";
-  if (!on) { FX.startAudio(); if (!quiet) renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); watchSpeed(renderer); } }
+  if (!on) { FX.startAudio(); if (!quiet) renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); watchSpeed(renderer);
+    // (an easier battle for someone new: said once he's in it, not under the loading screen where no one saw it)
+    if (BEGIN) setTimeout(() => toast(`${BEGIN.name} LEVEL: THERE ARE FEWER OF THEM, AND THEY'RE WORSE SHOTS. YOU CAN TURN IT OFF IN OPTIONS`), 1500); } }
   else { IN.fire = IN.aim = false; if (document.pointerLockElement) document.exitPointerLock(); }
 }
 function reload(u) {

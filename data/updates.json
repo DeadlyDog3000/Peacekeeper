@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.118",
+  "date": "2026-12-15",
+  "title": "Your keys everywhere",
+  "notes": [
+   "If you've changed your keys, the prompts, the radio list, the bandage counter and the order wheel now show your keys, not the defaults.",
+   "The easy-battle notice for new players pops up after you deploy. It used to show while the battle was still loading, so nobody saw it."
+  ]
+ },
+ {
   "v": "0.3.117",
   "date": "2026-12-15",
   "title": "Wording",
