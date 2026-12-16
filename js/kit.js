@@ -60,12 +60,15 @@ export function sbox(w, h, d, r = 0.01, seg = 6) {
   const nx = Math.max(2, Math.round(w / 0.02)) + seg, ny = Math.max(2, Math.round(h / 0.02)) + seg, nz = Math.max(2, Math.round(d / 0.02)) + seg;
   const g = new THREE.BoxGeometry(w, h, d, nx, ny, nz), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
   const hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r, v = new THREE.Vector3(), c = new THREE.Vector3();
+  // (each face's picture laid from its own side, and over the rounded edges unrolled by the arc: chosen point by point
+  //  by the nearest side, a triangle on an edge could take two, and the camouflage ran in streaks along every edge)
+  const U = (cc, d) => cc + r * Math.asin(Math.max(-1, Math.min(1, d)));
   for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i); c.set(Math.max(-hx, Math.min(hx, v.x)), Math.max(-hy, Math.min(hy, v.y)), Math.max(-hz, Math.min(hz, v.z)));
-    const dv = v.clone().sub(c); if (dv.lengthSq() > 1e-12) { dv.normalize(); v.copy(c).addScaledVector(dv, r); n.setXYZ(i, dv.x, dv.y, dv.z); }
-    p.setXYZ(i, v.x, v.y, v.z);
     const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
-    if (ax >= ay && ax >= az) uv.setXY(i, v.z, v.y); else if (ay >= az) uv.setXY(i, v.x, v.z); else uv.setXY(i, v.x, v.y);
+    v.fromBufferAttribute(p, i); c.set(Math.max(-hx, Math.min(hx, v.x)), Math.max(-hy, Math.min(hy, v.y)), Math.max(-hz, Math.min(hz, v.z)));
+    const dv = v.clone().sub(c); if (dv.lengthSq() > 1e-12) { dv.normalize(); v.copy(c).addScaledVector(dv, r); n.setXYZ(i, dv.x, dv.y, dv.z); } else dv.set(0, 0, 0);
+    p.setXYZ(i, v.x, v.y, v.z);
+    if (ax >= ay && ax >= az) uv.setXY(i, U(c.z, dv.z), U(c.y, dv.y)); else if (ay >= az) uv.setXY(i, U(c.x, dv.x), U(c.z, dv.z)); else uv.setXY(i, U(c.x, dv.x), U(c.y, dv.y));
   }
   g.computeVertexNormals(); return g;
 }
@@ -95,11 +98,13 @@ export function band(points, width, thick, face, segs = 40) {
     for (let k = 0; k < 4; k++) {
       const [a, b] = corners[k]; const q = P.clone().addScaledVector(W, a * width / 2).addScaledVector(F, b * thick / 2);
       for (const nrm of [k % 2 === 0 ? F.clone().multiplyScalar(b) : W.clone().multiplyScalar(a), k % 2 === 0 ? W.clone().multiplyScalar(a) : F.clone().multiplyScalar(b)]) {
-        pos.push(q.x, q.y, q.z); nor.push(nrm.x, nrm.y, nrm.z); uvs.push(along, a * width / 2);
+        pos.push(q.x, q.y, q.z); nor.push(nrm.x, nrm.y, nrm.z); uvs.push(along, a * width / 2 + b * thick / 2);
       }
     }
   }
   // each corner carries two normals (one per face it borders), so the strap's edges stay crisp
+  // (the picture runs across its edges too, by their thickness: with one place on it at both corners of an edge, a
+  //  padded strap's thick edge was a smear of camouflage streaks)
   const V = 8;
   for (let i = 0; i < segs; i++) for (let k = 0; k < 4; k++) {
     const k2 = (k + 1) % 4, a = i * V + k * 2 + 1, b = i * V + k2 * 2, c = (i + 1) * V + k2 * 2, d = (i + 1) * V + k * 2 + 1;

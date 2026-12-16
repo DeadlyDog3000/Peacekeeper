@@ -220,7 +220,12 @@ function wrapUV(o) {
     v.fromBufferAttribute(p, i).applyMatrix4(o.bindMatrix);
     const arm = Math.abs(v.x) > 0.17 && v.y > 0.95, cx = arm ? Math.sign(v.x) * 0.22 : 0;
     const a = Math.atan2(v.x - cx, v.z), r = arm ? 0.05 : 0.14;
-    uv[i * 2] = (a * r + (arm ? 0.31 * Math.sign(v.x) : 0)) / TILE; uv[i * 2 + 1] = v.y / TILE;
+    // (the tops of the shoulders face up, and wound round they'd take one height all over: the pattern drawn out in
+    //  streaks. There the cloth's laid on as if folded down from the wrap, the height added to as it comes in toward
+    //  the neck or the top of the arm, from above the plate carrier's top edge, where any join is hidden)
+    const rho = Math.hypot(v.x - cx, v.z), sm = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+    const cap = arm ? Math.max(0, 0.075 - rho) * sm(1.28, 1.38, v.y) : Math.max(0, 0.17 - rho) * sm(1.2, 1.3, v.y);
+    uv[i * 2] = (a * r + (arm ? 0.31 * Math.sign(v.x) : 0)) / TILE; uv[i * 2 + 1] = (v.y + cap) / TILE;
   }
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.userData.wrapped = true;
 }
