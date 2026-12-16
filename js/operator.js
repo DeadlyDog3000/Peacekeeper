@@ -331,6 +331,8 @@ export class Operator {
   // the reload, played over `dur` seconds: the gun canted, the left hand off the handguard to strip the magazine, down
   // to the pouch on his vest for a full one, back to seat it, then to the charging handle; then back to the handguard
   reload(dur) { this.rl = { t: 0, dur }; }
+  // a grenade thrown: the left hand off the handguard with it, back up beside his helmet, over and out, then back
+  throwArm(dur = 0.62) { this.tw = { t: 0, dur }; }
   reloadPose(dt) {
     const R = this.rl; if (!R) return 0;
     R.t += dt; const p = R.t / R.dur;
@@ -427,6 +429,7 @@ export class Operator {
     this.lean();
     this.kickPose(dt);
     this.reloadPose(dt);
+    if (this.tw && (this.tw.t += dt) >= this.tw.dur) this.tw = null;
     this.shoulder(dt);
     this.arms();
     this.sling();
@@ -551,6 +554,7 @@ export class Operator {
         const R = reach * 0.96, d = W.clone().sub(sh), df = d.dot(fw), disc = df * df - d.lengthSq() + R * R;
         if (d.length() > R) W.addScaledVector(fw, -Math.min(0.3, Math.max(0, disc >= 0 ? df - Math.sqrt(disc) : df))); }
       if (sd === "L" && this.hl && !this.rl) W = this.healHand(W);
+      if (sd === "L" && this.tw && !this.rl && !this.hl) W = this.throwHand(W);
       if (sd === "L" && this.rl) {
         this._lHome = W; const r = this.reloadHand(p); W = r.W;
         if (this.mag) this.mag.visible = this.kind === "launcher" ? p > 0.71 : r.inGun;   // (a fired launcher is empty till the new rocket goes in)
@@ -571,6 +575,18 @@ export class Operator {
       hm.quaternion.copy(this.gun.quaternion); if (this.mag) hm.position.sub(this.mag.position.clone().applyQuaternion(this.gun.quaternion).multiplyScalar(0)); hm.updateMatrixWorld(true); }
     else hm.visible = false;
     this.healKitPose();
+    if (this.twBall) { const on = !!this.tw && this.tw.t / this.tw.dur < 0.52 && !this.rl; this.twBall.visible = on;
+      if (on) { const g = this.gloves.L; this.twBall.position.copy(g.position).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(g.quaternion), 0.08); this.twBall.updateMatrixWorld(true); } }
+  }
+  throwHand(home) {
+    const p = this.tw.t / this.tw.dur, sh = this.bones.upper_armL.getWorldPosition(new THREE.Vector3());
+    const fw = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), rt = new THREE.Vector3(-fw.z, 0, fw.x);
+    const back = sh.clone().addScaledVector(UP, 0.2).addScaledVector(fw, -0.2).addScaledVector(rt, 0.06), out = sh.clone().addScaledVector(UP, 0.12).addScaledVector(fw, 0.5).addScaledVector(rt, -0.12);
+    const s = x => x * x * (3 - 2 * x), k = p < 0.4 ? 0 : s(Math.min(1, (p - 0.4) / 0.18));
+    const w = p < 0.14 ? s(p / 0.14) : p > 0.7 ? s(Math.max(0, (1 - p) / 0.3)) : 1;
+    if (!this.twBall) { this.twBall = new THREE.Mesh(new THREE.SphereGeometry(0.034, 12, 9), new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.62, metalness: 0.15 }));
+      this.twBall.scale.set(1, 1.25, 1); this.twBall.castShadow = true; this.twBall.visible = false; this.parent.add(this.twBall); }
+    return home.clone().lerp(back.lerp(out, k), w);
   }
   // first aid: the left wrist's place. A field dressing first torn out of its packet in front of his chest; then round
   // and round the right forearm, the bandage roll in the hand, the wrapping growing on the arm as it goes

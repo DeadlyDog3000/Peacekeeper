@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.152",
+  "date": "2026-12-16",
+  "title": "Throwing arm",
+  "notes": [
+   "Soldiers actually throw now: the hand comes off the rifle with the grenade, goes back by the helmet and over.",
+   "That goes for them as well as you, so if you see an arm go up behind a wall, move."
+  ]
+ },
+ {
   "v": "0.3.151",
   "date": "2026-12-16",
   "title": "Short lob, long throw",

@@ -45,6 +45,7 @@ export function nadePin() { FX.nadeSound("pin", null, 0.75); }
 export function throwNade(kind = "frag", power = 1, pinned = false) {
   const P = B.player(), smoke = kind === "smoke"; if (!P || !P.alive || (smoke ? NADE.smoke : NADE.left) <= 0) return false;
   if (smoke) NADE.smoke--; else NADE.left--;
+  if (P.op && P.op.throwArm) P.op.throwArm();
   const cam = B.camera, dir = cam.getWorldDirection(new THREE.Vector3());
   // (out of the hand just ahead of the eye; if a wall's that close, it starts at the wall)
   const eye = cam.position.clone(), h0 = B.cast(eye, dir, 0.7, P, false), at = eye.clone().addScaledVector(dir, h0.point ? Math.max(0.05, h0.t - 0.1) : 0.6);
@@ -71,7 +72,7 @@ export function enemyNade(u, spot, kind = "frag") {
   const sp = Math.min(19, Math.sqrt(9.8 * D * D / den)), v = flat.normalize().multiplyScalar(sp * Math.cos(th)).add(new THREE.Vector3(0, sp * Math.sin(th), 0));
   // (not from under a roof, nor into a wall in front of him: indoors he keeps it)
   if (B.cast(from, new THREE.Vector3(0, 1, 0), 3.5, u, false).point || B.cast(from, v.clone().normalize(), 5, u, false).point) return false;
-  const g = body(kind); g.position.copy(from); B.scene.add(g);
+  const g = body(kind); g.position.copy(from); B.scene.add(g); if (u.op && u.op.throwArm) u.op.throwArm();
   LIVE.push({ g, v, t: smoke ? FUSE_SMOKE + 1.2 : FUSE, by: u, rest: false, warned: smoke, kind }); FX.nadeSound("throw", from, 0.7);
   const q = x => Math.round(x * 100) / 100; FX.sendFx(["n", q(from.x), q(from.y), q(from.z), q(v.x), q(v.y), q(v.z), smoke ? 1 : 0]);
   return true;
