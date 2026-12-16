@@ -102,7 +102,7 @@ const reach = s => { const t = CLOCK - s.t0; return t < 0 ? 0 : t < S_GROW ? S_R
 // (a screen where it popped; mine tells the others, theirs comes here the same way — popSmoke(p, false))
 export function popSmoke(p, mine = true) {
   if (!B) return;
-  SMOKES.push({ p: p.clone().add(new THREE.Vector3(0, 1.4, 0)), base: p.clone(), t0: CLOCK, emit: 0 });
+  SMOKES.push({ p: p.clone().add(new THREE.Vector3(0, 1.4, 0)), base: p.clone(), t0: CLOCK, emit: 0, jet: 0 });
   FX.nadeSound("hiss", p, 1);
   if (mine) { const r = x => Math.round(x * 10) / 10; FX.sendFx(["s", r(p.x), r(p.y), r(p.z)]); }
 }
@@ -117,6 +117,9 @@ export function smokeBlocks(a, b) {
 function smokeUpdate(dt) {
   for (let i = SMOKES.length - 1; i >= 0; i--) { const s = SMOKES[i], t = CLOCK - s.t0;
     if (t > S_END) { SMOKES.splice(i, 1); continue; }
+    // (the can itself, pouring it out of the top in a hissing jet till it burns out)
+    s.jet -= dt; if (s.jet <= 0 && t < S_HOLD) { s.jet = 0.06;
+      FX.blastPuff(s.base.clone().add(new THREE.Vector3(0, 0.15, 0)), new THREE.Vector3((Math.random() - 0.5) * 0.8, 2 + Math.random() * 1.2, (Math.random() - 0.5) * 0.8), 0.32 + Math.random() * 0.12, 2.2 + Math.random(), 0xe4e2dc); }
     // (puffs off the can, low and white, spreading as they rise; thick while it's burning, fewer as it runs out)
     s.emit -= dt; if (s.emit > 0 || t > S_HOLD + 2) continue;
     s.emit = t < S_GROW ? 0.05 : 0.08;

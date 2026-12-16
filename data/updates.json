@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.159",
+  "date": "2026-12-16",
+  "title": "The can pours it out",
+  "notes": [
+   "A smoke grenade now streams smoke up out of the can while it burns, instead of the cloud just appearing around it."
+  ]
+ },
+ {
   "v": "0.3.158",
   "date": "2026-12-16",
   "title": "You'll hear it coming",
