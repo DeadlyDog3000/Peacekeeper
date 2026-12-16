@@ -115,8 +115,31 @@ function smokeUpdate(dt) {
   }
 }
 
+// a live grenade within nine metres of you: marked where it lies, or at the edge of the screen on its side if you're not looking at it
+let IND = null;
+function indicator() {
+  const me = B.player && B.player(); let best = null, bd = 81;
+  if (me && me.alive) for (const n of LIVE) { if (n.kind !== "frag") continue; const d = n.g.position.distanceToSquared(me.pos); if (d < bd) { bd = d; best = n; } }
+  if (!best) { if (IND) IND.style.display = "none"; return; }
+  if (!IND) {
+    IND = document.createElement("div");
+    IND.style.cssText = "position:fixed;left:0;top:0;width:50px;height:50px;margin:-25px 0 0 -25px;pointer-events:none;z-index:30;display:none";
+    IND.innerHTML = '<svg viewBox="0 0 38 38" width="50" height="50"><circle cx="19" cy="19" r="17" fill="rgba(20,18,14,0.62)" stroke="#e0a040" stroke-width="2.4"/>'
+      + '<ellipse cx="19" cy="22" rx="6.2" ry="7.6" fill="#e8dcc0"/><rect x="16.5" y="11" width="5" height="4" rx="1" fill="#e8dcc0"/><path d="M21.5 12.5 q4 -1 4.5 5" stroke="#e8dcc0" stroke-width="1.8" fill="none"/></svg>';
+    document.body.appendChild(IND);
+  }
+  const v = best.g.position.clone().project(B.camera), behind = v.z > 1;
+  let x = behind ? -v.x : v.x, y = behind ? -v.y : v.y;
+  if (behind && Math.abs(x) + Math.abs(y) < 1e-3) y = -1;
+  const k = Math.min(0.84 / Math.max(Math.abs(x), 1e-3), 0.6 / Math.max(Math.abs(y), 1e-3)); if (behind || k < 1) { x *= k; y *= k; }
+  IND.style.display = "block";
+  IND.style.transform = `translate(${((x + 1) / 2 * innerWidth).toFixed(0)}px, ${((1 - y) / 2 * innerHeight).toFixed(0)}px)`;
+  IND.style.opacity = (0.7 + 0.3 * Math.sin(CLOCK * 14)).toFixed(2);
+  IND.firstChild.firstChild.setAttribute("stroke", bd < 25 ? "#e05030" : "#e0a040");
+}
+
 export function nadeUpdate(dt) {
-  CLOCK += dt; smokeUpdate(dt);
+  CLOCK += dt; smokeUpdate(dt); indicator();
   for (let i = LIVE.length - 1; i >= 0; i--) {
     const n = LIVE[i], p = n.g.position; n.t -= dt;
     if (!n.rest) {

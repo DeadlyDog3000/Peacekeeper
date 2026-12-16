@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.147",
+  "date": "2026-12-16",
+  "title": "Where's the grenade?",
+  "notes": [
+   "A live grenade within about nine metres of you now gets a marker on screen, on top of it if you're looking that way or at the edge if it's behind you.",
+   "The ring goes red when it's close enough to really hurt. Run the other way."
+  ]
+ },
+ {
   "v": "0.3.146",
   "date": "2026-12-16",
   "title": "Your squad has grenades too",
