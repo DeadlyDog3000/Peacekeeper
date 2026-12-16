@@ -534,6 +534,12 @@ export function exhaust(at, hard = 0.5, up = false, dir = null) {
   live.push({ o: s, t: 0, life: 1.2 + hard * 1.3, kind: "column", v, a: 0.18 + hard * 0.3, grow: 0.9 + hard * 1.6, base: dir ? 0.12 : 0.2, drag: dir ? 1.4 : 0 });
 }
 // a smoke grenade's: low, slow and thick, drifting and spreading at a man's height rather than climbing away
+// dust thrown out low by a blast on the ground: fast outward, stopped quickly by the air, hanging a few seconds
+export function blastPuff(at, vel, size = 1, life = 4, col = 0x6e6352) {
+  const m = new THREE.SpriteMaterial({ map: smokeTex, color: col, transparent: true, opacity: 0, depthWrite: false });
+  const s = new THREE.Sprite(m); s.position.copy(at); s.material.rotation = Math.random() * 6; scene.add(s);
+  live.push({ o: s, t: 0, life, kind: "column", v: vel, a: 0.62, grow: (2.2 + Math.random() * 1.4) * size, base: 0.6 * size, drag: 2.2 });
+}
 export function screenPuff(at, size = 1, life = 9) {
   const m = new THREE.SpriteMaterial({ map: smokeTex, color: 0xdedcd6, transparent: true, opacity: 0, depthWrite: false });
   const s = new THREE.Sprite(m); s.position.copy(at); s.material.rotation = Math.random() * 6; scene.add(s);

@@ -139,6 +139,17 @@ function indicator() {
   IND.firstChild.firstChild.setAttribute("stroke", bd < 25 ? "#e05030" : "#e0a040");
 }
 
+// a ring of earth and grey smoke thrown out along the ground where it went off
+function dust(p) {
+  const hard = /stone|wood/.test(groundAt ? groundAt(p.x, p.z) || "" : "");
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * 6.283 + Math.random() * 0.5, sp = 3 + Math.random() * 4;
+    const v = new THREE.Vector3(Math.cos(a) * sp, 0.5 + Math.random() * 1.6, Math.sin(a) * sp);
+    FX.blastPuff(p.clone().add(new THREE.Vector3(Math.cos(a) * 0.4, 0.35 + Math.random() * 0.4, Math.sin(a) * 0.4)), v, 0.65 + Math.random() * 0.45, 3 + Math.random() * 2.5, hard ? 0x8c8880 : i % 3 ? 0x8f8470 : 0x7a7264);
+  }
+  FX.blastPuff(p.clone().setY(p.y + 0.8), new THREE.Vector3(0, 1.4, 0), 1.3, 5, 0x77736a);
+}
+
 export function nadeUpdate(dt) {
   CLOCK += dt; smokeUpdate(dt); indicator();
   for (let i = LIVE.length - 1; i >= 0; i--) {
@@ -177,6 +188,6 @@ export function nadeUpdate(dt) {
       // (one that isn't yours, down near you: someone shouts it)
       const me = B.player(); if (me && me.alive && !(n.by && n.by.isPlayer) && me.pos.distanceTo(p) < 12 && B.toast) B.toast("GRENADE!"); }
     if (n.t <= 0 && n.ghost) { B.scene.remove(n.g); LIVE.splice(i, 1); continue; }
-    if (n.t <= 0) { B.scene.remove(n.g); LIVE.splice(i, 1); explode(p.clone().add(new THREE.Vector3(0, 0.12, 0)), 11, 190, n.by, 0.7, true); }
+    if (n.t <= 0) { B.scene.remove(n.g); LIVE.splice(i, 1); explode(p.clone().add(new THREE.Vector3(0, 0.12, 0)), 11, 190, n.by, 0.7, true); dust(p); }
   }
 }

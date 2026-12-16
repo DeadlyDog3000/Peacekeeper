@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.149",
+  "date": "2026-12-16",
+  "title": "Dirt in the air",
+  "notes": [
+   "Grenades throw up a ring of dust and earth along the ground when they go off, instead of just a flash and a puff.",
+   "On a road or a floor it's greyer, on a field it's brown."
+  ]
+ },
+ {
   "v": "0.3.148",
   "date": "2026-12-16",
   "title": "They use smoke too",
