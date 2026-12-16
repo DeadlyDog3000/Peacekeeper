@@ -381,14 +381,14 @@ export const KINDS = {
 // threats it reports, some of them (poor intel misses most and may report what isn't there). The briefing shows the
 // intel; the battle is the truth, each threat made known on the radio when it shows itself, each one met paid extra.
 export const THREATS = {
-  drones: { name: "DRONES", radio: "DRONE OVERHEAD · GET UNDER COVER" },
-  armour: { name: "ARMOUR", radio: "ARMOUR ON THE ROAD · STAY OFF IT" },
-  heli: { name: "HELICOPTER", radio: "ENEMY HELICOPTER INBOUND · TROOPS ABOARD" },
-  snipers: { name: "SNIPERS", radio: "SNIPER · HE'S IN THE TREES" },
-  mortars: { name: "MORTARS", radio: "INCOMING · MORTARS" },
-  ambush: { name: "AMBUSH", radio: "CONTACT REAR · IT'S AN AMBUSH" },
-  reinforced: { name: "REINFORCEMENTS", radio: "MORE OF THEM COMING · A LOT MORE" },
-  mines: { name: "MINES", radio: "MINES · WATCH YOUR STEP" },
+  drones: { name: "DRONES", radio: "DRONE OVERHEAD, GET UNDER COVER!" },
+  armour: { name: "ARMOUR", radio: "ARMOUR ON THE ROAD. STAY OFF IT" },
+  heli: { name: "HELICOPTER", radio: "ENEMY HELICOPTER INBOUND, AND IT'S CARRYING TROOPS" },
+  snipers: { name: "SNIPERS", radio: "SNIPER! HE'S IN THE TREES" },
+  mortars: { name: "MORTARS", radio: "INCOMING! MORTARS" },
+  ambush: { name: "AMBUSH", radio: "CONTACT REAR, IT'S AN AMBUSH!" },
+  reinforced: { name: "REINFORCEMENTS", radio: "MORE OF THEM COMING. A LOT MORE" },
+  mines: { name: "MINES", radio: "MINES. WATCH YOUR STEP" },
 };
 export const HAZARD = 0.15;   // (each threat met: this much of the contract's pay again)
 const pickN = (arr, n) => arr.slice().sort(() => Math.random() - 0.5).slice(0, n);
@@ -440,11 +440,11 @@ export function settle({ won, banked = false, kills, heads, squadKills = 0, bonu
     .filter(l => l[1]).map(([t, n, r]) => ({ t, n, r, v: n * r }));
   if (bonus) lines.push({ t: "OBJECTIVES", v: bonus });
   if (won && order) { pay += order.pay; lines.push({ t: "CONTRACT · " + (KINDS[order.kind] || { name: "ORDERS" }).name, v: order.pay }); }
-  if (order && met) { const h = Math.round(order.pay * HAZARD * met / 50) * 50; pay += h; lines.push({ t: `HAZARD PAY · ${met} THREAT${met > 1 ? "S" : ""} MET`, v: h }); }
+  if (order && met) { const h = Math.round(order.pay * HAZARD * met / 50) * 50; pay += h; lines.push({ t: `HAZARD PAY (${met} THREAT${met > 1 ? "S" : ""} MET)`, v: h }); }
   // (killed alone, the pay is forfeit; in co-op the squad brings you home and you're paid for what you did)
   if (dead && !coop) pay = paid;
   // (a town taken on the war map: the front moves, and the men who moved it are paid for it)
-  if (won && town) { pay += TOWN_PRIZE; lines.push({ t: "TOWN TAKEN · THE FRONT MOVES", v: TOWN_PRIZE }); }
+  if (won && town) { pay += TOWN_PRIZE; lines.push({ t: "TOWN TAKEN, THE FRONT MOVES", v: TOWN_PRIZE }); }
   if (won && drones) { pay += drones; lines.push({ t: "DRONES PAID BACK", v: drones }); }
   p.money += pay - paid; p.earned += pay - paid; p.battles++; p.kills += kills; if (won) { p.won++; if (!coop) p.soloWon = (p.soloWon || 0) + 1; }
   const lvl0 = level(p), xp = XP.battle + kills * XP.kill + heads * XP.head + (won ? XP.win : 0) + (won && town ? XP.town : 0); p.xp = (p.xp || 0) + xp;

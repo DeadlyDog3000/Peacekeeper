@@ -97,7 +97,7 @@ const units = []; let player = null;
 const S = { kills: 0, heads: 0, squadKills: 0, pay: 0, shots: 0, hits: 0, t0: 0, time: 0, over: false, paused: true, wave2: false, wave3: false, started: false, armoury: false,
   sq: { mode: "follow", at: null }, hvt: null, cache: null, met: [] };
 // a threat the contract didn't (or did) speak of, made known the first time it shows itself: on the radio, and paid for
-function meet(t) { if (S.met.includes(t) || S.over) return; S.met.push(t); FX.radioSound(); toast(C.THREATS[t].radio + (ORDER.reported && !ORDER.reported.includes(t) ? " · NOT IN THE BRIEFING" : "")); }
+function meet(t) { if (S.met.includes(t) || S.over) return; S.met.push(t); FX.radioSound(); toast(C.THREATS[t].radio + (ORDER.reported && !ORDER.reported.includes(t) ? (C.THREATS[t].radio.endsWith("!") ? " " : ". ") + "THAT WASN'T IN THE BRIEFING" : "")); }
 
 // ---------------------------------------------------------------------------------------------------- loading
 const LD = { p: 0 };

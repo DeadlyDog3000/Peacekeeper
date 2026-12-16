@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.135",
+  "date": "2026-12-16",
+  "title": "The menu talks like a person too",
+  "notes": [
+   "Did the same clean-up on the menu, the war map and the radio calls. \"SNIPER · HE'S IN THE TREES\" is now \"SNIPER! HE'S IN THE TREES\".",
+   "The line under the theatre map reads as a sentence now, and so does the chat box."
+  ]
+ },
+ {
   "v": "0.3.134",
   "date": "2026-12-16",
   "title": "Lamps that light something",

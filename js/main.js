@@ -111,10 +111,10 @@ const clock = () => mode === "global" ? (GLOBAL && GLOBAL.paused && GLOBAL.pause
 const big = buildMap($("bigMap"), { big: true, onPick: p => pick(p), onHover: p => p && hoverLine(p) });
 const mini = buildMap($("miniMap"), { onHover: p => { $("miniSector").textContent = p ? hoverLine(p) : warLine(); }, onPick: p => { openMap(); pick(p); big.select(p.id); big.focus(p.id); } });
 const hoverLine = p => { const S = war(), op = S.ops[p.id], a = W.action(S, p.id);
-  return `${p.name} — ${S.own[p.id] === "ua" ? "OURS" : "THEIRS"}` + (op ? (op.kind === "assault" ? (op.phase === "hold" ? " · UNDER ATTACK, HOLDING" : " · REINFORCEMENTS NEEDED") : " · OUR ATTACK UNDER WAY") : a === "attack" ? " · CAN BE ATTACKED" : ""); };
+  return `${p.name} — ${S.own[p.id] === "ua" ? "OURS" : "THEIRS"}` + (op ? (op.kind === "assault" ? (op.phase === "hold" ? ", UNDER ATTACK AND HOLDING" : ", AND THEY NEED REINFORCEMENTS") : ", OUR ATTACK IS UNDER WAY") : a === "attack" ? ", AND WE CAN ATTACK IT" : ""); };
 const warLine = () => { const S = war(), n = Object.keys(S.ops).length;
-  return `${mode === "global" ? "GLOBAL" : "SOLO"} · WAR ${S.war || 1}` + (S.history && S.history[0] ? ` · THE LAST WON BY ${S.history[0].winner === "ukraine" ? FRONT.ours : FRONT.theirs}` : "") + (n ? ` · ${n} TOWN${n > 1 ? "S" : ""} FOUGHT FOR` : "")
-    + (mode === "global" && GLOBAL && GLOBAL.paused ? (GLOBAL.paused === "night" ? " · NIGHT AT THE FRONT: THE WAR WAITS TILL 06:00 THERE" : " · THE WAR WAITS: NO ONE ELSE IN THE THEATRE") : ""); };
+  return `${mode === "global" ? "GLOBAL" : "SOLO"} WAR ${S.war || 1}` + (S.history && S.history[0] ? ` (THE LAST ONE WON BY ${S.history[0].winner === "ukraine" ? FRONT.ours : FRONT.theirs})` : "") + (n ? `, ${n} TOWN${n > 1 ? "S" : ""} BEING FOUGHT FOR` : "") + "."
+    + (mode === "global" && GLOBAL && GLOBAL.paused ? (GLOBAL.paused === "night" ? " IT'S NIGHT AT THE FRONT, SO THE WAR WAITS TILL 06:00 THERE" : " THE WAR WAITS TILL SOMEONE ELSE IS IN THE THEATRE") : ""); };
 let drawnKey = "";
 function redraw(force) {
   const S = war(), now = clock(), key = mode + JSON.stringify(S.own) + JSON.stringify(S.ops);
@@ -144,7 +144,7 @@ function battles() {
   const keys = L.map(([id, o]) => mode + id + o.kind);
   if (box.dataset.k !== keys.join()) { box.dataset.k = keys.join();
     box.innerHTML = L.length ? L.map(([id, o]) => { const p = W.BY[id]; return `<div class="bl ${o.kind === "push" ? "atk" : "def"}" data-id="${id}"><i></i>
-        <div><b>${p.name}</b><span>${o.kind === "push" ? "OUR ATTACK" : "THEY'RE IN THE TOWN · DEFEND IT"}${sectorOf(p.sector).name !== p.name ? " · " + sectorOf(p.sector).name + " SECTOR" : ""}</span></div>
+        <div><b>${p.name}</b><span>${o.kind === "push" ? "OUR ATTACK" : "THEY'RE IN THE TOWN. DEFEND IT"}${sectorOf(p.sector).name !== p.name ? " · " + sectorOf(p.sector).name + " SECTOR" : ""}</span></div>
         <em class="n"></em><em class="t"></em><button class="go">${o.kind === "push" ? "JOIN" : "DEFEND"}</button></div>`; }).join("")
       : `<p class="bl-none">No battles under way${mode === "global" ? " anywhere on the front" : ""}. Choose a town of theirs on the line to start one.</p>`;
     for (const r of box.querySelectorAll(".bl")) { const p = W.BY[r.dataset.id];
@@ -173,7 +173,7 @@ function newGameOut(w) {
   toldNew = w.latest; document.getElementById("newGame")?.remove();
   const b = document.createElement("div"); b.id = "newGame";
   b.style.cssText = "position:fixed;right:22px;bottom:22px;max-width:min(560px,60vw);z-index:60;display:flex;gap:14px;align-items:center;padding:10px 16px;background:rgba(14,16,18,.94);border:1px solid #d9b45a;color:#f0d58c;font:600 12px/1.2 inherit;letter-spacing:.12em;box-shadow:0 6px 24px rgba(0,0,0,.5)";
-  const say = document.createElement("span"); say.textContent = `PEACEKEEPER ${w.latest} IS OUT · ` + (inBrowser ? "RELOAD THE PAGE TO PLAY IT" : "CLOSE THE GAME AND OPEN IT AGAIN TO GET IT"); b.appendChild(say);
+  const say = document.createElement("span"); say.textContent = `PEACEKEEPER ${w.latest} IS OUT. ` + (inBrowser ? "RELOAD THE PAGE TO PLAY IT" : "CLOSE THE GAME AND OPEN IT AGAIN TO GET IT"); b.appendChild(say);
   const btn = (t, f) => { const e = document.createElement("button"); e.textContent = t; e.style.cssText = "background:none;border:1px solid rgba(240,213,140,.5);color:inherit;font:inherit;letter-spacing:inherit;padding:5px 10px;cursor:pointer"; e.onclick = f; b.appendChild(e); };
   if (inBrowser) btn("RELOAD", () => location.reload());
   btn("×", () => b.remove());
@@ -206,7 +206,7 @@ function pick(p, quiet) {
     a === "attack" ? ms + "The town goes gray until the battle's won or lost; win, and the line moves. " :
     S.own[p.id] === "ua" ? "Ours. Nothing to fight for here now. " : "Theirs, behind their line: take the towns between first. ") + sec.text;
   const btn = $("deploy");
-  btn.textContent = { defend: "DEFEND " + p.name, join: "JOIN THE ATTACK", attack: "ATTACK " + p.name, holding: "GARRISON HOLDING · " + mmss(left) }[a] || "NOTHING TO FIGHT FOR";
+  btn.textContent = { defend: "DEFEND " + p.name, join: "JOIN THE ATTACK", attack: "ATTACK " + p.name, holding: "GARRISON HOLDING: " + mmss(left) }[a] || "NOTHING TO FIGHT FOR";
   btn.disabled = !a || a === "holding";
   btn.classList.toggle("red", a === "defend");
 }
@@ -236,7 +236,7 @@ let coopCode = null, coopRoom = null;
 const carry = q => { const v = new URLSearchParams(location.search).get("pkserver"); if (v) q.set("pkserver", v); if (new URLSearchParams(location.search).has("mute")) q.set("mute", ""); };
 const go = q => { location.href = "battle.html?" + q.toString().replace(/mute=(&|$)/, "mute$1"); };
 $("coopHost").onclick = () => { coopCode = coopCode ? null : newCode(); $("coopHost").textContent = coopCode ? "STOP HOSTING" : "HOST CO-OP";
-  $("coopMsg").innerHTML = coopCode ? `ROOM CODE <b>${coopCode}</b> · GIVE IT TO YOUR SQUAD, THEN DEPLOY` : ""; };
+  $("coopMsg").innerHTML = coopCode ? `ROOM CODE <b>${coopCode}</b>. GIVE IT TO YOUR SQUAD, THEN DEPLOY` : ""; };
 function joinRoom(code, extra = {}, msg = "WAITING FOR THE HOST TO DEPLOY…") {
   if (coopRoom) coopRoom.close();
   const tryIt = () => { $("coopMsg").textContent = msg; toast(msg);
@@ -311,7 +311,7 @@ function quick(S = war(), now = clock()) {
   el.disabled = !best; el.classList.toggle("def", !!best && W.action(S, best.id) === "defend");
   if (!best) { $("qgHead").textContent = "NEXT BATTLE"; $("qgName").textContent = "NOTHING TO FIGHT FOR"; $("qgSub").textContent = ""; return; }
   const a = W.action(S, best.id), op = S.ops[best.id], sec = sectorOf(best.sector).name;
-  $("qgHead").textContent = NEW ? (n => `YOUR FIRST BATTLES: ${n} EASY ONE${n === 1 ? "" : "S"} LEFT`)(3 - (C.load().battles || 0)) : a === "defend" ? "THEY'RE IN THE TOWN · DEFEND IT" : a === "join" ? "OUR ATTACK · UNDER WAY" : "NEXT BATTLE";
+  $("qgHead").textContent = NEW ? (n => `YOUR FIRST BATTLES: ${n} EASY ONE${n === 1 ? "" : "S"} LEFT`)(3 - (C.load().battles || 0)) : a === "defend" ? "THEY'RE IN THE TOWN. DEFEND IT" : a === "join" ? "OUR ATTACK · UNDER WAY" : "NEXT BATTLE";
   $("qgName").textContent = (a === "attack" ? "ATTACK " : a === "defend" ? "DEFEND " : "JOIN · ") + best.name;
   $("qgSub").textContent = [sec !== best.name ? sec + " SECTOR" : "", NEW ? "SOLO, AND EASIER" : mode === "global" ? (op ? `${op.players || 0}/${op.slots || 4} IN` : "CO-OP") : "SOLO", op ? ((t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`)(Math.max(0, Math.round((op.end - now) / 1000)))) + " LEFT" : ""].filter(Boolean).join(" · ");
 }
@@ -348,7 +348,7 @@ function alerts() {
     }
     // (a call stays up twenty seconds, not until it's dismissed: the war map's ACTIVE BATTLES keeps it after that)
     if (Date.now() - c.dataset.t > 20000 && !c.matches(":hover")) { gone.add(k); c.remove(); continue; }
-    const t = (op.phase === "hold" ? "THE GARRISON IS HOLDING · " : "FALLS IN ") + mmss(Math.max(0, left)), em = c.querySelector("em");
+    const t = (op.phase === "hold" ? "THE GARRISON IS HOLDING: " : "FALLS IN ") + mmss(Math.max(0, left)), em = c.querySelector("em");
     if (em.textContent !== t) em.textContent = t;
   }
 }
@@ -376,7 +376,7 @@ function loadoutUI() {
   const card = k => document.querySelector(`.lo-call[data-go="${k}"]`), set = (k, img, b) => { const c = card(k); c.querySelector("img").src = img; c.querySelector("b").textContent = b; };
   set("primary", gunIcon(guns, lo.primary, lo.pAtt, 360, 130), C.WEAPONS[lo.primary].name);
   set("secondary", gunIcon(guns, lo.secondary, lo.sAtt, 220, 130), C.WEAPONS[lo.secondary].name);
-  { const k = lo.special || "rpg7"; set("special", gunIcon(guns, k, lo.special ? lo.xAtt || C.defaultAtt(k) : C.defaultAtt(k), 360, 130), lo.special ? C.WEAPONS[k].name : "NONE · THE RPG-7 GOES HERE"); card("special").querySelector("img").style.opacity = lo.special ? "" : "0.35"; }
+  { const k = lo.special || "rpg7"; set("special", gunIcon(guns, k, lo.special ? lo.xAtt || C.defaultAtt(k) : C.defaultAtt(k), 360, 130), lo.special ? C.WEAPONS[k].name : "NONE YET. THE RPG-7 GOES HERE"); card("special").querySelector("img").style.opacity = lo.special ? "" : "0.35"; }
   set("equipment", gearIcon("vest", lo.gear.vest, S.kit.camo), `${C.GEAR.helmet[lo.gear.helmet].name} · ${C.GEAR.vest[lo.gear.vest].name}`);
   set("radio", gearIcon("radio", lo.gear.radio, S.kit.camo), `${lo.orders.length} / ${C.radioSlots(lo)} ORDERS`);
   set("pack", gearIcon("pack", lo.gear.pack, S.kit.camo), `${C.GEAR.pack[lo.gear.pack].name}`);
@@ -459,7 +459,7 @@ if (location.protocol === "app:") setTimeout(async () => {
   let st = null; try { st = await (await fetch("/__app/status", { cache: "no-store" })).json(); } catch { return; }
   if (!st || !st.version || !st.needCode) return;
   const box = document.createElement("div"); box.id = "appUpdate";
-  box.innerHTML = `<b>PEACEKEEPER IS IN OPEN BETA</b><p>DOWNLOAD THE APP ONCE MORE · NO CODE NEEDED · AFTER THAT IT UPDATES ITSELF</p><div><button data-get>GET THE NEW APP</button><button data-x>LATER</button></div>`;
+  box.innerHTML = `<b>PEACEKEEPER IS IN OPEN BETA</b><p>DOWNLOAD THE APP ONE MORE TIME (NO CODE NEEDED). AFTER THAT IT UPDATES ITSELF</p><div><button data-get>GET THE NEW APP</button><button data-x>LATER</button></div>`;
   box.querySelector("[data-get]").onclick = () => window.open("https://deadlydog3000.github.io/deadlydog-productions/peacekeeper.html#play", "_blank");
   box.querySelector("[data-x]").onclick = () => box.remove(); document.body.appendChild(box);
 }, 9000);
@@ -504,7 +504,7 @@ async function openUpdates() {
   function drawChat(j) {
     const log = $("chLog"), L = LB.L, down = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
     const line = c => `<p class="${c.c === L.me ? "mine" : ""}"><b>${esc(c.n)}</b>${esc(c.m)}</p>`;
-    if (j && j.line) log.insertAdjacentHTML("beforeend", line(j.line)); else log.innerHTML = L.chat.length ? L.chat.map(line).join("") : `<p class="sys">NOTHING SAID YET · SAY HELLO</p>`;
+    if (j && j.line) log.insertAdjacentHTML("beforeend", line(j.line)); else log.innerHTML = L.chat.length ? L.chat.map(line).join("") : `<p class="sys">NOBODY'S SAID ANYTHING YET. SAY HELLO</p>`;
     while (log.children.length > 80) log.firstChild.remove();
     if (down || !j || !j.line) log.scrollTop = log.scrollHeight;
     $("chOnline").textContent = L.online ? `● ${L.online} ON` : "";
