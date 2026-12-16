@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { room } from "../net.js";
 import { defaultAtt } from "../arms.js";
 import * as V from "./voice.js";
-import { myDrone, droneProxy, squadDroneList, threatList, threatProxy } from "./threats.js";
+import { myDrone, droneProxy, squadDroneList, threatList, threatProxy, blastFelt } from "./threats.js";
 import { myVehicles, proxyVehicle, rideSeat, ownVehicle, rideHook, vehicleName } from "./drive.js";
 import { height } from "./world.js";
 import { ghostNade, popSmoke } from "./nade.js";
@@ -359,7 +359,7 @@ let MYVER = null, lastSnap = 0, heardGap = false;
 const SND_MG = { snd: "m1917", vol: 1.2, suppressed: false }, SND_SVD = { snd: "svd", vol: 1.1, suppressed: false };
 function playFx(e) {
   if (!Array.isArray(e) || typeof e[0] !== "string") return; const F = X.FX, V3 = i => new THREE.Vector3(+e[i] || 0, +e[i + 1] || 0, +e[i + 2] || 0);
-  if (e[0] === "b") { const p = V3(1), size = Math.min(3, +e[4] || 1); F.blast(p, size, !!e[5]); F.boomSound(p, size);
+  if (e[0] === "b") { const p = V3(1), size = Math.min(3, +e[4] || 1); F.blast(p, size, !!e[5]); F.boomSound(p, size); blastFelt(p, size);
     const cam = X.camera && X.camera(); if (cam && X.VIEW) X.VIEW.shake = Math.max(X.VIEW.shake || 0, 2.2 * size * Math.max(0, 1 - cam.position.distanceTo(p) / (60 * size))); }
   else if (e[0] === "w") F.whistleSound(V3(1), 2);
   else if (e[0] === "g") { const a = V3(1), b = V3(4), dir = b.clone().sub(a).normalize();

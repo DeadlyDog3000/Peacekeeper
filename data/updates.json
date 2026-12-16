@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.170",
+  "date": "2026-12-16",
+  "title": "Co-op blasts hit home",
+  "notes": [
+   "In co-op, a blast set off on your friend's side (their grenade, a shell aimed at them) now rings your ears and shakes the enemy near it, same as your own."
+  ]
+ },
+ {
   "v": "0.3.169",
   "date": "2026-12-16",
   "title": "They run from yours too",
