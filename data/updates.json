@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.148",
+  "date": "2026-12-16",
+  "title": "They use smoke too",
+  "notes": [
+   "Some of them carry smoke now. Hurt one badly and he might throw it between you before he pulls back.",
+   "You can still fire into it. You just won't see what you hit."
+  ]
+ },
+ {
   "v": "0.3.147",
   "date": "2026-12-16",
   "title": "Where's the grenade?",

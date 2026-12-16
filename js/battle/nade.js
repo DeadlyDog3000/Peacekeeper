@@ -57,7 +57,8 @@ export function throwNade(kind = "frag") {
 }
 
 // one of theirs, thrown by u at a spot: on an arc that comes down there, give or take (worse the further it is)
-export function enemyNade(u, spot) {
+export function enemyNade(u, spot, kind = "frag") {
+  const smoke = kind === "smoke";
   if (!B || LIVE.length > 12) return false;
   const from = u.pos.clone().add(new THREE.Vector3(0, 1.7, 0)), miss = 1.2 + from.distanceTo(spot) * 0.07, a = Math.random() * 6.283, r0 = Math.sqrt(Math.random()) * miss;
   const to = spot.clone().add(new THREE.Vector3(Math.cos(a) * r0, 0, Math.sin(a) * r0)), flat = to.clone().sub(from).setY(0), D = flat.length(), h = to.y - from.y;
@@ -67,9 +68,9 @@ export function enemyNade(u, spot) {
   const sp = Math.min(19, Math.sqrt(9.8 * D * D / den)), v = flat.normalize().multiplyScalar(sp * Math.cos(th)).add(new THREE.Vector3(0, sp * Math.sin(th), 0));
   // (not from under a roof, nor into a wall in front of him: indoors he keeps it)
   if (B.cast(from, new THREE.Vector3(0, 1, 0), 3.5, u, false).point || B.cast(from, v.clone().normalize(), 5, u, false).point) return false;
-  const g = body(); g.position.copy(from); B.scene.add(g);
-  LIVE.push({ g, v, t: FUSE, by: u, rest: false, warned: false, kind: "frag" }); FX.nadeSound("throw", from, 0.7);
-  const q = x => Math.round(x * 100) / 100; FX.sendFx(["n", q(from.x), q(from.y), q(from.z), q(v.x), q(v.y), q(v.z), 0]);
+  const g = body(kind); g.position.copy(from); B.scene.add(g);
+  LIVE.push({ g, v, t: smoke ? FUSE_SMOKE + 1.2 : FUSE, by: u, rest: false, warned: smoke, kind }); FX.nadeSound("throw", from, 0.7);
+  const q = x => Math.round(x * 100) / 100; FX.sendFx(["n", q(from.x), q(from.y), q(from.z), q(v.x), q(v.y), q(v.z), smoke ? 1 : 0]);
   return true;
 }
 // someone else's, in co-op: only to be seen, it does nothing when its time's up (their game makes the blast, or the smoke)

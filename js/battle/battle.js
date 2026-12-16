@@ -685,6 +685,9 @@ function think(u, dt) {
       const foeEye = T ? eyeOf(T) : A.lastSeen ? A.lastSeen.clone().setY(A.lastSeen.y + 1.5) : null, pick = foeEye ? bestCover(u, opts, foeEye, !!A.exposedPick) : null;
       if (A.bad && S.time - A.badT < 40) opts = opts.filter(c => !A.bad.some(q => q.distanceTo(c.p) < 1.5));
       A.goal = pick ? pick.p.clone() : A.exposedPick ? null : opts.length ? opts[Math.floor(Math.random() * opts.length)].p.clone() : null; if (A.goal) { A.post = A.goal.clone(); A.pickAt = S.time; A.peekAt = null; A.duck = null; A.peekGo = null; } A.exposedPick = false;
+      // (badly hit and getting out, he may put smoke down between him and whoever's shooting at him)
+      if (A.goal && hurtBad && T && u.team === "red" && !GUEST && !u.unarmed) { if (A.smokeCan === undefined) A.smokeCan = Math.random() < (BEGIN ? 0.15 : 0.35) ? 1 : 0;
+        const dT = T.pos.distanceTo(u.pos); if (A.smokeCan && dT > 10 && dT < 70 && enemyNade(u, u.pos.clone().lerp(T.pos, Math.min(0.5, 7 / dT)), "smoke")) A.smokeCan = 0; }
       // (the second wave comes straight on toward the fight)
       if (!A.goal && S.wave2 && u.pos.z > 60) A.goal = (A.heard || player.pos).clone().lerp(u.pos, 0.6);
       // (men landed to attack — off a helicopter — push on at the squad by bounds when there's no cover near to go to,
