@@ -1,5 +1,6 @@
 // PEACEKEEPER — the main menu: tabs, the War Map card and the whole war map, loadout and options.
 import { startSoldier, setCamo, setHelmet, setShadows, setFov, S, soldierGuns, boneScreen, setGear, setPrimary, frameFull, setSquad, frameSquad, soldierRenderer } from "./soldier.js";
+import * as KEYS from "./keys.js";
 import * as C from "./campaign.js";
 import { gunIcon, openGunsmith } from "./gunsmith.js";
 import { openGear, gearIcon } from "./gearui.js";
@@ -431,6 +432,18 @@ window.__music = { renderMusic };
   try { const v = +localStorage.getItem("peacekeeper.sens"); if (v >= 20 && v <= 300) m.value = v; } catch {}
   f.addEventListener("input", e => { setFov(+e.target.value); try { localStorage.setItem("peacekeeper.fov", e.target.value); } catch {} });
   m.addEventListener("input", e => { try { localStorage.setItem("peacekeeper.sens", e.target.value); } catch {} });
+  // (the keys: a row for each, click it and press the new one; Escape leaves it as it was)
+  { const box = $("optKeys"), btn = $("optKeysBtn"); let waiting = null;
+    const draw = () => { const b = KEYS.load();
+      box.innerHTML = KEYS.ACTIONS.map(([d, n]) => `<div class="setting">${n}<button type="button" class="keyBtn" data-k="${d}">${KEYS.label(KEYS.bound(b, d))}</button></div>`).join("")
+        + `<div class="keyNote"><span>CLICK ONE, THEN PRESS THE KEY YOU WANT. ESC LEAVES IT.</span><button type="button" class="keyBtn" data-reset>RESET ALL</button></div>`; };
+    btn.onclick = () => { box.hidden = !box.hidden; btn.textContent = box.hidden ? "CHANGE ›" : "DONE ‹"; if (!box.hidden) draw(); };
+    box.addEventListener("click", e => { const t = e.target.closest("button"); if (!t) return;
+      if (t.dataset.reset !== undefined) { KEYS.save({}); waiting = null; draw(); return; }
+      if (waiting) waiting.classList.remove("wait"); waiting = t; t.classList.add("wait"); t.textContent = "PRESS A KEY"; });
+    addEventListener("keydown", e => { if (!waiting) return; e.preventDefault(); e.stopImmediatePropagation(); const d = waiting.dataset.k; waiting = null;
+      if (e.code !== "Escape" && !KEYS.FIXED.has(e.code) && e.code) { const b = KEYS.load(); KEYS.assign(b, d, e.code); KEYS.save(b); }
+      draw(); }, true); }
   const iv = $("optInv"); try { iv.value = localStorage.getItem("peacekeeper.invert") === "1" ? "1" : "0"; } catch {}
   iv.addEventListener("change", () => { try { localStorage.setItem("peacekeeper.invert", iv.value); } catch {} }); }
 

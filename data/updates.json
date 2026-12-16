@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.116",
+  "date": "2026-12-15",
+  "title": "Change your keys",
+  "notes": [
+   "OPTIONS has a KEYS list now, so you can put any action on any key. Click one and press the key you want. If another action already had that key, the two swap.",
+   "Good news for AZERTY keyboards: set ZQSD and you're done. The pause screen shows your own keys too."
+  ]
+ },
+ {
   "v": "0.3.115",
   "date": "2026-12-15",
   "title": "Invert mouse",
