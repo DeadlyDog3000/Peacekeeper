@@ -2312,8 +2312,17 @@ async function camp(stat, place, cloth) {
     solid(x, z, 0.12, 0.12, h, 0, "metal"); }
   // (and odds and ends: pallets of water, crates, a wheelbarrow of sand, coils of wire by the walls)
   for (const [x, z, r] of [[C.x0 + 14, B.z - 6, 0.2], [C.x0 + 14, B.z - 34, -0.3], [B.x - 6, C.z0 + 6.2, 0.1], [B.x + 8, B.z - 15, 0.5]]) await place("wooden_military_crate", x, z, r, 1, { box: [0.62, 0.26, 0.46] });
-  for (const [x, z] of [[C.x0 + 13.5, B.z - 20], [B.x + 3.5, C.z0 + 6]]) { const g = grp(x, z, rng() * 3); add(g, new THREE.BoxGeometry(1.2, 0.14, 1.0), M.wood, 0, 0.07, 0);
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) add(g, new THREE.CylinderGeometry(0.09, 0.09, 0.32, 8), M.white, -0.45 + i * 0.18, 0.3, -0.3 + j * 0.2); solid(x, z, 0.6, 0.5, 0.5, 0, "wood"); }
+  // (a pallet of bottled water: the pallet's boards and blocks, cases of bottles in their shrink-wrap, three layers, the
+  // top one short a few cases where somebody's been at it)
+  const wm = waterMats();
+  for (const [x, z] of [[C.x0 + 13.5, B.z - 20], [B.x + 3.5, C.z0 + 6]]) { const g = grp(x, z, rng() * 3);
+    for (const k of [-0.45, 0, 0.45]) add(g, new THREE.BoxGeometry(1.2, 0.09, 0.1), M.wood, 0, 0.045, k);
+    for (let i = 0; i < 7; i++) add(g, new THREE.BoxGeometry(0.12, 0.022, 1.0), M.wood, -0.54 + i * 0.18, 0.1, 0);
+    const take = Math.floor(rng() * 4);
+    for (let L = 0; L < 3; L++) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { if (L === 2 && i * 3 + j < take) continue;
+      add(g, new THREE.BoxGeometry(0.385, 0.25, 0.32), wm.side, -0.39 + i * 0.39, 0.236 + L * 0.252, -0.33 + j * 0.33);
+      if (L === 2 || (L === 1 && i * 3 + j < take)) { const tp = new THREE.PlaneGeometry(0.38, 0.315); tp.rotateX(-Math.PI / 2); add(g, tp, wm.top, -0.39 + i * 0.39, 0.363 + L * 0.252, -0.33 + j * 0.33); } }
+    solid(x, z, 0.6, 0.5, 0.9, 0, "wood"); }
   // the razor wire along the walls: one coil, stretched out, its loops leaning back and forth over each other the way a
   // concertina opens, on angle-iron pickets, the ground under it followed
   const wire = new THREE.MeshStandardMaterial({ color: 0x8b8e89, roughness: 0.35, metalness: 0.85 });
@@ -2324,6 +2333,21 @@ async function camp(stat, place, cloth) {
     for (let s = 1.6; s < L - 1; s += 3.2) { const px = ax + ux * s, pz = az + uz * s; add(stat, new THREE.BoxGeometry(0.04, 1.05, 0.04), M.steel, px, y(px, pz) + 0.5, pz, Math.atan2(ux, uz) + 0.785); } };
   coil(C.x0 + 1, C.z0 - 1.4, C.x1 - 1, C.z0 - 1.4);
   coil(C.x0 - 1.4, C.z0 + 1, C.x0 - 1.4, C.z1 - 1);
+}
+// a case of bottled water through its shrink-wrap: the sides show the bottles' blue labels and their shoulders, the top
+// their caps in rows, the plastic's shine left to the material
+function waterMats() {
+  if (TRIM.water) return TRIM.water;
+  const side = document.createElement("canvas"); side.width = 128; side.height = 64; let c = side.getContext("2d");
+  c.fillStyle = "#c9d4d6"; c.fillRect(0, 0, 128, 64);
+  for (let i = 0; i < 4; i++) { const x0 = i * 32 + 2; c.fillStyle = "#e4ecee"; c.fillRect(x0, 4, 28, 60); c.fillStyle = "#2a64a8"; c.fillRect(x0, 26, 28, 16); c.fillStyle = "#f0f4f6"; c.fillRect(x0 + 6, 31, 16, 3);
+    c.fillStyle = "rgba(255,255,255,.55)"; c.fillRect(x0 + 4, 6, 3, 56); c.fillStyle = "rgba(0,0,0,.12)"; c.fillRect(x0 + 26, 4, 2, 60); }
+  const top = document.createElement("canvas"); top.width = 128; top.height = 128; c = top.getContext("2d");
+  c.fillStyle = "#c2cdd0"; c.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const cx = 16 + i * 32, cy = 22 + j * 42; c.fillStyle = "#dfe8ea"; c.beginPath(); c.arc(cx, cy, 14, 0, 7); c.fill(); c.fillStyle = "#1f4f8a"; c.beginPath(); c.arc(cx, cy, 6, 0, 7); c.fill(); }
+  const mk = cv => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.22, metalness: 0.05, envMapIntensity: 1.4 }); };
+  const s = mk(side), t = mk(top);
+  return TRIM.water = { side: s, top: t };
 }
 // a sheet of corrugated metal, for roofs and the containers' sides (`ribs` closer and taller for a container)
 function corrugated(ribs) {
