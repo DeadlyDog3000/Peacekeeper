@@ -33,7 +33,7 @@ import { click as clickUI } from "../clicks.js";
 import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera, orderSquadDrone } from "./threats.js";
 import { initNade, throwNade, nadePin, nadeUpdate, enemyNade, smokeBlocks, nadeNear, NADE } from "./nade.js";
 import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, raiseAlarm } from "./intel.js";
-import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
+import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, ridingNow, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
 import * as MI from "./missions.js";
 import * as DO from "./doors.js";
@@ -1001,7 +1001,7 @@ function controls() {
     if (e.code === "KeyQ" && !IN.aim) VIEW.side = -1; if (e.code === "KeyE" && !IN.aim) VIEW.side = 1;
     if (e.code === "Digit1") switchTo(0); if (e.code === "Digit2") switchTo(1);
     if (e.code === "Digit3") { if (player.arms[2]) switchTo(2); else toast("NO SPECIAL WEAPON ON YOU. GRAB THE RPG-7 AT THE ARMOURY"); }
-    if ((e.code === "Digit4" || e.code === "Digit5") && !e.repeat && !driving() && player.alive && !pilotActive() && !NH.code) { const smoke = e.code === "Digit5";
+    if ((e.code === "Digit4" || e.code === "Digit5") && !e.repeat && !driving() && !ridingNow() && player.alive && !pilotActive() && !NH.code) { const smoke = e.code === "Digit5";
       if ((smoke ? NADE.smoke : NADE.left) > 0) nadeHoldStart(e.code);
       else toast(smoke ? "NO SMOKE LEFT. THE ARMOURY HAS MORE" : "NO GRENADES LEFT. THE ARMOURY HAS MORE, OR YOU GET TWO WHEN YOU REDEPLOY"); }
     if (e.code === "KeyB") { const a = player.arm, m = a.st.modes; if (m.length > 1) { a.mode = m[(m.indexOf(a.mode) + 1) % m.length]; FX.clickSound("empty"); updateHud(); } }

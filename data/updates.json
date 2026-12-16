@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.166",
+  "date": "2026-12-16",
+  "title": "No grenades from the back seat",
+  "notes": [
+   "Riding in a friend's vehicle you can't throw grenades or smoke any more. They were coming out inside the cab. Get out first."
+  ]
+ },
+ {
   "v": "0.3.165",
   "date": "2026-12-16",
   "title": "A near miss still counts",

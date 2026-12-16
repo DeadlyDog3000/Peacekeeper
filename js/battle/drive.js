@@ -101,6 +101,8 @@ export function rideSeat(k, m, i) {
 export const ownVehicle = k => { const v = DV[k]; return v && v.alive && v.m ? v : null; };
 // (coop.js: whether this player rides with someone, what F offers, and F)
 let RH = null; export const rideHook = h => { RH = h; };
+// (in a seat of another player's vehicle)
+export const ridingNow = () => !!(RH && RH.riding());
 export const vehicleName = k => k === "heli" ? "BLACK HAWK" : k === "bird" ? "LITTLE BIRD" : k === "tank" ? "TANK" : CAR[k] ? CAR[k].name : "VEHICLE";
 // a stand-in for another player's vehicle: the same model as his, and its engine heard
 export function proxyVehicle(k) {
