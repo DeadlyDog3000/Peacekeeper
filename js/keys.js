@@ -9,7 +9,7 @@ export const ACTIONS = [
   ["KeyF", "USE · OPEN · GET IN"], ["KeyG", "KICK A DOOR · CHANGE SEAT"], ["KeyQ", "LEAN LEFT"], ["KeyE", "LEAN RIGHT"],
   ["KeyV", "OTHER SHOULDER"], ["Digit1", "RIFLE"], ["Digit2", "PISTOL"], ["Digit3", "SPECIAL WEAPON"], ["KeyB", "FIRE MODE"],
   ["KeyZ", "OTHER SIGHT"], ["KeyL", "WEAPON LIGHT"], ["Tab", "ORDERS · FIRST AID"], ["KeyM", "MAP"], ["KeyU", "FLY AN FPV"],
-  ["KeyN", "RECON DRONE"], ["KeyK", "SQUAD'S DRONE AT WHAT YOU AIM AT"], ["KeyJ", "JUMP · FAST-ROPE FROM THE HELICOPTER"],
+  ["KeyN", "RECON DRONE"], ["KeyK", "SQUAD'S DRONE AT WHAT YOU AIM AT"], ["KeyH", "MARK A SPOT"], ["KeyJ", "JUMP · FAST-ROPE FROM THE HELICOPTER"],
   ["KeyT", "TALK (CO-OP)"], ["BracketLeft", "RADIO ON / OFF (CO-OP)"],
 ];
 // (keys never moved: Escape pauses and cancels, Enter's the chat, the system's own)

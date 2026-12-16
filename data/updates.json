@@ -1,5 +1,16 @@
 [
  {
+  "v": "0.3.128",
+  "date": "2026-12-16",
+  "title": "Marking spots",
+  "notes": [
+   "Press H (or click the middle mouse button) to put a mark where you're looking. It shows how far away it is and stays for ten seconds.",
+   "If you're looking at an enemy when you do it, the mark goes red and says CONTACT.",
+   "In co-op everyone sees your marks with your callsign on them. Way easier than \"he's by the... the blue house, no, the other one\".",
+   "You can move it to another key in OPTIONS like the rest."
+  ]
+ },
+ {
   "v": "0.3.127",
   "date": "2026-12-16",
   "title": "Windsock",

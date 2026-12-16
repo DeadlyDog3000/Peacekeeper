@@ -124,6 +124,9 @@ export function initCoop(ctx) {
      .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.tagName || u.name} HAS LEFT`); drop(j.from); V.gone(j.from); })
      // (a guest's line of chat: shown here, and passed on to everyone with his name)
      .on("chat", j => { const u = remotes[j.from], m = cleanChat(j.m); if (!m) return; const n = (u && (u.tagName || u.name)) || "GUEST"; X.chat(n, m); R.send({ t: "chat", n, m, s: j.from }); })
+     // (a guest's mark: shown here, and passed on to everyone with his name)
+     .on("ping", j => { const u = remotes[j.from], p = Array.isArray(j.p) ? j.p.slice(0, 3).map(Number) : null; if (!u || !p || !p.every(Number.isFinite)) return;
+        const n = u.tagName || u.name || "GUEST"; if (X.ping) X.ping(n, p, !!j.k); R.send({ t: "ping", n, p, k: j.k ? 1 : 0, s: j.from }); })
      .on("me", j => { let u = remotes[j.from]; if (!u) return;
         // (back from the base: a new man for him, his old body left where it fell; told his new id)
         if (j.a && !u.alive && j.re) { const i = j.from, at = new THREE.Vector3(j.p[0], j.p[1], j.p[2]), n = new X.Unit(u.lookT || X.guestT, "blue", u.tagName || u.name, at, j.y || 0); n.lookT = u.lookT; n.lookK = u.lookK;
@@ -141,6 +144,7 @@ export function initCoop(ctx) {
   } else {
     R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || "")) || (j.kind !== undefined && (j.kind === "defend") !== X.defend)) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point, j.kind); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName(), v: MYVER, lk: packLook(myLook()) }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); versions("THE HOST", j.ver); })
      .on("chat", j => { if (j.s === mySeat) return; const m = cleanChat(j.m); if (m) X.chat(clean(j.n) || "PLAYER", m); })
+     .on("ping", j => { if (j.s === mySeat || !Array.isArray(j.p)) return; if (X.ping) X.ping(clean(j.n) || "PLAYER", j.p.slice(0, 3).map(Number), !!j.k); })
      .on("names", j => { for (const [n, nm, lk] of j.m || []) { if (n === selfId) continue; const c = clean(nm); tagNames.set(n, c); const u = byId.get(n); if (u) u.tagName = u.name = c; if (unpackLook(lk)) { tagLooks.set(n, lk); if (u) wear(u, lk); } } })
      .on("snap", snap)
      .on("self", j => { if (j.to === undefined || j.to === mySeat) selfId = j.self; })
@@ -280,6 +284,9 @@ export function sendChat(text) {
   if (role === "host") R.send({ t: "chat", n: myName(), m, s: -1 }); else R.send({ t: "chat", m });
   X.chat(myName(), m, true); return true;
 }
+// a mark of yours, to everyone
+export function sendPing(p, k) { if (!role || !R) return; const m = { t: "ping", p: [f2(p.x), f2(p.y), f2(p.z)], k: k ? 1 : 0 };
+  if (role === "host") R.send({ ...m, n: myName(), s: -1 }); else R.send(m); }
 export const talk = on => { if (role) V.ptt(on); };
 export const talking = () => V.isTalking();
 // [ : the radio on or off (voice.js)

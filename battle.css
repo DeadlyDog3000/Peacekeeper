@@ -48,6 +48,13 @@ body.battle { background: #0c0d0e; cursor: default; }
 #hp i { display: block; height: 100%; width: 100%; background: var(--accent); box-shadow: 0 0 8px rgba(255,255,255,.5); transition: width .2s; }
 #hp.low i { background: #ff6a5a; box-shadow: 0 0 10px rgba(255,80,60,.7); }
 
+.pingMark { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 4px;
+  font: 600 11px/1 system-ui, sans-serif; letter-spacing: .14em; color: #f3e2a2; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.8); white-space: nowrap; }
+.pingMark i { width: 12px; height: 12px; transform: rotate(45deg); border: 2px solid #e8c454; background: rgba(232,196,84,.25); box-shadow: 0 0 0 1px rgba(0,0,0,.45); order: 2; }
+.pingMark span { order: 1; }
+.pingMark.foe { color: #ffb4a6; } .pingMark.foe i { border-color: #ff5a46; background: rgba(255,90,70,.3); }
+.pingMark.new i { animation: pingIn .45s ease-out; }
+@keyframes pingIn { from { transform: rotate(45deg) scale(2.6); opacity: 0; } to { transform: rotate(45deg) scale(1); opacity: 1; } }
 #cross { --s: 16px; --l: 9px; --w: 2px; position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 /* the ticks plain white, no outline; each one's gap, length and thickness eased, so aiming draws the cross in small
    (and the spread opening and closing as you fire and move is smooth, not a jump a frame) */

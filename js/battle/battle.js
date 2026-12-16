@@ -37,7 +37,8 @@ import { stepFlags } from "./flagcloth.js";
 import * as MI from "./missions.js";
 import * as DO from "./doors.js";
 import * as CO from "./callouts.js";
-import { coopRespawn } from "./coop.js";
+import { coopRespawn, sendPing } from "./coop.js";
+import { initPing, placePing, pingUpdate, showPing } from "./ping.js";
 import { initCoop, sendUse, coopRide, coopUpdate, coopShot, guestHit, hurtRemote, creditRemote, coopEnd, sendChat, talk, talking, guestCount, hadGuests, radioOn, toggleRadio } from "./coop.js";
 import { postResult, battleBeating } from "../net.js";
 battleBeating();
@@ -165,9 +166,10 @@ async function start() {
   // (the lobby told where you are: a friend sees you're in a battle, and, hosting or in one, its room to join)
   LB.connect({ where: "battle", room: COOP ? COOP.code : null, point: Q.get("point") || "", town: Q.get("name") || "" });
   if (COOP) setTimeout(() => { radioTag(); const st = document.createElement("style"); st.textContent = "body:has(#pause.on) #radioTag { opacity: 0 !important; }"; document.head.appendChild(st); }, 0);
+  initPing({ camera: () => camera, player: () => player, cast, units, FX, toast, S });
   if (COOP) initCoop({ VIEW, role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, lookT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate, mission: () => MI.net(`${MISSION.name} · ${VILLAGE}`), takeMission: MI.take, useMission: MI.use,
     sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
-    layout: TH.layout, seed: TH.seed, chat: chatLine, point: Q.get("point") || "", defend: DEFENDING,
+    layout: TH.layout, seed: TH.seed, chat: chatLine, ping: showPing, point: Q.get("point") || "", defend: DEFENDING,
     goto: (sector, name, lay, seed, point, kind) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); if (lay) { q.set("lay", lay); q.set("seed", seed); } if (point) q.set("point", point); else if (point === "") q.delete("point"); if (kind) q.set("kind", kind); else if (kind === "") q.delete("kind"); location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
     credit: head => { S.kills++; player.kills = (player.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); } });
   await rackGuns();
@@ -386,6 +388,8 @@ function animate(u, f, s, run, lowered = false) {
 // ---------------------------------------------------------------------------------------------------- bullets
 const _ray = new THREE.Ray(), _hit = new THREE.Vector3(), _box = new THREE.Box3();
 // what a line from `o` along `d` meets first within `max` metres: a wall, the ground, or a man (skip: who fired)
+// a mark where you're looking (ping.js), and to everyone else in the battle
+function markSpot() { const m = placePing(); if (m && COOP) sendPing(m.p, m.k); }
 function cast(o, d, max, skip, withUnits = true) {
   let best = { t: max, kind: null, point: null, normal: new THREE.Vector3(0, 1, 0), unit: null, head: false };
   _ray.set(o, d);
@@ -953,6 +957,7 @@ function controls() {
     if (e.code === "KeyM" && !e.repeat) toggleMap();
     if (e.code === "KeyN" && !driving() && !e.repeat) callRecon();
     if (e.code === "KeyK" && !driving() && !e.repeat && !GUEST) orderSquadDrone();
+    if (e.code === "KeyH" && !e.repeat && !driving()) markSpot();
     // (squad orders and first aid: the TAB wheel only)
   });
   addEventListener("keyup", e => { if (e.code === "KeyT" && COOP) { talk(false); $("talk").classList.remove("on"); } IN.keys[e.code] = false;
@@ -960,7 +965,7 @@ function controls() {
     if (e.code === "Tab" && WH.on && WH.t0 && performance.now() - WH.t0 > 280) { WH.t0 = 0; WH.release(); return; } if (e.code === "KeyC" && IN.proneT) { clearTimeout(IN.proneT); IN.proneT = null; IN.cTap && IN.cTap(); } });
   cv.addEventListener("mousedown", e => { if (S.paused || S.over || S.armoury || CH.on) return; if (document.pointerLockElement !== cv) { cv.requestPointerLock(); return; }
     if (WH.on) { if (e.button === 0) WH.click(); if (e.button === 2) WH.back(); return; }
-    if (e.button === 0) { IN.fire = true; IN.pull = true; } if (e.button === 2) IN.aim = true; FX.startAudio(); });
+    if (e.button === 0) { IN.fire = true; IN.pull = true; } if (e.button === 2) IN.aim = true; if (e.button === 1) { e.preventDefault(); if (!driving()) markSpot(); } FX.startAudio(); });
   addEventListener("mouseup", e => { if (e.button === 0) IN.fire = false; if (e.button === 2) IN.aim = false; });
   cv.addEventListener("contextmenu", e => e.preventDefault());
   addEventListener("mousemove", e => { if (document.pointerLockElement !== cv || CH.on) return; if (WH.on) { WH.move(e.movementX, e.movementY); return; } IN.dx += e.movementX; IN.dy += e.movementY; });
@@ -1410,7 +1415,7 @@ function frame() {
   const run = COOP ? (GUEST || (S.started && (guestCount() > 0 || (!S.paused && !S.armoury)))) : !S.paused && !S.armoury;
   if (run) {
     S.time += dt; if (S.sq.fireT > 0) S.sq.fireT -= dt;
-    driveUpdate(dt, IN); clearStep(dt); coopUpdate(dt); stepFlags(dt); intelUpdate(dt); navFrame();
+    driveUpdate(dt, IN); clearStep(dt); coopUpdate(dt); pingUpdate(dt); stepFlags(dt); intelUpdate(dt); navFrame();
     playerUpdate(dt); coopRide();   // (after the player has moved: a rider sat back in his seat)
     for (const u of units) {
       u.cool = Math.max(0, u.cool - dt); u.bloom = Math.max(0, u.bloom - dt * (u.isPlayer && !IN.fire ? 0.08 : 0.04));
