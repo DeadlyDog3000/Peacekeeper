@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.117",
+  "date": "2026-12-15",
+  "title": "Wording",
+  "notes": [
+   "Rewrote a bunch of the in-battle messages (dying, the radio, charges, empty packs) so they read like someone talking to you, not a printout."
+  ]
+ },
+ {
   "v": "0.3.116",
   "date": "2026-12-15",
   "title": "Change your keys",

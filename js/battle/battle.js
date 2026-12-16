@@ -80,7 +80,7 @@ if (BEGIN) { ORDER.hostiles = Math.max(5, Math.round((ORDER.hostiles || 14 + ORD
 // (cut off: every town round it is ours, so nothing gets through to them — no lorries, no tank, no helicopter)
 const CUT = Q.get("cut") === "1" && !GUEST && Q.get("kind") !== "defend";
 if (CUT) { ORDER.threats = (ORDER.threats || []).filter(t => t !== "armour" && t !== "heli" && t !== "reinforced"); ORDER.tanks = 0; ORDER.helis = 0;
-  setTimeout(() => toast("THEY'RE CUT OFF · NO REINFORCEMENTS, ARMOUR OR HELICOPTERS CAN REACH THEM"), 4000);
+  setTimeout(() => toast("THEY'RE CUT OFF. NO REINFORCEMENTS, NO ARMOUR, NO HELICOPTERS ARE GETTING THROUGH"), 4000);
 }
 // (a town you hold: the base is in its streets, and there's no taking it first)
 const MISSION = DEFENDING && ORDER.kind === "defend" ? { ...C.KINDS.defend, name: "HOLD THE TOWN", text: "The town is ours, the base in its streets. Hold it: they're coming from the north and round the sides, and more behind them." } : C.KINDS[ORDER.kind];
@@ -528,7 +528,7 @@ function downed() {
     document.body.appendChild(el); }
   const left = units.filter(u => u.team === "red" && u.alive && !u.captive).length;
   el.innerHTML = `<div><div style="font-size:44px;font-weight:600;color:#e9e3d6">KILLED IN ACTION</div>
-    <div style="margin:10px 0 4px;font-size:13px;opacity:.8">THE BATTLE GOES ON · ${left} HOSTILE${left === 1 ? "" : "S"} LEFT · WHAT YOU'VE DONE STAYS DONE</div>
+    <div style="margin:10px 0 4px;font-size:13px;opacity:.8">THE BATTLE GOES ON WITHOUT YOU FOR NOW. ${left} HOSTILE${left === 1 ? "" : "S"} LEFT, AND EVERYTHING YOU DID STILL COUNTS</div>
     <div style="margin:16px 0 22px;font-size:15px">REDEPLOYING AT THE BASE IN <b id="downedT">${REDEPLOY}</b></div>
     <button id="downedGo" style="font:inherit;font-size:13px;letter-spacing:.2em;padding:10px 18px;margin:0 6px;background:#e9e6df;color:#0b0c0d;border:0;cursor:pointer">REDEPLOY NOW</button>
     <button id="downedQuit" style="font:inherit;font-size:13px;letter-spacing:.2em;padding:10px 18px;margin:0 6px;background:transparent;color:#e9e6df;border:1px solid rgba(255,255,255,.35);cursor:pointer">LEAVE THE BATTLE</button></div>`;
@@ -823,7 +823,7 @@ function squadHeading() {
 // orders to the squad: Z follow me, L move there, T assault there (by bounds), H hold where you are
 function order(mode) {
   const mates = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && !u.escort && !u.captive && u.alive); if (!mates.length) return;
-  if (!LOADOUT.orders.includes(mode)) { toast(`${C.ORDERS[mode].name} · NOT ON YOUR RADIO`); return; }
+  if (!LOADOUT.orders.includes(mode)) { toast(`YOUR RADIO CAN'T SEND "${C.ORDERS[mode].name}"`); return; }
   // (suppressing: they stay where they are and fire at the place for eight seconds)
   if (mode === "suppress") { S.sq.fireAt = crosshairPoint(); S.sq.fireT = 8; S.loud = true; toast("PUTTING ROUNDS ON IT. KEEP THEIR HEADS DOWN"); FX.clickSound("empty"); return; }
   let flank = null;
@@ -899,15 +899,15 @@ function wheelNodes() {
   const mates = units.filter(u => u.team === "blue" && !u.isPlayer && !u.crew && !u.escort && !u.captive && u.alive).length;
   const orders = Object.keys(C.ORDERS).map(k => { const o = C.ORDERS[k];
     return { label: o.name, short: o.name.replace(" THERE", "").replace(" ME", ""), desc: o.desc, icon: ICON[k],
-      off: !mates ? "NO ONE LEFT TO ORDER" : !LOADOUT.orders.includes(k) ? "NOT ON YOUR RADIO · THE BARRACKS SELL IT" : null, act: () => order(k) }; });
+      off: !mates ? "NO ONE LEFT TO ORDER" : !LOADOUT.orders.includes(k) ? "YOUR RADIO CAN'T DO THAT. THE BARRACKS SELL ONE THAT CAN" : null, act: () => order(k) }; });
   orders.push({ label: "CLEAR THE HOUSES", short: "CLEAR", desc: "The squad goes through the buildings one by one, clearing each.", icon: ICON.assault, off: !mates ? "NO ONE LEFT TO ORDER" : null, act: () => clearVillage() });
   // (looking at one of your men close by and hurt: the first aid is his, from your pack)
   const who = woundedMate();
   const heal = [
     { label: "BANDAGE", desc: who ? `Patches ${who.name} up a little. Two and a half seconds.` : "Stops the bleeding. Two and a half seconds.", note: MED.bandage + " IN THE PACK", icon: ICON.bandage,
-      off: !MED.bandage ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("bandage", who) },
+      off: !MED.bandage ? "NONE LEFT IN YOUR PACK. THE ARMOURY HAS MORE" : null, act: () => treat("bandage", who) },
     { label: "FIELD DRESSING", short: "DRESSING", desc: who ? `Dresses ${who.name}'s wounds. Four and a half seconds.` : "Heals a wound and stops the bleeding. Four and a half seconds.", note: MED.dressing + " IN THE PACK", icon: ICON.dressing,
-      off: !MED.dressing ? "NONE IN THE PACK · THE ARMOURY HAS THEM" : null, act: () => treat("dressing", who) } ];
+      off: !MED.dressing ? "NONE LEFT IN YOUR PACK. THE ARMOURY HAS MORE" : null, act: () => treat("dressing", who) } ];
   return [
     { label: "SQUAD ORDERS", short: "SQUAD", desc: mates ? `${mates} m${mates > 1 ? "en" : "an"} under your command` : "Your squad is gone", icon: ICON.squad, kids: () => orders },
     who ? { label: "TREAT " + who.name, short: "TREAT", desc: `${who.name} · ${Math.round(who.hp)}% · ${MED.bandage} bandage${MED.bandage === 1 ? "" : "s"} · ${MED.dressing} dressing${MED.dressing === 1 ? "" : "s"}`, icon: ICON.heal, kids: () => heal }
@@ -924,7 +924,7 @@ function controls() {
     if (CH.on) { if (e.code === "Enter") { e.preventDefault(); chatClose(true); } else if (e.code === "Escape") { e.preventDefault(); chatClose(false); } return; }
     if (COOP && e.code === "Enter" && !S.paused && !S.over && !S.armoury) { e.preventDefault(); chatOpen(); return; }
     if (COOP && e.code === "KeyT" && !e.repeat && !S.paused) { talk(true); $("talk").textContent = radioOn() ? "● TALKING · ON THE RADIO" : "● TALKING · NEARBY"; $("talk").classList.add("on"); return; }
-    if (COOP && e.code === "BracketLeft" && !e.repeat && !S.paused) { const on = toggleRadio(); radioTag(); toast(on ? "RADIO ON · T TALKS TO EVERYONE ON THE RADIO" : "RADIO OFF · T TALKS ONLY TO THOSE NEAR YOU");
+    if (COOP && e.code === "BracketLeft" && !e.repeat && !S.paused) { const on = toggleRadio(); radioTag(); toast(on ? "RADIO ON. HOLD T AND EVERYONE ON IT HEARS YOU" : "RADIO OFF. T ONLY REACHES PEOPLE NEAR YOU");
       if ($("talk").classList.contains("on")) $("talk").textContent = on ? "● TALKING · ON THE RADIO" : "● TALKING · NEARBY"; return; }
     if (e.code === "Tab") { e.preventDefault(); if (!e.repeat && !S.paused && !S.over && !S.armoury && player.alive && (!driving() || airDrop())) { if (WH.on) WH.close(); else { WH.open(wheelNodes()); WH.t0 = performance.now(); IN.fire = false; IN.aim = false; } } return; }
     // (in the armoury or at the vehicle tablet: F, tapped, closes it — as Escape does)
@@ -942,7 +942,7 @@ function controls() {
     // (Q and E: the camera over the left or the right shoulder; aiming, they lean instead)
     if (e.code === "KeyQ" && !IN.aim) VIEW.side = -1; if (e.code === "KeyE" && !IN.aim) VIEW.side = 1;
     if (e.code === "Digit1") switchTo(0); if (e.code === "Digit2") switchTo(1);
-    if (e.code === "Digit3") { if (player.arms[2]) switchTo(2); else toast("NO SPECIAL WEAPON · CARRY THE RPG-7 FROM THE ARMOURY"); }
+    if (e.code === "Digit3") { if (player.arms[2]) switchTo(2); else toast("NO SPECIAL WEAPON ON YOU. GRAB THE RPG-7 AT THE ARMOURY"); }
     if (e.code === "KeyB") { const a = player.arm, m = a.st.modes; if (m.length > 1) { a.mode = m[(m.indexOf(a.mode) + 1) % m.length]; FX.clickSound("empty"); updateHud(); } }
     if (e.code === "KeyF" && !e.repeat && !nearCache() && !MI.missionHere()) { if (doorFirst()) DO.use(player); else startHold(); }
     if (e.code === "KeyG" && !e.repeat && !driving() && player.alive) DO.kick(player);
@@ -1077,7 +1077,7 @@ function updateHealing(u, dt) {
   if (at(h.kind === "bandage" ? 0.78 : 0.84)) FX.healSound(h.kind === "bandage" ? "tape" : "velcro", ear, 1.1);
   // (treating one of your men: he must stay alive and within reach, or it stops — the packet back in your pack)
   if (h.who && (!h.who.alive || h.who.pos.distanceTo(u.pos) > MATE_REACH + 1)) { h.who.ai.treated = false; u.healing = null; C.place(PRO.pack, { kind: h.kind }); C.save();
-    toast(h.who.alive ? `TOO FAR FROM ${h.who.name} · STOPPED` : `${h.who.name} IS GONE`); $("healing").classList.remove("on"); updateHud(); return; }
+    toast(h.who.alive ? `${h.who.name} GOT TOO FAR AWAY, SO YOU STOPPED` : `${h.who.name} IS GONE`); $("healing").classList.remove("on"); updateHud(); return; }
   if (h.t >= h.dur && h.who) { const m = h.who; m.ai.treated = false; m.hp = Math.min(100, m.hp + (h.kind === "bandage" ? 20 : 55)); u.healing = null;
     toast(`${m.name} · ${h.kind === "bandage" ? "PATCHED UP" : "WOUNDS DRESSED"} · ${Math.round(m.hp)}%`); updateHud(); return; }
   if (h.t >= h.dur) { u.bleed = 0; u.hp = Math.min(100, u.hp + (h.kind === "bandage" ? 10 : 45)); u.healing = null; toast(h.kind === "bandage" ? "BLEEDING STOPPED" : "WOUND DRESSED"); updateHud(); }
@@ -1360,7 +1360,7 @@ function plant(u, dt) {
   const K = S.cache; if (!K || K.gone) return;
   if (K.fuse) { K.fuse -= dt; if (K.fuse <= 0) blowCache(); return; }
   if (nearCache() && IN.keys.KeyF && !busyFor(u)) { K.hold += dt; $("healBar").style.width = Math.min(100, K.hold / 3 * 100) + "%"; $("healing").classList.add("on"); $("healLabel").textContent = "SETTING THE CHARGE";
-    if (K.hold >= 3) { K.fuse = 10; K.hold = 0; $("healing").classList.remove("on"); toast("CHARGE SET · TEN SECONDS · GET CLEAR"); FX.clickSound("reload"); } }
+    if (K.hold >= 3) { K.fuse = 10; K.hold = 0; $("healing").classList.remove("on"); toast("CHARGE SET. TEN SECONDS, GET CLEAR!"); FX.clickSound("reload"); } }
   else if (K.hold) { K.hold = 0; if (!u.healing) $("healing").classList.remove("on"); }
 }
 const busyFor = u => !!(u.healing || u.switching || u.reload > 0);
@@ -1620,7 +1620,7 @@ function end(won) {
       <div class="ep-stats">${stats.map(([k, v, u], i) => `<div style="animation-delay:${0.7 + i * 0.12}s"><b data-n="${v}">0</b><em>${u}</em><span>${k}</span></div>`).join("")}</div>
       <div class="ep-cols">
         <div class="ep-pay"><h2>PAY</h2>${ledger}
-          <div class="lg tot ${res.forfeit ? "void" : ""}" style="animation-delay:${tDelay}s"><span>${res.forfeit ? "FORFEIT · ONLY THE KILLS WERE PAID" : "TOTAL"}</span><i></i><b data-n="${res.pay}" data-d="${tDelay}">$0</b></div>
+          <div class="lg tot ${res.forfeit ? "void" : ""}" style="animation-delay:${tDelay}s"><span>${res.forfeit ? "LEFT EARLY: KILLS ONLY" : "TOTAL"}</span><i></i><b data-n="${res.pay}" data-d="${tDelay}">$0</b></div>
           <div class="ep-bal" style="animation-delay:${tDelay + 0.3}s">FUNDS NOW <b>${fmt(res.money)}</b></div>
           <div class="ep-bal ep-xp ${res.up ? "up" : ""}" style="animation-delay:${tDelay + 0.5}s">+${(res.xp || 0).toLocaleString("en-US")} EXP · <b>${res.up ? "LEVEL UP · " : ""}LEVEL ${res.level}</b>${res.up ? " · NEW GUNS AND VEHICLES AT THEIR PRICE" : ""}</div></div>
         <div class="ep-roll"><h2>SQUAD</h2>${roll}</div>
