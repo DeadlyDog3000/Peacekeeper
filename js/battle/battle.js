@@ -107,7 +107,7 @@ const TIPS = ["Cover first, shooting second. Out in the open you're the first th
   "Your squad follows you and shoots what they see. Don't leave them behind.", "Short bursts. The first round goes where you aim. The fifth goes where it likes.", "They're in the houses. Take them one at a time.",
   "With a suppressor they can't hear you past about thirty metres. They still hear the bullets land.", "Bleeding? A bandage stops it. A field dressing stops it and patches you up, but takes longer.",
   "The armoury back at base refills your ammo, bandages, dressings, drones and grenades.", "Scroll the mouse wheel to go first person.", "The gold mark on the compass shows where you need to go.",
-  "4 throws a grenade. Count to three in your head and get your head down.", "Pinned in the open? 5 throws smoke. They can't shoot what they can't see.",
+  "4 throws a grenade. Count to three in your head and get your head down.", "Pinned in the open? 5 throws smoke. They can't shoot what they can't see.", "Out of grenades? The ones you put down might still have theirs. Walk over them.", "A grenade doesn't have to hit anyone. Land it close and they keep their heads down while you move.", "Ears ringing? That one was close. Get behind something till it clears.",
   "If he saw you go behind that wall, he might put a grenade over it. Don't stay put.", "H marks a spot for everyone. Mark a man and the squad goes for him first."];
 $("ldTip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 
