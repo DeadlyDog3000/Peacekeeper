@@ -107,6 +107,7 @@ export async function loadOperatorAssets(onStep = () => {}) {
   onStep("LOADING OPERATORS");
   const [gltf, guns] = await Promise.all([loader.loadAsync("models/soldier_base.glb"), loadGuns(loader, Object.keys(WEAPONS))]);
   A = { loader, gltf, guns, templates: {}, gloves: {} };
+  for (const c of gltf.animations) if (LOOPS.includes(c.name)) seamless(c);
   return A;
 }
 
@@ -267,6 +268,23 @@ export function glovesFor(gun) {
     }
   }
   return (A.gloves[gun] = out);
+}
+
+// the looping clips closed up, so each time round (every five seconds, standing) the legs don't give a small jerk:
+// their keys moved to start at nought, and the last sixth of each track eased onto its first key
+const LOOPS = ["Idle", "Walk", "Run", "Strafe", "Crouch", "CrouchWalk"];
+const SHIFTED = new Set();
+function seamless(clip) {
+  // (its keys start a frame in, at 0.042 s: for the frame or two after each loop the mixer held a pose that wasn't the
+  //  first key, the thighs out by most of a degree and back. Started at nought, the loop goes straight from last to first)
+  const t0 = Math.min(...clip.tracks.map(t => t.times[0])); if (t0 > 0) { const done = SHIFTED; for (const t of clip.tracks) if (!done.has(t.times)) { done.add(t.times); for (let i = 0; i < t.times.length; i++) t.times[i] -= t0; } clip.resetDuration(); }   // (tracks, and clips, share their arrays of times: each moved once)
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), dq = new THREE.Quaternion(), id = new THREE.Quaternion(), w = new THREE.Quaternion();
+  for (const tr of clip.tracks) { const n = tr.times.length, sz = tr.getValueSize(), V = tr.values; if (n < 4) continue;
+    const k = Math.max(3, Math.round(n / 6)), i0 = n - k;
+    if (sz === 4) { qa.fromArray(V, 0); qb.fromArray(V, (n - 1) * 4); if (qa.dot(qb) < 0) qa.set(-qa.x, -qa.y, -qa.z, -qa.w); dq.copy(qa).multiply(qb.invert());
+      for (let i = i0; i < n; i++) { const t = (i - i0 + 1) / k, e = t * t * (3 - 2 * t); w.copy(id).slerp(dq, e); qb.fromArray(V, i * 4); w.multiply(qb); w.toArray(V, i * 4); } }
+    else { const D = []; for (let j = 0; j < sz; j++) D[j] = V[j] - V[(n - 1) * sz + j];
+      for (let i = i0; i < n; i++) { const t = (i - i0 + 1) / k, e = t * t * (3 - 2 * t); for (let j = 0; j < sz; j++) V[i * sz + j] += D[j] * e; } } }
 }
 
 // ---------------------------------------------------------------------------------------------------- a man

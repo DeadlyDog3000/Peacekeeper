@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.131",
+  "date": "2026-12-16",
+  "title": "The twitch, found",
+  "notes": [
+   "Found the wobble-twitch. Every time an animation looped, the legs and hips snapped to a slightly wrong pose for a frame or two and back.",
+   "Standing still that was every five seconds. Walking or running it was every single stride, which is why the soldiers looked jittery on the move.",
+   "The loops join up cleanly now, for you, your squad and the enemy."
+  ]
+ },
+ {
   "v": "0.3.130",
   "date": "2026-12-16",
   "title": "Marks on the compass",
