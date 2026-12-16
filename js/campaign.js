@@ -44,6 +44,8 @@ export const level = (p = load()) => levelOf(xpNow(p));
 export const BEGINNER = {
   recruit: { name: "RECRUIT", foes: 0.55, hurt: 0.5, aim: 1.9, react: 1.7, int: 1 },
   beginner: { name: "BEGINNER", foes: 0.75, hurt: 0.72, aim: 1.4, react: 1.3, int: 2 } };
+// (a battle at a beginner level is for beginners: a friend who's won this many on his own can't come into it)
+export const BEGIN_CAP = 5;
 export const soloLevelSet = () => { try { return localStorage.getItem("peacekeeper.soloLevel") || "auto"; } catch { return "auto"; } };
 export function soloLevel(p = load()) { const set = soloLevelSet();
   if (set === "normal") return null; if (BEGINNER[set]) return BEGINNER[set];
@@ -202,6 +204,8 @@ export function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && (s.v === 1 || s.v === 2)) P = s; } catch {}
   if (!P) P = fresh();
   // (experience: from before levels, what the battles fought and won would have given)
+  // (battles won on your own, no one else in it: before it was counted, every win)
+  if (P.soloWon == null) P.soloWon = P.won || 0;
   if (P.xp == null) P.xp = (P.battles || 0) * XP.battle + (P.won || 0) * XP.win + (P.kills || 0) * XP.kill;
   // (a first-version save: its one loadout and pack become the first of the loadouts)
   if (P.v === 1) { const lo = P.loadout; lo.name = "LOADOUT 1"; lo.gear = { helmet: "ach", vest: "rig", pack: "patrol", radio: "hand" }; lo.orders = ["follow", "hold"]; lo.pack = P.pack;
@@ -442,7 +446,7 @@ export function settle({ won, banked = false, kills, heads, squadKills = 0, bonu
   // (a town taken on the war map: the front moves, and the men who moved it are paid for it)
   if (won && town) { pay += TOWN_PRIZE; lines.push({ t: "TOWN TAKEN · THE FRONT MOVES", v: TOWN_PRIZE }); }
   if (won && drones) { pay += drones; lines.push({ t: "DRONES PAID BACK", v: drones }); }
-  p.money += pay - paid; p.earned += pay - paid; p.battles++; p.kills += kills; if (won) p.won++;
+  p.money += pay - paid; p.earned += pay - paid; p.battles++; p.kills += kills; if (won) { p.won++; if (!coop) p.soloWon = (p.soloWon || 0) + 1; }
   const lvl0 = level(p), xp = XP.battle + kills * XP.kill + heads * XP.head + (won ? XP.win : 0) + (won && town ? XP.town : 0); p.xp = (p.xp || 0) + xp;
   for (const s of squad) { const m = p.squad.find(x => x.id === s.id); if (!m) continue; m.battles++; m.kills += s.kills || 0; }
   const lost = squad.filter(s => !s.alive).map(s => s.id);

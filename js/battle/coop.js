@@ -119,7 +119,10 @@ export function initCoop(ctx) {
      .on("join", j => { const i = j.from; drop(i); everJoined = true; const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
         const u = new X.Unit(X.guestT, "blue", "GUEST " + (i + 1), at, p.yaw); u.remote = true; u.seat = i; u.net = { p: at.clone(), yaw: p.yaw, pitch: 0 }; remotes[i] = u; id(u);
         R.send({ t: "hello", to: i, ver: MYVER, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed, point: X.point || "", kind: X.defend ? "defend" : "" }); namesT = 0; V.peer(i); })
-     .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return; const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (unpackLook(j.lk)) { looks.set(j.from, j.lk); wear(u, j.lk); } if (first) X.toast(`${n} HAS JOINED`);
+     .on("name", j => { const u = remotes[j.from]; if (!u) return; const n = clean(j.n); if (!n) return;
+        // (a beginner's battle, and he's won too many on his own: sent back, and told why)
+        if (X.tooGood && X.tooGood(+j.w || 0)) { const lv = X.level || "BEGINNER"; R.send({ t: "nope", to: j.from, why: `THIS IS A ${lv} BATTLE, FOR NEW PLAYERS. YOU'VE WON TOO MANY ON YOUR OWN TO JOIN IT` });
+          X.toast(`${n} CAN'T JOIN: THIS IS A ${lv} BATTLE`); drop(j.from); V.gone(j.from); return; } const first = !u.tagName; u.tagName = u.name = n; namesT = 0; if (unpackLook(j.lk)) { looks.set(j.from, j.lk); wear(u, j.lk); } if (first) X.toast(`${n} HAS JOINED`);
         if (first) versions(n, j.v); })
      .on("leave", j => { const u = remotes[j.from]; if (u) X.toast(`${u.tagName || u.name} HAS LEFT`); drop(j.from); V.gone(j.from); })
      // (a guest's line of chat: shown here, and passed on to everyone with his name)
@@ -142,8 +145,9 @@ export function initCoop(ctx) {
      .on("use", j => { const u = remotes[j.from]; if (u && u.alive && X.useMission) X.useMission(+j.i | 0, u.pos); })
      .on("error", j => X.toast(j.why));
   } else {
-    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || "")) || (j.kind !== undefined && (j.kind === "defend") !== X.defend)) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point, j.kind); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName(), v: MYVER, lk: packLook(myLook()) }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); versions("THE HOST", j.ver); })
+    R.on("hello", j => { if ((j.sector && j.sector !== X.sectorId) || (j.lay && (j.lay !== X.layout || j.seed !== X.seed)) || (j.point !== undefined && j.point !== (X.point || "")) || (j.kind !== undefined && (j.kind === "defend") !== X.defend)) return X.goto(j.sector || X.sectorId, j.name || X.name, j.lay, j.seed, j.point, j.kind); selfId = j.self; mySeat = j.to; V.setSeat(j.to); V.guestReady(); R.send({ t: "name", n: myName(), v: MYVER, lk: packLook(myLook()), w: X.wins ? X.wins() : 0 }); X.toast("IN THE FIELD WITH THE HOST'S SQUAD"); versions("THE HOST", j.ver); })
      .on("chat", j => { if (j.s === mySeat) return; const m = cleanChat(j.m); if (m) X.chat(clean(j.n) || "PLAYER", m); })
+     .on("nope", j => { if (j.to !== undefined && j.to !== mySeat) return; X.toast(String(j.why || "YOU CAN'T JOIN THIS BATTLE").slice(0, 140)); setTimeout(X.leave, 4500); })
      .on("ping", j => { if (j.s === mySeat || !Array.isArray(j.p)) return; if (X.ping) X.ping(clean(j.n) || "PLAYER", j.p.slice(0, 3).map(Number), !!j.k); })
      .on("names", j => { for (const [n, nm, lk] of j.m || []) { if (n === selfId) continue; const c = clean(nm); tagNames.set(n, c); const u = byId.get(n); if (u) u.tagName = u.name = c; if (unpackLook(lk)) { tagLooks.set(n, lk); if (u) wear(u, lk); } } })
      .on("snap", snap)
