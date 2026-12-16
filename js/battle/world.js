@@ -2268,9 +2268,16 @@ async function camp(stat, place, cloth) {
   for (const [x, z, r] of [[C.x0 + 14, B.z - 6, 0.2], [C.x0 + 14, B.z - 34, -0.3], [B.x - 6, C.z0 + 6.2, 0.1], [B.x + 8, B.z - 15, 0.5]]) await place("wooden_military_crate", x, z, r, 1, { box: [0.62, 0.26, 0.46] });
   for (const [x, z] of [[C.x0 + 13.5, B.z - 20], [B.x + 3.5, C.z0 + 6]]) { const g = grp(x, z, rng() * 3); add(g, new THREE.BoxGeometry(1.2, 0.14, 1.0), M.wood, 0, 0.07, 0);
     for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) add(g, new THREE.CylinderGeometry(0.09, 0.09, 0.32, 8), M.white, -0.45 + i * 0.18, 0.3, -0.3 + j * 0.2); solid(x, z, 0.6, 0.5, 0.5, 0, "wood"); }
-  const wire = new THREE.MeshStandardMaterial({ color: 0x5c5f5a, roughness: 0.5, metalness: 0.7, wireframe: true });
-  for (let x = C.x0 + 1; x < C.x1 - 1; x += 3.2) add(stat, new THREE.TorusGeometry(0.42, 0.2, 5, 10), wire, x, y(x, C.z0 - 1.4) + 0.42, C.z0 - 1.4);
-  for (let z = C.z0 + 1; z < C.z1 - 1; z += 3.2) add(stat, new THREE.TorusGeometry(0.42, 0.2, 5, 10), wire, C.x0 - 1.4, y(C.x0 - 1.4, z) + 0.42, z, Math.PI / 2);
+  // the razor wire along the walls: one coil, stretched out, its loops leaning back and forth over each other the way a
+  // concertina opens, on angle-iron pickets, the ground under it followed
+  const wire = new THREE.MeshStandardMaterial({ color: 0x8b8e89, roughness: 0.35, metalness: 0.85 });
+  const coil = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, r = 0.42, pitch = 0.26, turns = Math.floor(L / pitch);
+    const cv = new THREE.Curve(); cv.getPoint = (t, o = new THREE.Vector3()) => { const th = t * turns * Math.PI * 2, k = Math.floor(t * turns), rr = r * (1 + 0.05 * Math.sin(k * 2.3));
+      const s = t * L + 0.16 * Math.sin(th), px = ax + ux * s - uz * rr * Math.cos(th), pz = az + uz * s + ux * rr * Math.cos(th); return o.set(px, y(px, pz) + rr + rr * Math.sin(th) + 0.02, pz); };
+    const tg = new THREE.TubeGeometry(cv, turns * 16, 0.011, 3, false); tg.userData.whole = true; stat.add(new THREE.Mesh(tg, wire));
+    for (let s = 1.6; s < L - 1; s += 3.2) { const px = ax + ux * s, pz = az + uz * s; add(stat, new THREE.BoxGeometry(0.04, 1.05, 0.04), M.steel, px, y(px, pz) + 0.5, pz, Math.atan2(ux, uz) + 0.785); } };
+  coil(C.x0 + 1, C.z0 - 1.4, C.x1 - 1, C.z0 - 1.4);
+  coil(C.x0 - 1.4, C.z0 + 1, C.x0 - 1.4, C.z1 - 1);
 }
 // a sheet of corrugated metal, for roofs and the containers' sides (`ribs` closer and taller for a container)
 function corrugated(ribs) {
@@ -2297,7 +2304,7 @@ const LOD = { bags: [], trees: [], near: [] }, SQ = 36;
 const THIN = new Map();
 function thinned(g) {
   if (THIN.has(g)) return THIN.get(g); let out = g; const tris = (g.index ? g.index.count : g.attributes.position.count) / 3;
-  if (THIN.ok && tris > 1500 && g.index) try { const P = g.attributes.position, A = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { A[i * 3] = P.getX(i); A[i * 3 + 1] = P.getY(i); A[i * 3 + 2] = P.getZ(i); }
+  if (THIN.ok && tris > 1500 && g.index && !g.userData.whole) try { const P = g.attributes.position, A = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { A[i * 3] = P.getX(i); A[i * 3 + 1] = P.getY(i); A[i * 3 + 2] = P.getZ(i); }
     if (!g.boundingSphere) g.computeBoundingSphere(); const [I] = MeshoptSimplifier.simplify(Uint32Array.from(g.index.array), A, 3, Math.floor(g.index.count * (GFX.low ? 0.15 : 0.28) / 3) * 3, 0.006);
     out = new THREE.BufferGeometry(); for (const k in g.attributes) out.setAttribute(k, g.attributes[k]); out.setIndex(new THREE.BufferAttribute(I, 1)); } catch (e) { console.warn("a prop that wouldn't thin", e); }
   THIN.set(g, out); return out;
