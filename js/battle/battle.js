@@ -574,6 +574,7 @@ const visible = (u, o) => { const e = u.eye, c = o.chest;
   if ((e.z - BELT) * (c.z - BELT) < 0) { const t = (BELT - e.z) / (c.z - e.z), x = e.x + (c.x - e.x) * t; if (Math.abs(x - roadX(BELT)) > 4) return false; }
   if (smokeBlocks(e, c)) return false;
   const d = c.clone().sub(e), dist = d.length(); d.normalize(); const h = cast(e, d, dist, u, false); return !h.point; };
+const _blind = new THREE.Vector3();
 function think(u, dt) {
   const A = u.ai, enemies = u.unarmed ? [] : units.filter(o => o.alive && o.team !== u.team && !o.captive && (!o.aboard || o.isPlayer));
   if (u.team === "blue" && !u.unarmed) for (const T of TARGETS) if (T.alive && T.air && T.team !== "blue") enemies.push(T);
@@ -753,7 +754,12 @@ function think(u, dt) {
     const c = S.sq.fireAt, to = c.clone().sub(u.eye), want = Math.atan2(to.x, to.z); turnTo(u, want, dt * 6); u.pitch = Math.atan2(to.y, Math.hypot(to.x, to.z));
     if (u.mag <= 0 && u.reload <= 0) { u.reload = u.gun.reload + 0.2; u.op.reload(u.reload); FX.reloadSound(u.pos, u.gun.kind, u.reload); CO.say(u, "reload", 0.6); }
     A.gap -= dt; if (A.gap <= 0 && u.cool <= 0 && Math.abs(angDiff(u.yaw, want)) < 0.15 && fire(u, c.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 1.2, (Math.random() - 0.5) * 3)), 0.02)) { if (Math.random() < 0.3) A.gap = 0.4 + Math.random() * 0.6; }
-  } else if (A.foe && A.foe.alive && A.lastSeen && S.time - A.foeT < 8) { const to = A.lastSeen.clone().sub(u.pos); turnTo(u, Math.atan2(to.x, to.z), dt * 6); u.pitch *= 0.95; }
+  } else if (A.foe && A.foe.alive && A.lastSeen && S.time - A.foeT < 8) { const to = A.lastSeen.clone().sub(u.pos), want = Math.atan2(to.x, to.z); turnTo(u, want, dt * 6); u.pitch *= 0.95;
+    // (he lost you into smoke: bursts into it where you were, blind — the smoke hides you, it doesn't stop a round)
+    if (u.team === "red" && !u.unarmed && smokeBlocks(u.eye, _blind.copy(A.lastSeen).setY(A.lastSeen.y + 1.2))) {
+      if (u.mag <= 0 && u.reload <= 0) { u.reload = u.gun.reload + 0.2; u.op.reload(u.reload); FX.reloadSound(u.pos, u.gun.kind, u.reload); }
+      A.gap -= dt; if (A.gap <= 0 && u.cool <= 0 && Math.abs(angDiff(u.yaw, want)) < 0.2 && fire(u, A.lastSeen.clone().add(new THREE.Vector3((Math.random() - 0.5) * 5, 0.4 + Math.random() * 1.3, (Math.random() - 0.5) * 5)), 0.035))
+        A.gap = Math.random() < 0.22 ? 0.9 + Math.random() * 1.6 : 0.09 + Math.random() * 0.06; } }
   else { u.pitch *= 0.95; }
 }
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };

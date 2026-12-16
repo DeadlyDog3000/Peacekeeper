@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.145",
+  "date": "2026-12-16",
+  "title": "Shooting into the smoke",
+  "notes": [
+   "If they lose you into a smoke screen they don't just stand there anymore. They fire blind bursts into it where they last saw you.",
+   "Smoke hides you, it doesn't stop bullets. Keep moving through it."
+  ]
+ },
+ {
   "v": "0.3.144",
   "date": "2026-12-16",
   "title": "Turning tail",
