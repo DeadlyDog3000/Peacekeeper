@@ -1497,7 +1497,7 @@ function frame() {
   if (window.__cam) { camera.position.copy(window.__cam.p); camera.lookAt(window.__cam.t); camera.fov = window.__cam.fov || 40; camera.near = 0.02; camera.updateProjectionMatrix(); player.op.hideHead = false; }
   if (Q.get("cam") === "over" && player) { camera.position.set(player.pos.x + 30, player.pos.y + 40, player.pos.z - 30); camera.lookAt(player.pos); }
   if (window.__camHook) window.__camHook(camera);
-  FX.updateFx(dt); nadeUpdate(dt); updateDaylight(dt); flatLights(night());
+  FX.shade(1 - 0.8 * night()); FX.updateFx(dt); nadeUpdate(dt); updateDaylight(dt); flatLights(night());
   for (const m of [scene.userData.grassMat, scene.userData.leafMat]) if (m && m.userData.sh) m.userData.sh.uniforms.uT.value += dt;
   if (scene.userData.sway) scene.userData.sway.t.value += dt;
   // (each man drawn in as much detail as his distance from the camera needs: operator.js lod — checked every 6th frame)

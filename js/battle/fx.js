@@ -185,11 +185,17 @@ function updateBlood(dt) {
     if (M.grow) M.o.scale.setScalar(2 * M.r * Math.min(1, 0.08 + Math.sqrt(M.t / 30)));
     M.o.material.color.copy(BLOODC).multiplyScalar(1 - Math.min(0.45, M.t / 120)); }
 }
+// how much light falls on smoke and dust: 1 by day, low under the moon. They're sprites, unlit, so without this a
+// smoke screen at night glowed white like a lamp
+let SHADE = 1;
+export function shade(k) { SHADE = k; }
+const SHADED = new Set(["puff", "smoke", "clod", "column"]);
 export function updateFx(dt) {
   updateBrass(dt);
   updateBlood(dt);
   for (let i = live.length - 1; i >= 0; i--) {
     const f = live[i]; f.t += dt; const k = f.t / f.life;
+    if (f.o && f.o.isSprite && SHADED.has(f.kind)) { if (!f.c0) f.c0 = f.o.material.color.clone(); f.o.material.color.copy(f.c0).multiplyScalar(SHADE); }
     if (k >= 1) { if (f.o) { scene.remove(f.o); if (f.kind === "puff" || f.kind === "smoke" || f.kind === "clod" || f.kind === "column") f.o.material.dispose(); } if (f.l) f.l.intensity = 0; live.splice(i, 1); continue; }
     if (f.kind === "flash") f.o.material.opacity = 1 - k;
     else if (f.kind === "flame") { f.o.scale.setScalar(1 + k * 0.6); }
