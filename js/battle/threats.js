@@ -93,7 +93,7 @@ export function explode(p, r, dmg, by, size = 1, frag = false) {
   const cam = B.camera.position; B.VIEW.shake = Math.max(B.VIEW.shake, 2.2 * size * Math.max(0, 1 - cam.distanceTo(p) / (60 * size)));
   for (const u of B.units) { if (!u.alive) continue; const c = u.chest, d = c.distanceTo(p); if (d > r) continue;
     const o = p.clone().add(new THREE.Vector3(0, 0.4, 0)), dir = c.clone().sub(o), L = dir.length(); dir.normalize();
-    const h = B.cast(o, dir, L, null, false), shield = h.point && h.t < L - 0.4 ? (frag ? 0.6 : 0.25) : 1;
+    const h = B.cast(o, dir, L, null, false), shield = h.point && h.t < L - 0.4 ? (frag ? 0.12 : 0.25) : 1;
     u.lastHit = { dir: dir.clone().setY(0).normalize(), at: c.clone(), k: 2.2 + 2 * (1 - d / r) * size, t: performance.now() }; B.hurt(u, dmg * Math.pow(1 - d / r, frag ? 0.5 : 1.2) * shield, by); }
   for (const tg of TARGETS) if (tg.alive && tg.pos.distanceTo(p) < r * 0.6 && tg.onBlast) tg.onBlast(p);
 }

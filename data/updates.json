@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.150",
+  "date": "2026-12-16",
+  "title": "Walls stop shrapnel",
+  "notes": [
+   "A grenade going off on the other side of a wall used to hurt almost as much as one next to you. Now the wall takes most of it, like it should.",
+   "Get something solid between you and it. That goes for them too, so throw it over the wall, not at it."
+  ]
+ },
+ {
   "v": "0.3.149",
   "date": "2026-12-16",
   "title": "Dirt in the air",
