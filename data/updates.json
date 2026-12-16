@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.122",
+  "date": "2026-12-16",
+  "title": "Somebody lived here",
+  "notes": [
+   "The village houses have more in them now: a made bed with a blanket and pillow, a cupboard with painted doors, chairs at the table, a cloth on it, a rug, a lamp hanging over the room.",
+   "In the corner, up high, there's an icon with an embroidered towel over it, the way a lot of houses there have one.",
+   "The table top used to sit on the floor under its legs. It's on top now."
+  ]
+ },
+ {
   "v": "0.3.121",
   "date": "2026-12-15",
   "title": "Tidier options",

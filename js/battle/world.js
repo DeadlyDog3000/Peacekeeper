@@ -302,6 +302,61 @@ function aabb(list, cx, cz, hw, hd, y0, y1, ry, kind) {
   const sw = Math.abs(Math.cos(ry)) > 0.5; const ex = sw ? hw : hd, ez = sw ? hd : hw;
   list.push({ min: new THREE.Vector3(cx - ex, y0, cz - ez), max: new THREE.Vector3(cx + ex, y1, cz + ez), kind });
 }
+// a house's things, in its own frame: the cupboard (painted doors, knobs, its plinth and cornice), the bed (its frame,
+// a mattress, a blanket over it hanging down its side, a pillow), two chairs at the table and a cloth on it, a rug, a
+// lamp hanging from the ceiling, and in the corner an icon with an embroidered towel over it (not in the Middle East's).
+// Their colours from where the house stands, so the world's own dice are left as they were
+const FURN = {};
+function furnMat(k, hex, rough = 0.9) { return FURN[k] || (FURN[k] = new THREE.MeshStandardMaterial({ color: hex, roughness: rough })); }
+function rugMat() {
+  if (FURN.rug) return FURN.rug;
+  const cv = document.createElement("canvas"); cv.width = 64; cv.height = 128; const c = cv.getContext("2d");
+  c.fillStyle = "#6e2a22"; c.fillRect(0, 0, 64, 128);
+  for (const [y0, hh, col] of [[0, 8, "#2a2622"], [14, 4, "#c9b98f"], [24, 10, "#3f5a3a"], [40, 3, "#c9b98f"], [60, 8, "#2a2622"], [80, 3, "#c9b98f"], [90, 10, "#3f5a3a"], [106, 4, "#c9b98f"], [120, 8, "#2a2622"]]) { c.fillStyle = col; c.fillRect(0, y0, 64, hh); }
+  for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(0,0,0,${Math.random() * 0.12})`; c.fillRect(Math.random() * 64, Math.random() * 128, 1, 2); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return FURN.rug = new THREE.MeshStandardMaterial({ map: t, roughness: 1 });
+}
+function towelMat() {
+  if (FURN.towel) return FURN.towel;
+  const cv = document.createElement("canvas"); cv.width = 32; cv.height = 128; const c = cv.getContext("2d");
+  c.fillStyle = "#e9e4d8"; c.fillRect(0, 0, 32, 128);
+  for (const y0 of [6, 104]) { c.fillStyle = "#a3241c"; for (let i = 0; i < 8; i++) { const x0 = i * 4; c.fillRect(x0, y0 + (i % 2) * 3, 3, 3); c.fillRect(x0, y0 + 8 - (i % 2) * 3, 3, 3); } c.fillRect(0, y0 + 14, 32, 2); c.fillStyle = "#1c1a18"; c.fillRect(0, y0 + 18, 32, 1); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  return FURN.towel = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 });
+}
+function furnish(g, w, d, h, T, px, wood, x, z) {
+  const hash = k => { const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return s - Math.floor(s); };
+  const paint = furnMat("paint" + Math.floor(hash(1) * 3), [0x5d7287, 0x6b7f5c, 0x7a5a3c][Math.floor(hash(1) * 3)], 0.8);
+  const blanket = furnMat("blanket" + Math.floor(hash(2) * 4), [0x7a2f2a, 0x3d4f6b, 0x5a6b3d, 0x8a6a3a][Math.floor(hash(2) * 4)], 1);
+  const linen = furnMat("linen", 0xd8d2c4, 1), metal = furnMat("lampMetal", 0x2e2c29, 0.6), F0 = 0.06;
+  const B = (bw, bh, bd, lx, ly, lz, m = wood) => add(g, boxGeo(bw, bh, bd, 1.2), m, lx, ly, lz);
+  // the cupboard against the back wall: its body, two doors and the line between, knobs, a plinth, a cornice
+  { const cx = (px - w / 2) / 2, cz = -d / 2 + T + 0.25;
+    B(0.95, 1.78, 0.45, cx, F0 + 0.08 + 0.89, cz); B(0.99, 0.08, 0.47, cx, F0 + 0.04, cz + 0.01); B(1.03, 0.07, 0.5, cx, F0 + 1.9, cz + 0.02);
+    for (const s of [-1, 1]) { B(0.44, 1.6, 0.02, cx + s * 0.235, F0 + 0.97, cz + 0.235, paint); B(0.03, 0.03, 0.03, cx + s * 0.04, F0 + 1.0, cz + 0.255, metal); } }
+  // the bed in the far room's corner, its head to the wall
+  { const bx = -w / 2 + T + 0.5, bz = d / 2 - T - 1.1;
+    for (const [a, b, hh] of [[-0.44, -0.94, 0.6], [0.44, -0.94, 0.6], [-0.44, 0.94, 0.85], [0.44, 0.94, 0.85]]) B(0.06, hh, 0.06, bx + a, F0 + hh / 2, bz + b);
+    B(0.88, 0.5, 0.03, bx, F0 + 0.58, bz + 0.94); B(0.88, 0.3, 0.03, bx, F0 + 0.45, bz - 0.94); for (const s of [-1, 1]) B(0.03, 0.12, 1.82, bx + s * 0.44, F0 + 0.28, bz);
+    B(0.86, 0.14, 1.84, bx, F0 + 0.41, bz, linen);
+    B(0.96, 0.04, 1.3, bx, F0 + 0.5, bz - 0.25, blanket); for (const s of [-1, 1]) B(0.02, 0.26, 1.3, bx + s * 0.47, F0 + 0.37, bz - 0.25, blanket);
+    B(0.6, 0.1, 0.36, bx, F0 + 0.53, bz + 0.68, linen); }
+  // two chairs at the table, their backs to the room
+  { const tx = w * 0.22, tz = d / 2 - 1.3;
+    for (const s of [-1, 1]) { const cx = tx + s * 0.95, cz = tz;
+      B(0.42, 0.04, 0.42, cx, F0 + 0.45, cz); for (const [a, b] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) B(0.04, 0.45, 0.04, cx + a, F0 + 0.225, cz + b);
+      for (const b of [-0.18, 0.18]) B(0.04, 0.48, 0.04, cx + s * 0.18, F0 + 0.69, cz + b); B(0.03, 0.12, 0.4, cx + s * 0.18, F0 + 0.86, cz); }
+    // (and a cloth on it, hanging over its edges)
+    B(1.5, 0.008, 0.9, tx, 0.834, tz, linen); for (const s of [-1, 1]) B(1.5, 0.16, 0.008, tx, 0.76, tz + s * 0.45, linen); }
+  // the rug, the lamp
+  { const rg = new THREE.PlaneGeometry(1.5, 2.1); rg.rotateX(-Math.PI / 2); add(g, rg, rugMat(), w * 0.22, F0 + 0.006, d / 2 - 1.3 - 0.1); }
+  { const lx = (px + w / 2) / 2; add(g, new THREE.CylinderGeometry(0.006, 0.006, 0.6, 4), metal, lx, h - 0.32, 0); add(g, new THREE.CylinderGeometry(0.06, 0.2, 0.14, 12, 1, true), metal, lx, h - 0.68, 0); }
+  // the icon in the corner, high up, a towel over it
+  if (!ME) { const ix = w / 2 - T - 0.02, iz = -d / 2 + T + 0.6;
+    B(0.03, 0.42, 0.32, ix - 0.015, 2.0, iz, furnMat("iconFrame", 0x6a4a22, 0.5)); B(0.01, 0.34, 0.24, ix - 0.035, 2.0, iz, furnMat("icon", 0x9a7a32, 0.4));
+    add(g, new THREE.BoxGeometry(0.012, 0.12, 0.7), towelMat(), ix - 0.05, 2.25, iz); for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(0.012, 0.55, 0.12), towelMat(), ix - 0.05, 2.0, iz + s * 0.33); }
+}
 function house(parent, x, z, ry, o = {}) {
   const w = o.w || R(8, 11), d = o.d || R(6.5, 8), h = o.h || R(2.9, 3.3);
   // (its floor level with the highest of the ground under it, the plinth taking up the slope)
@@ -331,10 +386,13 @@ function house(parent, x, z, ry, o = {}) {
   // inside: a wall across with a doorway, a table by the front windows, a bed and a cupboard in the far room
   { const px = -w * 0.12; piece(px - 0.07, px + 0.07, 0, h, -d / 2 + T, -0.5); piece(px - 0.07, px + 0.07, 0, h, 0.5, d / 2 - T); piece(px - 0.07, px + 0.07, 2.1, h, -0.5, 0.5);
     const wood = pbr("weathered_planks"), fur = (fw, fh, fd, lx, lz, solid = true) => { add(g, boxGeo(fw, fh, fd, 1.2), wood, lx, fh / 2 + 0.06, lz); if (solid) { const [cx, cz] = W2(lx, lz); aabb(COLLIDE, cx, cz, fw / 2, fd / 2, y, y + fh + 0.06, ry, "wood"); } };
-    fur(1.4, 0.06, 0.8, w * 0.22, d / 2 - 1.3, false); for (const [a, b] of [[-0.62, -0.34], [0.62, -0.34], [-0.62, 0.34], [0.62, 0.34]]) add(g, boxGeo(0.06, 0.72, 0.06), wood, w * 0.22 + a, 0.42, d / 2 - 1.3 + b);
+    // (the table's top on its legs, not on the floor under them as it was)
+    add(g, boxGeo(1.4, 0.05, 0.8, 1.2), wood, w * 0.22, 0.805, d / 2 - 1.3); for (const [a, b] of [[-0.62, -0.34], [0.62, -0.34], [-0.62, 0.34], [0.62, 0.34]]) add(g, boxGeo(0.06, 0.72, 0.06), wood, w * 0.22 + a, 0.42, d / 2 - 1.3 + b);
     { const [cx, cz] = W2(w * 0.22, d / 2 - 1.3); aabb(COLLIDE, cx, cz, 0.7, 0.4, y, y + 0.8, ry, "wood"); }
-    fur(0.95, 1.9, 0.45, (px - w / 2) / 2, -d / 2 + T + 0.25);
-    fur(0.95, 0.48, 1.95, -w / 2 + T + 0.5, d / 2 - T - 1.1); }
+    // (the cupboard and the bed solid as they were: what's drawn of them made of their parts)
+    { const cx0 = (px - w / 2) / 2, cz0 = -d / 2 + T + 0.25, [cx, cz] = W2(cx0, cz0); aabb(COLLIDE, cx, cz, 0.475, 0.225, y, y + 1.96, ry, "wood"); }
+    { const bx0 = -w / 2 + T + 0.5, bz0 = d / 2 - T - 1.1, [cx, cz] = W2(bx0, bz0); aabb(COLLIDE, cx, cz, 0.475, 0.975, y, y + 0.54, ry, "wood"); }
+    furnish(g, w, d, h, T, px, wood, x, z); }
   // (to the game: its room, its door, the floor to stand on)
   const F = { x, z, y: y + 0.06, ry, c: Math.cos(ry), s: Math.sin(ry), hw: w / 2 - T, hd: d / 2 - T, r2: (w * w + d * d) / 4 + 1 };
   { const [ix, iz] = W2(0.9, d / 2 - 0.9), [ox, oz] = W2(0.9, d / 2 + 1.1); F.din = new THREE.Vector3(ix, F.y, iz); F.dout = new THREE.Vector3(ox, height(ox, oz), oz); }
