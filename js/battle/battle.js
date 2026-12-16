@@ -153,7 +153,7 @@ async function start() {
   const LOOKT = new Map(), lookT = L => { const k = lookKey(L); if (!LOOKT.has(k)) LOOKT.set(k, operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, look: L, flag: FL })); return LOOKT.get(k); };
   spawn(blue, GUEST ? [] : mates, red);
   // (guest: a co-op guest's game sends up no men of its own — the host's are sent to it)
-  initNade({ player: () => player, units, scene, camera, cast, toast });
+  initNade({ player: () => player, units, scene, camera, cast, toast, hud: () => updateHud() });
   initThreats({ guest: !!GUEST, scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER, visible,
     fpvs: () => PRO.pack.filter(i => i.kind === "fpv").length, useFpv: () => MED.use("fpv"),
     recons: () => PRO.pack.filter(i => i.kind === "recon").length, useRecon: () => MED.use("recon"), spot,

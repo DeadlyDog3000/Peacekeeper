@@ -166,8 +166,22 @@ function dust(p) {
   FX.blastPuff(p.clone().setY(p.y + 0.8), new THREE.Vector3(0, 1.4, 0), 1.3, 5, 0x77736a);
 }
 
+// stepping over one of theirs who never got to throw his: you take it (a frag, or the smoke can off his webbing)
+let SCR = 0;
+function scrounge(dt) {
+  if ((SCR -= dt) > 0) return; SCR = 0.25;
+  const P = B.player(); if (!P || !P.alive || (NADE.left >= 2 && NADE.smoke >= 1)) return;
+  for (const u of B.units) { if (u.alive || u.team !== "red" || !u.ai || u.searched || u.pos.distanceTo(P.pos) > 1.4) continue;
+    const A = u.ai; let got = "";
+    if (A.nade === undefined) A.nade = Math.random() < 0.35 ? 1 : 0;
+    if (A.nade && NADE.left < 2) { NADE.left++; A.nade = 0; got = "A GRENADE"; }
+    if (A.smokeCan === 1 && NADE.smoke < 1) { NADE.smoke++; A.smokeCan = 0; got = got ? "A GRENADE AND HIS SMOKE" : "HIS SMOKE"; }
+    if (got) { B.toast(`TOOK ${got} OFF HIM`); if (B.hud) B.hud(); }
+    u.searched = !(A.nade || A.smokeCan === 1);
+    return; }
+}
 export function nadeUpdate(dt) {
-  CLOCK += dt; smokeUpdate(dt); indicator();
+  CLOCK += dt; smokeUpdate(dt); indicator(); scrounge(dt);
   for (let i = LIVE.length - 1; i >= 0; i--) {
     const n = LIVE[i], p = n.g.position; n.t -= dt;
     if (!n.rest) {
