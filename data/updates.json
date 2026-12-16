@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.134",
+  "date": "2026-12-16",
+  "title": "Lamps that light something",
+  "notes": [
+   "At night the street lamps used to glow but nothing under them got any brighter. Now they throw a warm orange pool on the road.",
+   "The base floodlights light up the yard and the helipads, and the fuel station's canopy lights the forecourt (if it hasn't been shelled).",
+   "Nothing changes in daylight."
+  ]
+ },
+ {
   "v": "0.3.133",
   "date": "2026-12-16",
   "title": "Talking normally",

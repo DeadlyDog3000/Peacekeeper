@@ -236,6 +236,7 @@ export async function buildWorld(scene, renderer, step = () => {}) {
   step(0.4, "PLACING COVER");
   await props(scene, stat);
   await mergeStatic(stat, scene);
+  scene.add(POOLS);
   DO.finish(LIVE);
   scene.add(LIVE);
   step(0.5, "PLANTING TREES");
@@ -522,7 +523,25 @@ function flatsTex(ruin, seed) {
 }
 // (the lights in the windows: only once it's getting dark — night(), from daylight.js, each frame)
 const FLAT_MATS = {};
-export function flatLights(n) { for (const k of ["w", "r", "lamp"]) if (FLAT_MATS[k]) FLAT_MATS[k].emissiveIntensity = Math.max(0, n - 0.3) * 1.4; }
+export function flatLights(n) { for (const k of ["w", "r", "lamp"]) if (FLAT_MATS[k]) FLAT_MATS[k].emissiveIntensity = Math.max(0, n - 0.3) * 1.4;
+  POOLS.visible = n > 0.3; if (FLAT_MATS.pool) FLAT_MATS.pool.opacity = Math.min(1, (n - 0.3) * 1.6); if (FLAT_MATS.poolB) FLAT_MATS.poolB.opacity = Math.min(1, (n - 0.3) * 1.6); }
+// the light a lamp throws on the ground under it at night: a soft disc laid over the ground's own shape, added to what's
+// there. Kept out of the merge (that would give it a shadow) in a group of its own; the camp's floodlights whiter and
+// wider than the streets' sodium lamps
+const POOLS = new THREE.Group(); POOLS.name = "lamplight"; POOLS.visible = false;
+let POOL_TEX = null;
+function lightPool(x, z, r, key = "pool") {
+  if (!POOL_TEX) { const cv = document.createElement("canvas"); cv.width = cv.height = 128; const c = cv.getContext("2d"), gr = c.createRadialGradient(64, 64, 0, 64, 64, 63);
+    gr.addColorStop(0, "rgba(255,255,255,.5)"); gr.addColorStop(0.3, "rgba(255,255,255,.34)"); gr.addColorStop(0.65, "rgba(255,255,255,.1)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = gr; c.fillRect(0, 0, 128, 128); POOL_TEX = new THREE.CanvasTexture(cv); POOL_TEX.colorSpace = THREE.SRGBColorSpace; }
+  const m = FLAT_MATS[key] || (FLAT_MATS[key] = new THREE.MeshBasicMaterial({ color: key === "poolB" ? 0x6a7178 : 0xb07030, map: POOL_TEX, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+  const g = new THREE.PlaneGeometry(r * 2, r * 2, 12, 12); g.rotateX(-Math.PI / 2); const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const px = x + p.getX(i), pz = z + p.getZ(i); let y = height(px, pz);
+    for (const s of SLABS) if (Math.abs(px - s.x) < s.hw && Math.abs(pz - s.z) < s.hd && s.top != null) y = Math.max(y, s.top);
+    p.setXYZ(i, px, y + 0.22, pz); }
+  g.computeBoundingSphere(); const ms = new THREE.Mesh(g, m); ms.renderOrder = 2; ms.frustumCulled = true; POOLS.add(ms); return ms;
+}
 // one block in each town is open: a stairwell up its back, the door under the middle canopy, flight on flight to the
 // roof (the town's highest ground: where the mortars sit when there are mortars, rooftop.js). Two flights a storey
 // side by side with a wall between, landings at each end; height(x, z, y) knows which flight a man is on by how high
@@ -1236,6 +1255,7 @@ function fuelStation(stat, x, z, ry, ruined) {
   const can = new THREE.Group(); can.position.set(0, CH, cz); g.add(can);
   add(can, boxGeo(cw, 0.7, cd), white, 0, 0.35, 0); add(can, boxGeo(cw + 0.04, 0.16, cd + 0.04), stripe, 0, 0.3, 0);
   for (let i = 0; i < 6; i++) add(can, new THREE.PlaneGeometry(1.1, 0.5), lamp, -3.75 + (i % 3) * 3.75, -0.01, i < 3 ? -1.4 : 1.4).rotation.x = Math.PI / 2;
+  if (!ruined) for (const sx of [-3, 3]) { const [px, pz] = W2(sx, cz); lightPool(px, pz, 6.5); }
   const name = ME ? "محطة وقود" : "АЗС";
   for (const s of [-1, 1]) { const sg = add(can, new THREE.PlaneGeometry(ME ? 4.2 : 2.6, 0.5), signMat(name, ME ? "#1f7a4a" : "#c0302a", "#f4f1ea", ME ? 640 : 400, 76), 0, 0.42, s * (cd / 2 + 0.03)); if (s < 0) sg.rotation.y = Math.PI; }
   if (ruined) { can.rotation.z = -0.32; can.position.y = CH - 1.0; can.position.x = -0.4; }
@@ -1354,6 +1374,7 @@ function streets(stat) {
   const post = (x, z, face) => { const y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = face; stat.add(g);
     add(g, poleG, conc, 0, 3.7, 0); const a = add(g, armG, steel, 1.0, 7.4, 0); a.rotation.z = Math.PI / 2;
     add(g, headG, steel, 1.1 + 0.25, 8.35, 0); const gl = add(g, glowG, lamp, 1.35, 8.26, 0); gl.rotation.x = Math.PI / 2;
+    lightPool(x + Math.cos(face) * 1.35, z - Math.sin(face) * 1.35, 8);
     COLLIDE.push({ min: new THREE.Vector3(x - 0.17, y, z - 0.17), max: new THREE.Vector3(x + 0.17, y + 7.4, z + 0.17), kind: "wall" }); };
   // (the posts on the west side of the road, the arm over the road; one at the lane's corner)
   for (const z of [-38, -18, -0.6, 44, 62]) post(roadX(z) - 6.3, z, 0);
@@ -2308,7 +2329,8 @@ async function camp(stat, place, cloth) {
   // floodlight poles over the yards
   for (const [x, z] of [[B.x - 24, B.z - 18], [B.x - 52, B.z + 4], [B.x + 9, MOTOR.lot.z - 12]]) { const g = grp(x, z), h = 7;
     add(g, new THREE.CylinderGeometry(0.07, 0.1, h, 8), M.steel, 0, h / 2, 0);
-    for (const a of [0, Math.PI]) { const l = add(g, new THREE.BoxGeometry(0.42, 0.3, 0.2), M.black, Math.sin(a) * 0.3, h - 0.1, Math.cos(a) * 0.3, a); add(g, new THREE.PlaneGeometry(0.34, 0.22), M.lamp, Math.sin(a) * 0.41, h - 0.1, Math.cos(a) * 0.41, a); void l; }
+    for (const a of [0, Math.PI]) { const l = add(g, new THREE.BoxGeometry(0.42, 0.3, 0.2), M.black, Math.sin(a) * 0.3, h - 0.1, Math.cos(a) * 0.3, a); add(g, new THREE.PlaneGeometry(0.34, 0.22), M.lamp, Math.sin(a) * 0.41, h - 0.1, Math.cos(a) * 0.41, a); void l;
+      if (!DEFENDING) lightPool(x + Math.sin(a) * 5, z + Math.cos(a) * 5, 11, "poolB"); }
     solid(x, z, 0.12, 0.12, h, 0, "metal"); }
   // (and odds and ends: pallets of water, crates, a wheelbarrow of sand, coils of wire by the walls)
   for (const [x, z, r] of [[C.x0 + 14, B.z - 6, 0.2], [C.x0 + 14, B.z - 34, -0.3], [B.x - 6, C.z0 + 6.2, 0.1], [B.x + 8, B.z - 15, 0.5]]) await place("wooden_military_crate", x, z, r, 1, { box: [0.62, 0.26, 0.46] });
