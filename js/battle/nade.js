@@ -1,0 +1,69 @@
+// PEACEKEEPER — hand grenades: yours. 4 throws one where you're looking, overarm, about thirty metres if you aim up a bit.
+// An olive frag on its arc that bounces off the ground and the walls (most of its speed gone each time), rolls and stops;
+// it goes three and a half seconds after it leaves your hand, wherever it's got to. The blast is threats.js's own, with
+// the splinters thrown wide, so low cover helps less than you'd hope. The enemy near where it lands shouts about it.
+// Two in the pack each time you go out (redeploying gives you two more).
+import * as THREE from "three";
+import { height } from "./world.js";
+import { explode } from "./threats.js";
+import * as CO from "./callouts.js";
+
+export const NADE = { left: 2 };
+const FUSE = 3.5, LIVE = [];
+let B = null, M = null;
+
+export function initNade(ctx) { B = ctx; NADE.left = 2; }
+
+function body() {
+  if (!M) M = { shell: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.62, metalness: 0.15 }), metal: new THREE.MeshStandardMaterial({ color: 0x8c8a80, roughness: 0.4, metalness: 0.8 }) };
+  const g = new THREE.Group();
+  const s = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 10), M.shell); s.scale.y = 1.1; s.castShadow = true; g.add(s);
+  const fz = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.024, 8), M.metal); fz.position.y = 0.041; g.add(fz);
+  return g;
+}
+
+// throws one (false when there's none left, or no one to throw it)
+export function throwNade() {
+  const P = B.player(); if (!P || !P.alive || NADE.left <= 0) return false;
+  NADE.left--;
+  const cam = B.camera, dir = cam.getWorldDirection(new THREE.Vector3());
+  // (out of the hand just ahead of the eye; if a wall's that close, it starts at the wall)
+  const eye = cam.position.clone(), h0 = B.cast(eye, dir, 0.7, P, false), at = eye.clone().addScaledVector(dir, h0.point ? Math.max(0.05, h0.t - 0.1) : 0.6);
+  const v = dir.clone().multiplyScalar(15.5).add(new THREE.Vector3(0, 3.4, 0));
+  const g = body(); g.position.copy(at); g.rotation.set(Math.random() * 6, Math.random() * 6, 0); B.scene.add(g);
+  LIVE.push({ g, v, t: FUSE, by: P, rest: false, warned: false });
+  // (the enemy hears the spoon and the thump: they look your way)
+  for (const o of B.units) if (o.team !== P.team && o.alive && !o.isPlayer && o.pos.distanceTo(P.pos) < 35 && o.ai) { o.ai.alert = Math.max(o.ai.alert || 0, 6); }
+  return true;
+}
+
+export function nadeUpdate(dt) {
+  for (let i = LIVE.length - 1; i >= 0; i--) {
+    const n = LIVE[i], p = n.g.position; n.t -= dt;
+    if (!n.rest) {
+      n.v.y -= 9.8 * dt;
+      const sp = n.v.length(), step = sp * dt;
+      if (step > 1e-5) {
+        const d = n.v.clone().divideScalar(sp), h = B.cast(p, d, step + 0.035, n.by, false);
+        if (h.point && h.t <= step + 0.035) {
+          // (off a wall or a roof: the part of its speed into the surface turned back, and most of everything lost)
+          p.copy(h.point).addScaledVector(h.normal, 0.036);
+          const into = n.v.dot(h.normal); if (into < 0) n.v.addScaledVector(h.normal, -1.3 * into);
+          n.v.multiplyScalar(0.42);
+        } else p.addScaledVector(n.v, dt);
+      }
+      // (the ground, or the floor it's on)
+      const gy = height(p.x, p.z, p.y + 0.25) + 0.035;
+      if (p.y <= gy) {
+        p.y = gy;
+        if (n.v.y < -1.2) { n.v.y = -n.v.y * 0.26; n.v.x *= 0.6; n.v.z *= 0.6; }
+        else { n.v.y = 0; const k = Math.max(0, 1 - 3.2 * dt); n.v.x *= k; n.v.z *= k; if (Math.hypot(n.v.x, n.v.z) < 0.12) n.rest = true; }
+      }
+      // (it tumbles in the air and rolls on the ground)
+      const s2 = Math.hypot(n.v.x, n.v.z); n.g.rotation.x += s2 * dt * 9; n.g.rotation.z += n.v.y * dt * 3;
+    }
+    // (once it's down and settling, whoever's near it sees it)
+    if (!n.warned && n.t < FUSE - 1.3) { n.warned = true; CO.blast(p.clone()); }
+    if (n.t <= 0) { B.scene.remove(n.g); LIVE.splice(i, 1); explode(p.clone().add(new THREE.Vector3(0, 0.12, 0)), 11, 190, n.by, 0.7, true); }
+  }
+}

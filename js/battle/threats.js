@@ -826,7 +826,7 @@ function rocketUpdate(dt) {
         // (the hull's side and rear, or the turret's roof: through; the glacis and the turret's face: it shrugs it off, nearly)
         const T = ST.tank, fwd = new THREE.Vector3(Math.sin(T.g.rotation.y), 0, Math.cos(T.g.rotation.y)), front = -dir.dot(fwd) > 0.82;
         T.hp -= front ? 55 : 120; explode(p, 4, 160, r.by, 1.1);
-        if (T.hp <= 0) killTank(T); else B.toast(front ? "HIT ON ITS FRONT · TAKE IT IN THE SIDE" : "HIT! THE TANK'S STILL MOVING");
+        if (T.hp <= 0) killTank(T); else B.toast(front ? "HIT ON ITS FRONT. TAKE IT IN THE SIDE" : "HIT! THE TANK'S STILL MOVING");
       } else if (h.target && h.target.rocket) { h.target.rocket(dir, r.by); explode(p, 6, 190, r.by, 1.15);
       } else { if (h.target && h.target.onHit) h.target.onHit(h.target.air ? 600 : 120, r.by, p); explode(p, 6, 190, r.by, 1.15); }
       continue;

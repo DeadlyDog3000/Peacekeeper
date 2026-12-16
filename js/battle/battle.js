@@ -31,6 +31,7 @@ import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, d
 import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
 import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera, orderSquadDrone } from "./threats.js";
+import { initNade, throwNade, nadeUpdate, NADE } from "./nade.js";
 import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, raiseAlarm } from "./intel.js";
 import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
@@ -150,6 +151,7 @@ async function start() {
   const LOOKT = new Map(), lookT = L => { const k = lookKey(L); if (!LOOKT.has(k)) LOOKT.set(k, operatorTemplate("blue", { camo: KIT.camo, cover, gun: ISS, look: L, flag: FL })); return LOOKT.get(k); };
   spawn(blue, GUEST ? [] : mates, red);
   // (guest: a co-op guest's game sends up no men of its own — the host's are sent to it)
+  initNade({ player: () => player, units, scene, camera, cast });
   initThreats({ guest: !!GUEST, scene, units, player: () => player, hurt, toast, cast, S, VIEW, ORDER, earn, meet, camera, COVER, visible,
     fpvs: () => PRO.pack.filter(i => i.kind === "fpv").length, useFpv: () => MED.use("fpv"),
     recons: () => PRO.pack.filter(i => i.kind === "recon").length, useRecon: () => MED.use("recon"), spot,
@@ -552,7 +554,7 @@ function redeploy() {
   const s0 = BASE.spawn; player = new Unit(S.blueT, "blue", "YOU", s0.clone(), 0); player.isPlayer = true; issue();
   VIEW.pitch = 0.02; VIEW.shake = 0;
   // (the pack made up again as it went in, paid for as at the battle's end)
-  const rs = C.restock(PACK0); updateMoney();
+  const rs = C.restock(PACK0); updateMoney(); NADE.left = 2;
   toast(`REDEPLOYED AT THE BASE${rs.cost ? ` · PACK RESTOCKED $${rs.cost.toLocaleString("en-US")}` : ""} · THE BATTLE GOES ON`);
   if (COOP) coopRespawn();
   updateHud();
@@ -953,6 +955,7 @@ function controls() {
     if (e.code === "KeyQ" && !IN.aim) VIEW.side = -1; if (e.code === "KeyE" && !IN.aim) VIEW.side = 1;
     if (e.code === "Digit1") switchTo(0); if (e.code === "Digit2") switchTo(1);
     if (e.code === "Digit3") { if (player.arms[2]) switchTo(2); else toast("NO SPECIAL WEAPON ON YOU. GRAB THE RPG-7 AT THE ARMOURY"); }
+    if (e.code === "Digit4" && !e.repeat && !driving() && player.alive && !pilotActive()) { if (throwNade()) { S.loud = true; updateHud(); } else toast("NO GRENADES LEFT. YOU GET TWO MORE WHEN YOU REDEPLOY"); }
     if (e.code === "KeyB") { const a = player.arm, m = a.st.modes; if (m.length > 1) { a.mode = m[(m.indexOf(a.mode) + 1) % m.length]; FX.clickSound("empty"); updateHud(); } }
     if (e.code === "KeyF" && !e.repeat && !nearCache() && !MI.missionHere()) { if (doorFirst()) DO.use(player); else startHold(); }
     if (e.code === "KeyG" && !e.repeat && !driving() && player.alive) DO.kick(player);
@@ -1445,7 +1448,7 @@ function frame() {
   if (window.__cam) { camera.position.copy(window.__cam.p); camera.lookAt(window.__cam.t); camera.fov = window.__cam.fov || 40; camera.near = 0.02; camera.updateProjectionMatrix(); player.op.hideHead = false; }
   if (Q.get("cam") === "over" && player) { camera.position.set(player.pos.x + 30, player.pos.y + 40, player.pos.z - 30); camera.lookAt(player.pos); }
   if (window.__camHook) window.__camHook(camera);
-  FX.updateFx(dt); updateDaylight(dt); flatLights(night());
+  FX.updateFx(dt); nadeUpdate(dt); updateDaylight(dt); flatLights(night());
   for (const m of [scene.userData.grassMat, scene.userData.leafMat]) if (m && m.userData.sh) m.userData.sh.uniforms.uT.value += dt;
   if (scene.userData.sway) scene.userData.sway.t.value += dt;
   // (each man drawn in as much detail as his distance from the camera needs: operator.js lod — checked every 6th frame)
@@ -1519,7 +1522,7 @@ function updateHud() {
   $("reloading").classList.toggle("on", player.reload > 0);
   $("hpFill").style.width = Math.max(0, player.hp) + "%"; $("hp").classList.toggle("low", player.hp < 35);
   $("hurt").style.opacity = Math.max(0, (60 - player.hp) / 60) * 0.85;
-  $("med").innerHTML = `<span><b>TAB</b> BANDAGE ×${MED.bandage}</span><span>DRESSING ×${MED.dressing}</span>`;
+  $("med").innerHTML = `<span><b>TAB</b> BANDAGE ×${MED.bandage}</span><span>DRESSING ×${MED.dressing}</span><span><b>4</b> GRENADE ×${NADE.left}</span>`;
   $("bleeding").classList.toggle("on", player.bleed > 0 && player.alive);
   $("healing").classList.toggle("on", !!player.healing || !!fHold || !!(S.cache && S.cache.hold) || MI.missionHolding()); if (player.healing) $("healLabel").textContent = (player.healing.kind === "bandage" ? "APPLYING BANDAGE" : "APPLYING FIELD DRESSING") + (player.healing.who ? " · " + player.healing.who.name : "");
   { const mh = MI.missionHere(), dp = mh ? `<b>HOLD F</b> ${mh.verb}` : nearArmoury() && !driving() ? null : drivePrompt() || (!nearCache() && !driving() && player.alive ? DO.prompt(player) : null);

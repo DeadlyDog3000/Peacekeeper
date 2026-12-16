@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.136",
+  "date": "2026-12-16",
+  "title": "Grenades",
+  "notes": [
+   "You can finally throw a grenade. Press 4 and it goes where you're looking. Aim a bit high for distance.",
+   "It bounces off walls and the ground, rolls, and goes off three and a half seconds after you let go. If they see it land, they'll shout about it.",
+   "You get two each time you go out, and two more when you redeploy. Don't stand next to it."
+  ]
+ },
+ {
   "v": "0.3.135",
   "date": "2026-12-16",
   "title": "The menu talks like a person too",
