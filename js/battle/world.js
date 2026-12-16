@@ -2254,10 +2254,26 @@ async function camp(stat, place, cloth) {
     add(g, new THREE.BoxGeometry(2.3, 0.08, 0.1), M.steel, 0, 0.47, 0.75); add(g, new THREE.BoxGeometry(2.3, 0.08, 0.1), M.steel, 0, 0.47, -0.75); for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(0.1, 0.08, 1.6), M.steel, s * 0.78, 0.47, 0); solid(x, z, 1.4, 1.4, 2.7); }
 
   // the south yard: two ISO containers against the south wall, the porta-johns, a camouflage net over the Humvee bays
-  const container = (x, z, ry, red) => { const g = grp(x, z, ry); add(g, new THREE.BoxGeometry(6.06, 2.59, 2.44), red ? M.boxR : M.box, 0, 1.3, 0);
-    for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.02, 2.4, 2.3), M.black, sx * 3.04, 1.3, 0); solid(x, z, 3.03, 1.22, 2.6, ry); COVER.push({ p: new THREE.Vector3(x, 0, z + 2.0), low: false }); };
+  // (a twenty-foot container: its ribbed sides, the frame's rails and its corner castings, the doors at one end with their
+  // four locking bars, handles and the hinges down the side; the other end plain)
+  const container = (x, z, ry, red) => { const g = grp(x, z, ry), body = red ? M.boxR : M.box, fr = TRIM.cframe || (TRIM.cframe = new THREE.MeshStandardMaterial({ color: 0x3b3f36, roughness: 0.6, metalness: 0.4 }));
+    add(g, new THREE.BoxGeometry(5.9, 2.44, 2.3), body, 0, 1.3, 0);
+    for (const sy of [0.08, 2.52]) for (const sz of [-1, 1]) add(g, new THREE.BoxGeometry(6.06, 0.16, 0.08), fr, 0, sy, sz * 1.18);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { add(g, new THREE.BoxGeometry(0.16, 2.59, 0.16), fr, sx * 2.95, 1.3, sz * 1.14); for (const sy of [0.09, 2.5]) add(g, new THREE.BoxGeometry(0.18, 0.18, 0.18), M.black, sx * 2.95, sy, sz * 1.14); }
+    for (const sy of [0.08, 2.52]) for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(0.08, 0.16, 2.44), fr, sx * 3.0, sy, 0);
+    add(g, new THREE.BoxGeometry(0.03, 2.3, 2.12), body, 3.02, 1.3, 0); add(g, new THREE.BoxGeometry(0.03, 2.3, 2.12), fr, -3.0, 1.3, 0);
+    add(g, new THREE.BoxGeometry(0.035, 2.3, 0.02), M.black, 3.04, 1.3, 0);
+    for (const bz of [-0.78, -0.3, 0.3, 0.78]) { add(g, new THREE.CylinderGeometry(0.022, 0.022, 2.3, 6), M.steel, 3.07, 1.3, bz); add(g, new THREE.BoxGeometry(0.05, 0.05, 0.22), M.steel, 3.1, 1.15, bz + (bz < 0 ? 0.1 : -0.1)); }
+    for (const sz of [-1, 1]) for (const hy of [0.45, 1.3, 2.15]) add(g, new THREE.BoxGeometry(0.06, 0.12, 0.05), fr, 3.05, hy, sz * 1.04);
+    solid(x, z, 3.03, 1.22, 2.6, ry); COVER.push({ p: new THREE.Vector3(x, 0, z + 2.0), low: false }); };
   container(B.x - 8, C.z0 + 2.6, 0, false); container(B.x - 1.2, C.z0 + 2.6, 0, true); container(C.x1 - 4, C.z0 + 6.5, Math.PI / 2, false);
-  for (let i = 0; i < 3; i++) { const x = B.x - 12.4, z = B.z - 19.5 - i * 1.4, g = grp(x, z, Math.PI / 2); add(g, new THREE.BoxGeometry(1.15, 2.25, 1.15), M.green, 0, 1.13, 0); add(g, new THREE.BoxGeometry(1.2, 0.08, 1.2), M.white, 0, 2.29, 0); add(g, new THREE.BoxGeometry(0.5, 1.6, 0.02), M.black, 0, 1.0, 0.58); solid(x, z, 0.58, 0.58, 2.3, 0, "wood"); }
+  for (let i = 0; i < 3; i++) { const x = B.x - 12.4, z = B.z - 19.5 - i * 1.4, g = grp(x, z, Math.PI / 2); add(g, new THREE.BoxGeometry(1.15, 0.1, 1.15), M.green, 0, 0.05, 0); add(g, new THREE.BoxGeometry(1.1, 2.12, 1.1), M.green, 0, 1.16, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(g, new THREE.BoxGeometry(0.06, 2.2, 0.06), M.green, sx * 0.56, 1.15, sz * 0.56);
+      { const roof = new THREE.SphereGeometry(0.8, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2); roof.scale(1, 0.22, 1); const r = add(g, roof, M.white, 0, 2.22, 0); r.scale.set(0.98, 1, 0.98); r.rotation.y = Math.PI / 4; }
+      add(g, new THREE.CylinderGeometry(0.05, 0.05, 0.5, 8), M.black, -0.38, 2.4, -0.38);
+      add(g, new THREE.BoxGeometry(0.72, 1.92, 0.03), M.green, 0, 1.1, 0.565); add(g, new THREE.BoxGeometry(0.76, 0.04, 0.04), M.black, 0, 2.08, 0.57);
+      add(g, new THREE.BoxGeometry(0.1, 0.04, 0.02), M.red, 0.22, 1.25, 0.585); add(g, new THREE.BoxGeometry(0.03, 0.16, 0.03), M.steel, -0.28, 1.1, 0.59);
+      for (let k = 0; k < 4; k++) add(g, new THREE.BoxGeometry(0.4, 0.02, 0.01), M.black, 0, 1.85 + k * 0.04, 0.582); solid(x, z, 0.58, 0.58, 2.3, 0, "wood"); }
   if (MOTOR.tank) { const x0 = B.x + 0.5, x1 = B.x + 12.5, z0 = MOTOR.lot.z - 7.5, z1 = MOTOR.lot.z + 7.5, hN = 3.7;
     for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const g = grp(px, pz); add(g, new THREE.CylinderGeometry(0.05, 0.06, hN, 8), M.steel, 0, hN / 2, 0); }
     const net = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0 + 1.4, z1 - z0 + 1.4, 12, 12), new THREE.MeshStandardMaterial({ map: camoNet(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 }));

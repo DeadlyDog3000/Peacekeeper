@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.125",
+  "date": "2026-12-16",
+  "title": "Containers and the loos",
+  "notes": [
+   "The shipping containers in the base have their steel frame, corner castings and proper doors with the four locking bars.",
+   "The porta-johns got a domed roof, a vent pipe, a door with a latch and the little red occupied sign."
+  ]
+ },
+ {
   "v": "0.3.124",
   "date": "2026-12-16",
   "title": "The fuel point",
