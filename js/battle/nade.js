@@ -2,7 +2,7 @@
 // An olive frag on its arc that bounces off the ground and the walls (most of its speed gone each time), rolls and stops;
 // it goes three and a half seconds after it leaves your hand, wherever it's got to. The blast is threats.js's own, with
 // the splinters thrown wide, so low cover helps less than you'd hope. The enemy near where it lands shouts about it.
-// Two in the pack each time you go out (redeploying gives you two more).
+// Two in the pack each time you go out; redeploying or a visit to the armoury makes it two again.
 //
 // And theirs: some of them carry one, and a man who's lost sight of you a moment after seeing you lobs it where you were.
 // You hear about it when it lands near you.

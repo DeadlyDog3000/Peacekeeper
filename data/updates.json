@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.140",
+  "date": "2026-12-16",
+  "title": "Grenades at the armoury",
+  "notes": [
+   "Out of grenades? Go back to the armoury at base and you'll have two again when you close it.",
+   "The prompt there says so now too."
+  ]
+ },
+ {
   "v": "0.3.139",
   "date": "2026-12-16",
   "title": "Grenades you can hear",

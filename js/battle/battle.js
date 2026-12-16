@@ -1409,6 +1409,8 @@ async function openArmoury(fromDeploy = false) {
 }
 function closeArmoury() {
   S.armoury = false; $("armoury").classList.remove("on"); C.save(); PACK0 = JSON.parse(JSON.stringify(PRO.pack));
+  // (back at the armoury: two grenades in the pack again, whatever you threw)
+  if (NADE.left < 2) { NADE.left = 2; updateHud(); }
   if (!S.over) { renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); watchSpeed(renderer); } }
 }
 // the loadout changed at the armoury: the guns issued again, the one in his hands rebuilt
@@ -1533,7 +1535,7 @@ function updateHud() {
   $("bleeding").classList.toggle("on", player.bleed > 0 && player.alive);
   $("healing").classList.toggle("on", !!player.healing || !!fHold || !!(S.cache && S.cache.hold) || MI.missionHolding()); if (player.healing) $("healLabel").textContent = (player.healing.kind === "bandage" ? "APPLYING BANDAGE" : "APPLYING FIELD DRESSING") + (player.healing.who ? " · " + player.healing.who.name : "");
   { const mh = MI.missionHere(), dp = mh ? `<b>HOLD F</b> ${mh.verb}` : nearArmoury() && !driving() ? null : drivePrompt() || (!nearCache() && !driving() && player.alive ? DO.prompt(player) : null);
-    $("prompt").classList.toggle("on", (nearArmoury() || nearCache() || !!dp) && !S.armoury && !S.paused); $("prompt").innerHTML = nearCache() ? "<b>HOLD F</b> SET THE CHARGE" : dp || "HOLD <b>F</b> ARMOURY · AMMUNITION · MEDICAL"; }
+    $("prompt").classList.toggle("on", (nearArmoury() || nearCache() || !!dp) && !S.armoury && !S.paused); $("prompt").innerHTML = nearCache() ? "<b>HOLD F</b> SET THE CHARGE" : dp || "HOLD <b>F</b> FOR THE ARMOURY: AMMO, FIRST AID AND GRENADES"; }
   if (player.spare + player.mag < player.gun.magSize && !S.lowWarned) { S.lowWarned = true; toast("RUNNING LOW ON AMMO. THERE'S MORE AT THE ARMOURY"); }
   if (player.spare + player.mag >= player.gun.magSize) S.lowWarned = false;
   // the squad
