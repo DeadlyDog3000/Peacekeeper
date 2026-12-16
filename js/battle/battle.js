@@ -557,7 +557,7 @@ function redeploy() {
   VIEW.pitch = 0.02; VIEW.shake = 0;
   // (the pack made up again as it went in, paid for as at the battle's end)
   const rs = C.restock(PACK0); updateMoney(); NADE.left = 2; NADE.smoke = 1;
-  toast(`REDEPLOYED AT THE BASE${rs.cost ? ` · PACK RESTOCKED $${rs.cost.toLocaleString("en-US")}` : ""} · THE BATTLE GOES ON`);
+  toast(`BACK AT THE BASE${rs.cost ? `, PACK RESTOCKED FOR $${rs.cost.toLocaleString("en-US")}` : ""}. THE BATTLE'S STILL GOING`);
   if (COOP) coopRespawn();
   updateHud();
 }
@@ -1660,7 +1660,7 @@ function end(won) {
   $("endSub").textContent = won ? `${VILLAGE} IS HELD. THE ${SECTOR} FRONT MOVES ${FRONT.ours === "UKRAINE" ? "EAST" : "ON"}.` : `${VILLAGE} REMAINS IN HOSTILE HANDS.`;
   const men = units.filter(u => u.man), res = C.settle({ won, banked: true, kills: S.kills, heads: S.heads, squadKills: S.squadKills, bonus: S.bonus || 0, drones: S.drones || 0, dead: !player.alive, met: S.met.length, order: ORDER, town: !!Q.get("point"), coop: !!COOP && hadGuests(), squad: men.map(u => ({ id: u.man.id, alive: u.alive, kills: u.kills })) });
   // (back at the base the pack is made up again as it went in; what it cost comes off the pay shown)
-  const rs = C.restock(PACK0); if (rs.cost || rs.short) { res.lines.push({ t: `PACK RESTOCKED${rs.bought ? ` · ${rs.bought} BOUGHT AGAIN` : ""}${rs.short ? ` · ${rs.short} NOT AFFORDED` : ""}`, v: -rs.cost }); res.pay -= rs.cost; res.money -= rs.cost; }
+  const rs = C.restock(PACK0); if (rs.cost || rs.short) { res.lines.push({ t: `PACK RESTOCKED${rs.bought ? `: ${rs.bought} BOUGHT AGAIN` : ""}${rs.short ? `${rs.bought ? "," : ":"} ${rs.short} YOU COULDN'T AFFORD` : ""}`, v: -rs.cost }); res.pay -= rs.cost; res.money -= rs.cost; }
   const blue = units.filter(u => u.team === "blue" && !u.proxy && !u.wasPlayer);
   // the report: who, where, what it was; the stamp; the numbers; the pay, line by line; the squad, each man
   const TOWN = Q.get("point") ? (Q.get("name") || "").toUpperCase() : null, DEF = Q.get("kind") === "defend";

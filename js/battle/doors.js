@@ -193,7 +193,7 @@ export function kick(u) {
     if (!d.locked) { boot(u, d, d.kind === "gate" ? "gate_open" : "kick_0", 1); swing(d, true, "kick"); return; }
     d.known = true; d.kicks++; const p = Math.min(0.75, 0.25 + 0.14 * (d.kicks - 1));
     if (R() < p) { boot(u, d, "kick_break", 1.1); d.locked = false; d.broken = true; swing(d, true, "kick"); B.toast("IT'S IN"); }
-    else { boot(u, d, R() < 0.5 ? "kick_0" : "kick_1", 1); B.toast(d.kicks === 1 ? "IT HOLDS · KICK AGAIN" : "STILL HOLDING"); } }, KICK_LAND);
+    else { boot(u, d, R() < 0.5 ? "kick_0" : "kick_1", 1); B.toast(d.kicks === 1 ? "IT HOLDS. KICK IT AGAIN" : "STILL HOLDING"); } }, KICK_LAND);
   return true;
 }
 // (the heel landing: the door's sound, and the same to the other players' games, who see the man there kick)

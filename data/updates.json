@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.155",
+  "date": "2026-12-16",
+  "title": "Radio chatter, tidied",
+  "notes": [
+   "The messages for vehicles, doors, being spotted and redeploying read like someone said them now, e.g. \"SHE'S HIT BAD. PUT HER DOWN\".",
+   "The pack line at the end of a battle says plainly what you couldn't afford."
+  ]
+ },
+ {
   "v": "0.3.154",
   "date": "2026-12-16",
   "title": "Menus, in plain words",

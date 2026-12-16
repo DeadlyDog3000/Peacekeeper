@@ -58,7 +58,7 @@ function alarm(by) {
   B.S.alarmBy = { t: +B.S.time.toFixed(1), by: by.name, saw: by.ai && by.ai.target ? (by.ai.target.isPlayer ? "PLAYER" : by.ai.target.name) : null, d: by.ai && by.ai.target ? Math.round(by.pos.distanceTo(by.ai.target.pos)) : null, sniper: !!(by.ai && by.ai.sniper), gunner: !!(by.ai && by.ai.gunner) };   // (for tests: who raised it)
   const at = (by.ai.lastSeen || B.player().pos).clone();
   for (const u of B.units) if (u.alive && u.team === "red" && !u.isPlayer) { u.ai.alert = Math.max(u.ai.alert, 90); u.ai.heard = at.clone(); u.ai.radio = null; }
-  B.toast(DEFENDING ? "THEY'VE SPOTTED YOU · THEY KNOW WHERE YOU ARE" : "THE COMPOUND IS ALERTED · THEY KNOW WHERE YOU ARE"); FX.radioSound && FX.radioSound();
+  B.toast(DEFENDING ? "THEY'VE SPOTTED YOU. THEY KNOW WHERE YOU ARE" : "THE COMPOUND'S BEEN WARNED. THEY KNOW WHERE YOU ARE"); FX.radioSound && FX.radioSound();
 }
 function radios(dt) {
   for (const u of B.units) {

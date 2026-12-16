@@ -268,7 +268,7 @@ function vehicle(o) {
     if (v.jeep) { if (v.st.slat && R() < v.st.slat) { FX.column(v.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0.8, 4, 0x55524c); if (DV.in === v) B.toast("RPG HIT. THE CAGE TOOK IT"); return hurtV(v, 12, by); }
       return hurtV(v, v.st.rpg, by); }
     const front = -(dir.x * Math.sin(v.yaw) + dir.z * Math.cos(v.yaw)) > 0.75;
-    hurtV(v, front ? 35 : 55, by); if (v.alive && DV.in === v) B.toast(front ? "RPG ON THE FRONT ARMOUR" : "RPG IN THE SIDE · GET HER OUT OF THERE"); };
+    hurtV(v, front ? 35 : 55, by); if (v.alive && DV.in === v) B.toast(front ? "RPG ON THE FRONT ARMOUR" : "RPG IN THE SIDE! GET HER OUT OF THERE"); };
   v.strike = p => { hurtV(v, v.air ? 120 : 45, null); explode(p, 5, 80, { team: "red", name: "FPV", pos: p, isPlayer: false, ai: {} }, 0.9); };
   place(v); TARGETS.push(v);
   return v;
@@ -278,7 +278,7 @@ function hurtV(v, dmg, by) {
   if (dmg <= 0) return; v.hp -= dmg * (v.frail || 1);
   if (DV.in === v) { B.VIEW.shake = Math.max(B.VIEW.shake, Math.min(1.5, dmg * 0.05)); if (B.damageFlash && by) B.damageFlash(by.pos); }
   if (v.hp <= 0) wreck(v, by);
-  else if (hpPart(v) < 0.35 && !v.smoking) { v.smoking = true; if (DV.in === v) B.toast(v.air ? "WARNING · SHE'S HIT BAD · PUT HER DOWN" : `THE ${v.jeep ? CAR[v.kind].name : "TANK"} IS BADLY HIT`); }
+  else if (hpPart(v) < 0.35 && !v.smoking) { v.smoking = true; if (DV.in === v) B.toast(v.air ? "SHE'S HIT BAD. PUT HER DOWN" : `THE ${v.jeep ? CAR[v.kind].name : "TANK"} IS BADLY HIT`); }
   // (the smoke dischargers: the first time she's badly hurt, a screen all round her)
   if (v.alive && v.jeep && v.st.smoke && !v.smoked && hpPart(v) < 0.6) { v.smoked = true; v.screen = B.S.time + 14; FX.boomSound(v.pos, 0.35);
     for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, p = v.pos.clone().add(new THREE.Vector3(Math.cos(a) * 9, 0, Math.sin(a) * 9)); p.y = height(p.x, p.z); setTimeout(() => FX.column(p, 2.4, 16, 0xbdb9b0), 250 + i * 60); }
@@ -310,7 +310,7 @@ function wreck(v, by) {
   }
   DV.cool[v.kind] = 45; DV[v.kind] = null; (DV.wrecks = DV.wrecks || []).push(v);
   // (lost: it has to be bought again)
-  C.loseVehicle(v.kind); B.toast(C.ownsVehicle(v.kind) ? `${C.VEHICLES[v.kind].name} IS A WRECK · STILL YOURS · REPAIRED AT THE MOTOR POOL FOR $${C.wreckRepairPrice(v.kind).toLocaleString("en-US")}` : `${C.VEHICLES[v.kind].name} IS LOST`);
+  C.loseVehicle(v.kind); B.toast(C.ownsVehicle(v.kind) ? `THE ${C.VEHICLES[v.kind].name} IS A WRECK. IT'S STILL YOURS, AND THE MOTOR POOL CAN FIX IT FOR $${C.wreckRepairPrice(v.kind).toLocaleString("en-US")}` : `THE ${C.VEHICLES[v.kind].name}'S GONE`);
 }
 
 // ---------------------------------------------------------------------------------------------------- F
@@ -637,7 +637,7 @@ export function driveDrop(how) {
     const p = from.applyMatrix4(g.matrixWorld);
     DV.drops.push({ u, kind: rope ? "rope" : "chute", wait: H.kind === "bird" ? (i % 3) * 0.25 : Math.floor(i / 2) * 0.7, p, vel: H.vel.clone(), t: 0, H });
   });
-  B.toast(rope ? `FAST-ROPE · ${H.aboard.length} GOING DOWN` : `GO, GO, GO · ${H.aboard.length} OUT`); FX.radioSound();
+  B.toast(rope ? `ROPES OUT. ${H.aboard.length} GOING DOWN` : `GO, GO, GO! ${H.aboard.length} OUT`); FX.radioSound();
   H.aboard = [];
   return true;
 }
