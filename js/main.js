@@ -430,7 +430,9 @@ window.__music = { renderMusic };
   try { const v = +localStorage.getItem("peacekeeper.fov"); if (v >= 60 && v <= 100) { f.value = v; setFov(v); } } catch {}
   try { const v = +localStorage.getItem("peacekeeper.sens"); if (v >= 20 && v <= 300) m.value = v; } catch {}
   f.addEventListener("input", e => { setFov(+e.target.value); try { localStorage.setItem("peacekeeper.fov", e.target.value); } catch {} });
-  m.addEventListener("input", e => { try { localStorage.setItem("peacekeeper.sens", e.target.value); } catch {} }); }
+  m.addEventListener("input", e => { try { localStorage.setItem("peacekeeper.sens", e.target.value); } catch {} });
+  const iv = $("optInv"); try { iv.value = localStorage.getItem("peacekeeper.invert") === "1" ? "1" : "0"; } catch {}
+  iv.addEventListener("change", () => { try { localStorage.setItem("peacekeeper.invert", iv.value); } catch {} }); }
 
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2400); }

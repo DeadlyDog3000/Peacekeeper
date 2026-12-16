@@ -884,7 +884,8 @@ function clearStep(dt) {
 const IN = { keys: {}, fire: false, pull: false, aim: false, dx: 0, dy: 0 };
 // (the player's own settings from OPTIONS: how fast the mouse turns him, and how wide he sees, 75 being as it was)
 const SET = (() => { const r = (k, lo, hi, d) => { try { const v = +localStorage.getItem(k); return v >= lo && v <= hi ? v : d; } catch { return d; } };
-  return { sens: r("peacekeeper.sens", 20, 300, 100) / 100, fov: r("peacekeeper.fov", 60, 100, 75) / 75 }; })();
+  let inv = false; try { inv = localStorage.getItem("peacekeeper.invert") === "1"; } catch {}
+  return { sens: r("peacekeeper.sens", 20, 300, 100) / 100, fov: r("peacekeeper.fov", 60, 100, 75) / 75, inv: inv ? -1 : 1 }; })();
 const VIEW = { yaw: 0, pitch: 0.02, aimK: 0, shake: 0, side: 1, fp: false, fpK: 0, lean: 0 };
 // the action wheel (Tab, radial.js): the squad's orders, and first aid
 let WH = null;
@@ -966,6 +967,10 @@ function controls() {
   addEventListener("wheel", e => { if (S.paused || S.armoury || WH.on || mapOpen() || Math.abs(e.deltaY) < 4) return; VIEW.fp = e.deltaY < 0; }, { passive: true });   // (not while the map is zoomed with it, or the orders wheel is open)
   document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement !== cv && !S.over && !S.paused && !S.armoury && player.alive) pause(true); });
   $("resume").addEventListener("click", () => { pause(false); });
+  // (the mouse's speed and which way it looks up, from the pause screen too, without leaving the battle; kept for the next)
+  { const s = $("pSens"), v = $("pInv"); if (s && v) { s.value = Math.round(SET.sens * 100); v.value = SET.inv < 0 ? "1" : "0";
+    s.addEventListener("input", () => { SET.sens = +s.value / 100; try { localStorage.setItem("peacekeeper.sens", s.value); } catch {} });
+    v.addEventListener("change", () => { SET.inv = v.value === "1" ? -1 : 1; try { localStorage.setItem("peacekeeper.invert", v.value); } catch {} }); } }
   $("leave").addEventListener("click", () => leave());
   $("again").addEventListener("click", () => location.reload());
   $("back").addEventListener("click", () => leave());
@@ -993,6 +998,7 @@ function pause(on, first = false, quiet = false) {
   { const k = $("pauseKeys"), b = $("keysMore"); if (k && b && !b.onclick) { let all = false; try { all = localStorage.getItem("peacekeeper.allkeys") === "1"; } catch {}
       const set = v => { all = v; k.classList.toggle("all", v); b.textContent = v ? "FEWER ‹" : "ALL CONTROLS ›"; try { localStorage.setItem("peacekeeper.allkeys", v ? "1" : "0"); } catch {} };
       set(all); b.onclick = e => { e.stopPropagation(); set(!all); }; } }
+  { const l = $("pLook"); if (l) l.style.display = first ? "none" : "flex"; }
   $("pauseSub").textContent = first ? `${SECTOR} SECTOR · ${MISSION.name} · ${MISSION.text.toUpperCase()}` : "";
   if (!on) { FX.startAudio(); if (!quiet) renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); watchSpeed(renderer); } }
   else { IN.fire = IN.aim = false; if (document.pointerLockElement) document.exitPointerLock(); }
@@ -1139,10 +1145,10 @@ function playerUpdate(dt) {
   // (flying the FPV: the mouse and the keys are its; he crouches where he is)
   if (pilotActive()) { pilotSteer(IN, dt); IN.dx = IN.dy = 0; IN.fire = IN.aim = false; u.crouch = true; }
   // (in a vehicle: the tank's turret follows the view; the helicopter took the mouse for her cyclic in driveUpdate)
-  if (driving()) { if (!u.aboard.air) { VIEW.yaw -= IN.dx * 0.0022 * SET.sens * (IN.aim ? 0.3 : 1); VIEW.pitch = Math.max(-0.5, Math.min(0.6, VIEW.pitch - IN.dy * 0.0022 * SET.sens * (IN.aim ? 0.3 : 1))); } IN.dx = IN.dy = 0; return; }
+  if (driving()) { if (!u.aboard.air) { VIEW.yaw -= IN.dx * 0.0022 * SET.sens * (IN.aim ? 0.3 : 1); VIEW.pitch = Math.max(-0.5, Math.min(0.6, VIEW.pitch - IN.dy * SET.inv * 0.0022 * SET.sens * (IN.aim ? 0.3 : 1))); } IN.dx = IN.dy = 0; return; }
   const st = u.gun;
   const sens = 0.0022 * SET.sens * (IN.aim ? 0.55 / Math.max(1, st.zoom * (VIEW.fpK > 0.5 || st.scope ? 0.6 : 0.3)) : 1);
-  VIEW.yaw -= IN.dx * sens; VIEW.pitch = Math.max(-1.2, Math.min(1.1, VIEW.pitch - IN.dy * sens)); IN.dx = IN.dy = 0;
+  VIEW.yaw -= IN.dx * sens; VIEW.pitch = Math.max(-1.2, Math.min(1.1, VIEW.pitch - IN.dy * SET.inv * sens)); IN.dx = IN.dy = 0;
   if (u.vault) { vaultStep(u, dt); u.yaw = VIEW.yaw; u.pitch = VIEW.pitch;
     const fwv = new THREE.Vector3(Math.sin(VIEW.yaw), 0, Math.cos(VIEW.yaw)), rtv = new THREE.Vector3(-Math.cos(VIEW.yaw), 0, Math.sin(VIEW.yaw));
     u.crouch = !!u.vault; animate(u, u.vel.dot(fwv), u.vel.dot(rtv), false, 1); u.crouch = false; plant(u, dt); return; }

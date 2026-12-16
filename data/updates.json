@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.115",
+  "date": "2026-12-15",
+  "title": "Invert mouse",
+  "notes": [
+   "You can invert the mouse now, in OPTIONS or right from the pause screen. The pause screen has the sensitivity slider too, so you don't have to leave a fight to fix it."
+  ]
+ },
+ {
   "v": "0.3.114",
   "date": "2026-12-15",
   "title": "Mouse sensitivity",
