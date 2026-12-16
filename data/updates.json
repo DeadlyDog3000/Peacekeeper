@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.119",
+  "date": "2026-12-15",
+  "title": "Proper tents",
+  "notes": [
+   "The base's tents are canvas now. The fabric sags between the frame arches, there are seams and straps over each arch, mud along the bottom and a sun-faded roof. Before, they were smooth green boxes."
+  ]
+ },
+ {
   "v": "0.3.118",
   "date": "2026-12-15",
   "title": "Your keys everywhere",

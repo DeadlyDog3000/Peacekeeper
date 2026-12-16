@@ -1974,21 +1974,59 @@ function signTex(text, bg = "#20241c", fg = "#e8e4d6", w = 512, h = 128, cross =
   if (cross) { const x = h * 0.62, y = h / 2, a = h * 0.13, b = h * 0.36; c.fillStyle = "#1f8a3c"; c.fillRect(x - a, y - b, a * 2, b * 2); c.fillRect(x - b, y - a, b * 2, a * 2); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+// a tent's canvas: olive duck, its weave, the seams and the straps over each frame arch every 1.5 m across the picture
+// (u round the tent in metres, v along it), painted once
+let CANVAS = null;
+function tentCanvas() {
+  if (CANVAS) return CANVAS;
+  const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S; const c = cv.getContext("2d");
+  c.fillStyle = "#666850"; c.fillRect(0, 0, S, S);
+  for (let i = 0; i < 6000; i++) { const l = 70 + Math.random() * 50; c.fillStyle = `rgba(${l},${l * 1.02},${l * 0.78},.18)`; c.fillRect(Math.random() * S, Math.random() * S, 1 + Math.random() * 3, 1); }
+  for (let i = 0; i < 30; i++) { c.fillStyle = `rgba(40,38,28,${0.03 + Math.random() * 0.05})`; c.beginPath(); c.ellipse(Math.random() * S, Math.random() * S, 6 + Math.random() * 30, 4 + Math.random() * 18, Math.random() * 3, 0, 7); c.fill(); }
+  // (the seam and the strap over the arch, at the picture's edge: it repeats every 1.5 m along the tent)
+  c.fillStyle = "rgba(38,40,28,.55)"; c.fillRect(0, 0, S, 7); c.fillStyle = "rgba(255,250,220,.08)"; c.fillRect(0, 7, S, 2);
+  c.fillStyle = "rgba(30,30,22,.35)"; c.fillRect(0, S / 2 - 1, S, 2);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return CANVAS = new THREE.MeshStandardMaterial({ map: t, vertexColors: true, roughness: 0.97, side: THREE.DoubleSide, normalMap: tex("brown_mud_02", "nor"), normalScale: new THREE.Vector2(0.18, 0.18) });
+}
+// the walls and the roof in one sheet over the frame: up a wall, up the roof to the ridge, down the other side; drawn in
+// between the arches (every 1.5 m along it), most where the roof's flattest, the edges held by the eaves and the ridge;
+// its hem darker with mud, the roof faded by the sun
+function tentSheet(w, d, eave, ridge) {
+  const P = [[-w / 2, 0], [-w / 2, eave], [0, ridge], [w / 2, eave], [w / 2, 0]], segs = [4, 6, 6, 4], nz = Math.max(8, Math.round(d / 0.25)), FR = 1.5;
+  const L = d + 0.16, nArch = Math.max(1, Math.round(L / FR)), fr = L / nArch, pos = [], uv = [], col = [], idx = [];
+  const row = []; let u = 0;
+  for (let k = 0; k < 4; k++) { const [ax, ay] = P[k], [bx, by] = P[k + 1], len = Math.hypot(bx - ax, by - ay), nx = (by - ay) / len, ny = -(bx - ax) / len;
+    for (let i = k ? 1 : 0; i <= segs[k]; i++) { const t = i / segs[k]; row.push({ x: ax + (bx - ax) * t, y: ay + (by - ay) * t, u: u + len * t, s: Math.sin(Math.PI * t) * (k === 1 || k === 2 ? 0.075 : 0.035), nx, ny }); }
+    u += len; }
+  for (let j = 0; j <= nz; j++) { const z = -L / 2 + L * j / nz, a = Math.abs(Math.sin(Math.PI * (z + L / 2) / fr));
+    for (const p of row) { const s = p.s * a; pos.push(p.x + p.nx * s, p.y + p.ny * s, z); uv.push(p.u, (z + L / 2) / FR);
+      const mud = Math.max(0, 1 - p.y / 0.5), sun = p.y > eave - 0.01 ? 0.08 * (p.y - eave) / (ridge - eave) : 0, k = (1 + sun) * (1 - 0.35 * mud);
+      col.push(k, k * (1 - 0.04 * mud), k * (1 - 0.12 * mud)); } }
+  const n = row.length;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, c = a + n, e = c + 1; idx.push(a, c, b, b, c, e); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+// an end of it: the wall and the gable over it in one piece of the canvas, the doorway cut out of it when it's open;
+// its seams upright, its hem muddy
+function tentEnd(w, eave, ridge, open) {
+  const ho = w * 0.28, pts = open ? [[-w / 2, 0], [-ho, 0], [-ho, eave - 0.05], [ho, eave - 0.05], [ho, 0], [w / 2, 0], [w / 2, eave], [0, ridge], [-w / 2, eave]]
+    : [[-w / 2, 0], [w / 2, 0], [w / 2, eave], [0, ridge], [-w / 2, eave]];
+  const g = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b)))), p = g.attributes.position, uv = g.attributes.uv, col = [];
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), mud = Math.max(0, 1 - y / 0.5), k = 1 - 0.35 * mud; uv.setXY(i, y, x / 1.5 + 0.5); col.push(k, k * (1 - 0.04 * mud), k * (1 - 0.12 * mud)); }
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); return g;
+}
 // a tent w wide (x) and d deep (z), its door (open) on the +z side when `open`; at x, z, turned ry (a quarter turn at most)
 function tent(parent, x, z, ry, w, d, open, cloth) {
   const y = height(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g);
   const eave = 1.9, ridge = 3.1, T = 0.04;
-  add(g, new THREE.BoxGeometry(w, eave, T), cloth, 0, eave / 2, -d / 2);
-  for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(T, eave, d), cloth, sx * w / 2, eave / 2, 0);
-  if (open) { for (const sx of [-1, 1]) add(g, new THREE.BoxGeometry(w * 0.22, eave, T), cloth, sx * (w / 2 - w * 0.11), eave / 2, d / 2);
+  add(g, tentSheet(w, d, eave, ridge), tentCanvas(), 0, 0, 0);
+  add(g, tentEnd(w, eave, ridge, false), tentCanvas(), 0, 0, -d / 2);
+  add(g, tentEnd(w, eave, ridge, open), tentCanvas(), 0, 0, d / 2);
+  if (open) {
     // the door's flaps rolled up over it
     const roll = new THREE.CylinderGeometry(0.09, 0.09, w * 0.56, 10); roll.rotateZ(Math.PI / 2); add(g, roll, cloth, 0, eave - 0.05, d / 2 + 0.06); }
-  else add(g, new THREE.BoxGeometry(w, eave, T), cloth, 0, eave / 2, d / 2);
-  // the roof, two pitches over the ridge, and the gable ends
-  const pitch = Math.hypot(w / 2 + 0.25, ridge - eave), ang = Math.atan2(ridge - eave, w / 2 + 0.25);
-  for (const sx of [-1, 1]) { const r = add(g, new THREE.BoxGeometry(pitch, 0.04, d + 0.4), cloth, sx * (w / 4 + 0.06), (eave + ridge) / 2 - 0.02, 0); r.rotation.z = -sx * ang; }
-  const tri = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, ridge - eave)]);
-  for (const sz of [-1, 1]) { const tg = new THREE.ShapeGeometry(tri); const m = add(g, tg, cloth, 0, eave, sz * d / 2); m.material = cloth; }
   // its guy ropes and pegs
   const rope = new THREE.MeshStandardMaterial({ color: 0x8c8466, roughness: 1 }), rp = [];
   for (const sx of [-1, 1]) for (const k of [-0.35, 0.35]) { const a = new THREE.Vector3(sx * (w / 2 + 0.2), eave - 0.05, k * d), b = new THREE.Vector3(sx * (w / 2 + 1.5), 0.02, k * d * 1.1);
