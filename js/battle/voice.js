@@ -53,8 +53,8 @@ async function openMic() {
   let pick = "", st = null; try { pick = localStorage.getItem("peacekeeper.mic") || ""; } catch {}
   const want = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   try { st = await navigator.mediaDevices.getUserMedia({ audio: pick ? { ...want, deviceId: { exact: pick } } : want }); }
-  catch { try { if (!pick) throw 0; st = await navigator.mediaDevices.getUserMedia({ audio: want }); toast("THE MICROPHONE CHOSEN ISN'T THERE · USING THE SYSTEM'S"); }
-    catch { toast("NO MICROPHONE · VOICE IS OFF (CHAT WITH ENTER)"); return null; } }
+  catch { try { if (!pick) throw 0; st = await navigator.mediaDevices.getUserMedia({ audio: want }); toast("COULDN'T FIND THAT MICROPHONE, SO IT'S USING THE DEFAULT ONE"); }
+    catch { toast("NO MICROPHONE, SO VOICE IS OFF. YOU CAN STILL CHAT WITH ENTER"); return null; } }
   const tr = st.getAudioTracks()[0]; if (tr) toast("TALKING ON " + (tr.label || "THE MICROPHONE").toUpperCase().slice(0, 48));
   return st;
 }

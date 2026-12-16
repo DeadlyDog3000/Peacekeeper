@@ -241,7 +241,7 @@ function spawnDrone(recon, friendly = null) {
 function downDrone(D, by) {
   if (!D.alive) return; D.alive = false; D.state = "fall"; D.snd.stop();
   if (by && by.isPlayer) B.earn(150, D.recon ? "DRONE DOWN" : "FPV DOWN");
-  else if (by && by.man) B.toast(`${by.name} · DRONE DOWN`);
+  else if (by && by.man) B.toast(`${by.name} GOT THE DRONE`);
 }
 function droneUpdate(D, dt) {
   D.t += dt;
@@ -331,7 +331,7 @@ function tank() {
     snd: FX.engineLoop("tank"), team: "red", name: "TANK", get chest() { return this.pos.clone().add(new THREE.Vector3(0, 1.6, 0)); }, crouch: false };
   T.top = () => T.tur.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.1, 0));
   T.onHit = () => {};   // (rifle rounds spark off it)
-  T.strike = p => { T.hp -= 60; explode(p, 5, 80, B.player(), 0.9); if (T.hp <= 0) killTank(T); else B.toast("HIT · THE TANK IS STILL MOVING"); };
+  T.strike = p => { T.hp -= 60; explode(p, 5, 80, B.player(), 0.9); if (T.hp <= 0) killTank(T); else B.toast("HIT! THE TANK'S STILL MOVING"); };
   TARGETS.push(T);
   return T;
 }
@@ -425,7 +425,7 @@ function nestUpdate(g, dt) {
       const c = u.chest, dir = c.clone().sub(from), L = dir.length(); dir.normalize(); const h = B.cast(from.clone().addScaledVector(dir, 0.3), dir, L, man, false);
       if (h.point && h.t < L - 1 && h.unit !== u && h.target !== u) continue;
       bd = d; g.aim = u; }
-    if (g.aim && !g.seen) { g.seen = true; B.toast("MACHINE GUN · THE COMPOUND'S CORNER · GET INTO COVER"); }
+    if (g.aim && !g.seen) { g.seen = true; B.toast("MACHINE GUN ON THE COMPOUND'S CORNER! GET INTO COVER"); }
     if (g.aim) { man.ai.alert = Math.max(man.ai.alert, 20); man.ai.heard = g.aim.pos.clone(); } }
   const piv = g.gun.pivot;
   if (!g.aim || !g.aim.alive) { g.burst = 0; return; }
@@ -472,13 +472,13 @@ function openSky(P) {
   const o = P.pos.clone().add(new THREE.Vector3(Math.sin(P.yaw) * 0.8, 1.6, Math.cos(P.yaw) * 0.8));
   if (o.y < height(o.x, o.z) + 0.3) o.y = height(o.x, o.z) + 0.3;
   const h = B.cast(o, new THREE.Vector3(0, 1, 0), 24, P, false);
-  if (h.point) { B.toast("NO SKY OVER YOU · GET OUT IN THE OPEN TO PUT A DRONE UP"); return false; }
+  if (h.point) { B.toast("THERE'S NO SKY OVER YOU. GET OUT IN THE OPEN TO PUT A DRONE UP"); return false; }
   return true;
 }
 export function callStrike() {
   if (PILOT.D) { if (!PILOT.recon) pilotBoom(PILOT.D.pos.clone(), null); return; }
   const P = B.player(); if (!P || !P.alive) return;
-  if (!B.fpvs()) { B.toast("NO FPV DRONE IN YOUR PACK · BUY ONE AT THE ARMOURY"); return; }
+  if (!B.fpvs()) { B.toast("NO FPV DRONE IN YOUR PACK. THE ARMOURY HAS THEM"); return; }
   if (!openSky(P)) return;
   B.useFpv(); FX.radioSound();
   const { g, props, spinY } = V.fpv() || droneModel(false);
@@ -487,7 +487,7 @@ export function callStrike() {
   PILOT.D = { g, props, spinY, pos: g.position, vel: fwd.clone().multiplyScalar(4).add(new THREE.Vector3(0, 3, 0)), snd: FX.engineLoop("drone"), t: 0 };
   PILOT.yaw = P.yaw; PILOT.pitch = 0.15; PILOT.bat = 50;
   P.crouch = true;
-  hud(true); B.toast(`FPV UP · ${B.fpvs()} MORE IN THE PACK · U TO DETONATE`);
+  hud(true); B.toast(`FPV UP, ${B.fpvs()} MORE IN THE PACK. U TO SET IT OFF`);
 }
 // N: the recon drone ($100 a flight, one in the pack for each). Flown the same way but slower and higher, two minutes of
 // battery, no warhead: every enemy its camera has in view, with nothing between, is marked on the map (M). N again
@@ -496,7 +496,7 @@ export function callRecon() {
   // (N again: it comes home and back into the pack, to fly again)
   if (PILOT.D) { if (PILOT.recon) { const back = B.returnRecon ? B.returnRecon() : false; B.toast(back ? "RECON DRONE · LANDED · BACK IN YOUR PACK" : "RECON DRONE · LANDED"); B.scene.remove(PILOT.D.g); pilotEnd(); } return; }
   const P = B.player(); if (!P || !P.alive) return;
-  if (!B.recons || !B.recons()) { B.toast("NO RECON DRONE IN YOUR PACK · $100 AT THE ARMOURY"); return; }
+  if (!B.recons || !B.recons()) { B.toast("NO RECON DRONE IN YOUR PACK. THEY'RE $100 AT THE ARMOURY"); return; }
   if (!openSky(P)) return;
   B.useRecon(); FX.radioSound();
   const { g, props, spinY } = droneModel(true);
@@ -505,7 +505,7 @@ export function callRecon() {
   PILOT.D = { g, props, spinY, pos: g.position, vel: new THREE.Vector3(0, 5, 0), snd: FX.engineLoop("drone"), t: 0, spotT: 0, seen: 0 };
   PILOT.yaw = P.yaw; PILOT.pitch = -0.3; PILOT.bat = 120; PILOT.recon = true; D_climb = 2.2;
   P.crouch = true;
-  hud(true); B.toast("RECON DRONE UP · WHAT IT SEES GOES ON THE MAP (M) · N TO LAND");
+  hud(true); B.toast("RECON DRONE UP. WHAT IT SEES GOES ON THE MAP (M), AND N LANDS IT");
 }
 let D_climb = 0;
 export const dronePos = () => PILOT.D ? PILOT.D.pos : null;
@@ -587,7 +587,7 @@ function pilotBoom(at, target, dir = null) {
     // (the top: the roof and the engine deck, thinnest there; anything else only hurts it)
     const top = dir && dir.y < -0.35;
     ST.tank.hp -= top ? 120 : 60; explode(p, 5.5, 165, B.player(), 0.9);
-    if (ST.tank.hp <= 0) killTank(ST.tank); else B.toast(top ? "HIT · THE TANK IS STILL MOVING" : "HIT ON THE SIDE · COME IN FROM ABOVE");
+    if (ST.tank.hp <= 0) killTank(ST.tank); else B.toast(top ? "HIT! THE TANK'S STILL MOVING" : "HIT ON THE SIDE · COME IN FROM ABOVE");
     return;
   }
   if (target && target.onHit) target.onHit(target.air && !target.recon ? 600 : 50, B.player());
@@ -758,7 +758,7 @@ function heliUpdate(H, dt) {
   const c = B.player().pos, lz = H.lz, toLz = lz.clone().sub(H.pos).setY(0), dLz = toLz.length();
   if (H.state === "in" && H.pos.distanceTo(c) < 900) B.meet("heli");
   let goal = lz, alt = 60, spd = 55, face = null;
-  if (H.state === "in") { if (dLz < 160) { H.state = "flare"; B.toast("HELICOPTER · TROOPS LANDING"); } }
+  if (H.state === "in") { if (dLz < 160) { H.state = "flare"; B.toast("HELICOPTER! THEY'RE LANDING TROOPS"); } }
   if (H.state === "flare") {
     // (slowing and settling: nose up, the last of its speed bled off over the zone)
     spd = Math.max(0, Math.min(40, dLz * 0.32)); alt = lz.y + H.gear + Math.max(0, (dLz - 8) * 0.28);
@@ -826,7 +826,7 @@ function rocketUpdate(dt) {
         // (the hull's side and rear, or the turret's roof: through; the glacis and the turret's face: it shrugs it off, nearly)
         const T = ST.tank, fwd = new THREE.Vector3(Math.sin(T.g.rotation.y), 0, Math.cos(T.g.rotation.y)), front = -dir.dot(fwd) > 0.82;
         T.hp -= front ? 55 : 120; explode(p, 4, 160, r.by, 1.1);
-        if (T.hp <= 0) killTank(T); else B.toast(front ? "HIT ON ITS FRONT · TAKE IT IN THE SIDE" : "HIT · THE TANK IS STILL MOVING");
+        if (T.hp <= 0) killTank(T); else B.toast(front ? "HIT ON ITS FRONT · TAKE IT IN THE SIDE" : "HIT! THE TANK'S STILL MOVING");
       } else if (h.target && h.target.rocket) { h.target.rocket(dir, r.by); explode(p, 6, 190, r.by, 1.15);
       } else { if (h.target && h.target.onHit) h.target.onHit(h.target.air ? 600 : 120, r.by, p); explode(p, 6, 190, r.by, 1.15); }
       continue;
@@ -877,12 +877,12 @@ export function orderSquadDrone() {
   let target = null, best = 14;
   if (ST.tank && ST.tank.alive && ST.tank.pos.distanceTo(at) < 25) target = ST.tank;
   else for (const r of B.units) if (r.alive && r.team === "red") { const d = r.pos.distanceTo(at); if (d < best) { best = d; target = r; } }
-  if (B.units.some(u => u.alive && u.team === "blue" && u.pos.distanceTo(at) < 9)) { B.toast("TOO CLOSE TO OUR OWN · PICK A SPOT FURTHER OFF"); return; }
+  if (B.units.some(u => u.alive && u.team === "blue" && u.pos.distanceTo(at) < 9)) { B.toast("THAT'S TOO CLOSE TO OUR OWN. PICK A SPOT FURTHER OFF"); return; }
   const f = flyers("fpv").sort((a, b) => a.pos.distanceTo(P.pos) - b.pos.distanceTo(P.pos))[0];
   if (f) { launchSquad(f, "fpv", target, at); return; }
   const r = flyers("recon")[0];
   if (r) { launchSquad(r, "recon", null, at); return; }
-  B.toast("NO ONE IN THE SQUAD HAS A DRONE · BUY THEM IN THE BARRACKS (SQUAD)");
+  B.toast("NOBODY IN THE SQUAD HAS A DRONE. YOU CAN BUY THEM IN SQUAD");
 }
 // the men's own judgement, every couple of seconds
 function squadThink() {
@@ -916,10 +916,10 @@ function squadDrones(dt) {
       if (D.bat > 0 || !home) { const c = D.at || B.player().pos, a = D.t * 0.14;
         want = new THREE.Vector3(c.x + Math.cos(a) * 30, height(c.x, c.z) + 45, c.z + Math.sin(a) * 30).sub(D.pos).clampLength(0, 11);
         D.spotT -= dt; if (D.spotT <= 0) { D.spotT = 0.6; for (const r of B.units) if (r.alive && r.team === "red" && Math.hypot(r.pos.x - D.pos.x, r.pos.z - D.pos.z) < 75) { if (!r.sqSpotted) { r.sqSpotted = true; D.seen++; } B.spot && B.spot(r, "drone"); } }
-        if (D.bat < -30) { D.alive = false; D.state = "fall"; D.vel.set(0, 0, 0); B.toast(`${D.man.name} · RECON DRONE · BATTERY GONE`); continue; } }
+        if (D.bat < -30) { D.alive = false; D.state = "fall"; D.vel.set(0, 0, 0); B.toast(`${D.man.name}'S RECON DRONE RAN OUT OF BATTERY`); continue; } }
       else { const to = home.clone().setY(height(home.x, home.z) + 1.2).sub(D.pos); want = to.clone().clampLength(0, 10);
         if (to.length() < 1.5) { D.alive = false; D.state = "gone"; D.snd.stop(); B.scene.remove(D.g); kitOf(D.man).recon++; C.save(); B.S.drones = Math.max(0, (B.S.drones || 0) - (C.PRICE.recon || 0));
-          B.toast(`${D.man.name} · RECON DRONE LANDED · ${D.seen} SPOTTED`); continue; } }
+          B.toast(`${D.man.name}'S DRONE IS BACK DOWN. IT SPOTTED ${D.seen}`); continue; } }
       D.vel.lerp(want, Math.min(1, dt * 1.2)); D.pos.addScaledVector(D.vel, dt); D.g.rotation.y = Math.atan2(D.vel.x, D.vel.z);
       continue;
     }

@@ -78,7 +78,7 @@ function rideIn(o) {
   RIDE = { owner: o.owner, k: o.k, i, s };
   if (!s.open) { P.aboard = { ride: true, jeep: false, air: false, m: { g: o.V.m.m.g } }; inside(P, true); }
   X.FX.driveSound(s.open ? "hatch" : "door_open", o.V.m.m.g.position, 0.8);
-  X.toast(`WITH ${ownerName(o.owner)} IN THE ${vehicleName(o.k)}${s.open ? " · YOU CAN FIRE FROM THERE" : ""} · HOLD F TO GET OUT`);
+  X.toast(`WITH ${ownerName(o.owner)} IN THE ${vehicleName(o.k)}${s.open ? ". YOU CAN SHOOT FROM THERE" : ""}. HOLD F TO GET OUT`);
   return true;
 }
 function rideOut(fell) {
@@ -115,7 +115,7 @@ export function initCoop(ctx) {
   V.micPicker(document.getElementById("pMic"), document.getElementById("pMicRow"));
   V.start(R, role, ctx.toast, { me: () => X.player(), id: u => id(u), unit: n => byId.get(n), seatUnit: s => remotes[s] || null, selfId: () => selfId, camera: X.camera });
   if (role === "host") {
-    R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} · OPEN`))
+    R.on("room", () => X.toast(`CO-OP ROOM ${ctx.code} IS OPEN`))
      .on("join", j => { const i = j.from; drop(i); everJoined = true; const p = X.player(), at = p.pos.clone().add(new THREE.Vector3(1.5 + i, 0, -2));
         const u = new X.Unit(X.guestT, "blue", "GUEST " + (i + 1), at, p.yaw); u.remote = true; u.seat = i; u.net = { p: at.clone(), yaw: p.yaw, pitch: 0 }; remotes[i] = u; id(u);
         R.send({ t: "hello", to: i, ver: MYVER, sector: X.sector, name: X.name, self: u.nid, lay: X.layout, seed: X.seed, point: X.point || "", kind: X.defend ? "defend" : "" }); namesT = 0; V.peer(i); })

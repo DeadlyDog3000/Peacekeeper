@@ -180,7 +180,7 @@ export function use(u) {
   if (d.want) { if (d.broken) return false;
     if (B.units.some(o => o.alive && !o.aboard && Math.hypot(o.pos.x - d.c.x, o.pos.z - d.c.z) < 0.55)) { B.toast("SOMEONE'S IN THE WAY"); return true; }
     swing(d, false); return true; }
-  if (d.locked) { if (!d.known) { d.known = true; FX.doorSound("locked", d.c, 1); B.toast("IT'S LOCKED · F TO PICK THE LOCK · G TO KICK IT IN"); return true; } startPick(d); return true; }
+  if (d.locked) { if (!d.known) { d.known = true; FX.doorSound("locked", d.c, 1); B.toast("LOCKED. F TO PICK IT, OR G TO KICK IT IN"); return true; } startPick(d); return true; }
   swing(d, true); return true;
 }
 // G: the boot. An unlocked door flies open; a locked one takes it most times, not every time, the better for each kick

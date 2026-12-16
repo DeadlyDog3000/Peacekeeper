@@ -128,7 +128,7 @@ const humans = () => B.units.filter(u => u.alive && (u.isPlayer || u.remote));
 // a thing to do at a place with F held: { p, label, verb, secs, act }
 const pt = (p, label, verb, secs, act, o = {}) => { const q = { p: p.clone().setY(height(p.x, p.z)), label, verb, secs, act, done: false, ...o }; MI.pts.push(q); return q; };
 const boom = (o, dmg = 200, r = 9, by = B.player()) => { const p = o.p.clone().add(V3(0, 0.7, 0)); gone(o); explode(p, r, dmg, by, 2); setTimeout(() => B.S.over || explode(p.clone().add(V3(R() - 0.5, 0.8, R() - 0.5)), 5, 60, B.player(), 1.2), 450); FX.column(p, 1.1, 26, 0x1c1a18); };
-const charge = (q, o, then) => { q.fuse = 10; q.act = null; B.toast("CHARGE SET · TEN SECONDS · GET CLEAR"); FX.clickSound("reload"); q.boom = () => { q.done = true; boom(o); then(); }; };
+const charge = (q, o, then) => { q.fuse = 10; q.act = null; B.toast("CHARGE SET. TEN SECONDS, GET CLEAR!"); FX.clickSound("reload"); q.boom = () => { q.done = true; boom(o); then(); }; };
 export function initMission(ctx) {
   B = ctx; const K = B.ORDER.kind; if (B.guest) return; if (!KINDS.includes(K)) return;
   MI.on = true; MI.kind = K; ({ demolition, silence, comms, documents, rescue, snatch, pilot, hold3, convoy, recon, defuse, recover, story })[K]();
@@ -139,15 +139,15 @@ const win = (t, ms = 3500) => { if (MI.won) return; MI.won = true; B.toast(t); s
 const lose = t => { if (MI.won || MI.lost) return; MI.lost = true; B.S.why = t; B.toast(t); setTimeout(() => B.end(false), 3200); };
 function goHome(t) { MI.home = true; B.toast(t); FX.radioSound(); if (B.S.alarm || B.S.loud) { const p = B.player().pos; setTimeout(() => { if (!B.S.over) rush(3 + B.ORDER.diff * 2, B.player().pos, V3(roadX(p.z + 120) + (R() - 0.5) * 60, 0, Math.min(170, p.z + 120))); }, 6000); } }
 
-function demolition() { places(3, 34, { r: 1.9 }).forEach((p, i) => { const o = prop("dump", p, R() * 6), q = pt(p, "DUMP " + "ABC"[i], "SET THE CHARGE", 3, () => charge(q, o, () => { pay(350, "DUMP"); if (!left()) win("ALL THREE DUMPS ARE BURNING"); else B.toast(`DUMP DESTROYED · ${left()} LEFT`); })); guards(p, 1, 6); }); MI.say = () => `DUMPS LEFT: ${left()}`; }
+function demolition() { places(3, 34, { r: 1.9 }).forEach((p, i) => { const o = prop("dump", p, R() * 6), q = pt(p, "DUMP " + "ABC"[i], "SET THE CHARGE", 3, () => charge(q, o, () => { pay(350, "DUMP"); if (!left()) win("ALL THREE DUMPS ARE BURNING"); else B.toast(`DUMP'S GONE. ${left()} LEFT`); })); guards(p, 1, 6); }); MI.say = () => `DUMPS LEFT: ${left()}`; }
 function silence() {
   if (!B.ORDER.threats.includes("mortars")) B.ORDER.threats.push("mortars");
   const out = []; for (let i = 0, k = 0; i < 3 && k < 300; k++) { const z = 62 + R() * 46, x = roadX(z) + (i - 1) * 48 + (R() - 0.5) * 16 + (i === 1 ? (R() < 0.5 ? -18 : 18) : 0), p = V3(x, 0, z); if (wet(p) || inCompound(x, z, 4) || (k < 200 && (HOUSES.some(h => near(h, p) < 11) || COLLIDE.some(b => x > b.min.x - 3 && x < b.max.x + 3 && z > b.min.z - 3 && z < b.max.z + 3)))) continue; out.push(p); i++; }
-  out.forEach((p, i) => { const o = prop("mortar", p, 0), q = pt(p, "MORTAR " + (i + 1), "SET THE CHARGE", 3, () => charge(q, o, () => { pay(400, "MORTAR"); if (!left()) { const T = B.ORDER.threats, k = T.indexOf("mortars"); if (k >= 0) T.splice(k, 1); win("THE GUNS ARE SILENT"); } else B.toast(`MORTAR DESTROYED · ${left()} LEFT`); })); red(V3(p.x + 1.1, 0, p.z + 0.8)); red(V3(p.x - 1.2, 0, p.z - 0.9)); });
+  out.forEach((p, i) => { const o = prop("mortar", p, 0), q = pt(p, "MORTAR " + (i + 1), "SET THE CHARGE", 3, () => charge(q, o, () => { pay(400, "MORTAR"); if (!left()) { const T = B.ORDER.threats, k = T.indexOf("mortars"); if (k >= 0) T.splice(k, 1); win("THE GUNS ARE SILENT"); } else B.toast(`MORTAR'S DONE FOR. ${left()} LEFT`); })); red(V3(p.x + 1.1, 0, p.z + 0.8)); red(V3(p.x - 1.2, 0, p.z - 0.9)); });
   MI.say = () => `MORTARS FIRING: ${left()}`;
 }
 function comms() { const [p] = places(1, 10, { z0: -20, r: 1.6 }), o = prop("mast", p, R() * 6), q = pt(p, "RADIO MAST", "SET THE CHARGE", 3, () => charge(q, o, () => { B.S.noWave = true; pay(700, "MAST DOWN"); goHome("THE MAST IS DOWN · NO ONE CAN CALL FOR HELP · BACK TO THE BASE"); })); guards(p, 3); MI.say = () => MI.home ? homeText() : "BRING DOWN THE RADIO MAST · UNTIL THEN THEY CAN CALL FOR MORE"; }
-function documents() { const P = places(4, 16, { inside: true }), real = Math.floor(R() * P.length); P.forEach((p, i) => { const o = prop("desk", p, p.face || 0), q = pt(p, "HOUSE " + (i + 1), "SEARCH THE PAPERS", 3, () => { q.done = true; gone(o, 2); if (i === real) { for (const r of MI.pts) r.done = true; pay(700, "DOCUMENTS"); goHome("THESE ARE THE PLANS · GET THEM BACK TO THE BASE"); } else B.toast(`NOTHING USEFUL HERE · ${left()} HOUSE${left() === 1 ? "" : "S"} LEFT`); }); }); MI.say = () => MI.home ? homeText() : `SEARCH THE HOUSES · ${left()} LEFT`; }
+function documents() { const P = places(4, 16, { inside: true }), real = Math.floor(R() * P.length); P.forEach((p, i) => { const o = prop("desk", p, p.face || 0), q = pt(p, "HOUSE " + (i + 1), "SEARCH THE PAPERS", 3, () => { q.done = true; gone(o, 2); if (i === real) { for (const r of MI.pts) r.done = true; pay(700, "DOCUMENTS"); goHome("THESE ARE THE PLANS · GET THEM BACK TO THE BASE"); } else B.toast(`NOTHING USEFUL HERE. ${left()} HOUSE${left() === 1 ? "" : "S"} LEFT`); }); }); MI.say = () => MI.home ? homeText() : `SEARCH THE HOUSES · ${left()} LEFT`; }
 const homeText = () => `BACK TO THE BASE · ${Math.round(near(B.player().pos, BASE))} M`;
 
 // ---- the men: a prisoner freed, an officer taken, a pilot down
@@ -167,7 +167,7 @@ function snatch() {
 function pilot() {
   let p = null; for (let k = 0; k < 400 && !p; k++) { const s = R() < 0.5 ? -1 : 1, z = -20 + R() * 90, x = roadX(z) + s * (44 + R() * 34), c = V3(x, 0, z); if (wet(c) || inCompound(x, z, 12) || HOUSES.some(h => near(h, c) < 13) || COLLIDE.some(b => x > b.min.x - 5 && x < b.max.x + 5 && z > b.min.z - 5 && z < b.max.z + 5)) continue; p = c; } p = p || V3(50, 0, 20);
   const o = prop("wreck", p, R() * 6); MI.smoke = o; const at = V3(p.x + 2.6, 0, p.z - 3.2), u = new B.Unit(B.blueT, "blue", "PILOT", at, Math.PI); hands(u); u.op.bare = "free"; u.crouch = false; u.prone = true; u.hp = 60; MI.man = u; MI.need = 150; MI.waves = 0;
-  const q = pt(at, "PILOT", "STOP THE BLEEDING", 4, () => { q.done = true; u.hp = 100; MI.holding = true; FX.healSound("wrap", u.pos, 1); pay(500, "PILOT TREATED"); B.toast("HE'LL LIVE · THE MEDEVAC IS TWO AND A HALF MINUTES OUT · HOLD HERE"); FX.radioSound(); });
+  const q = pt(at, "PILOT", "STOP THE BLEEDING", 4, () => { q.done = true; u.hp = 100; MI.holding = true; FX.healSound("wrap", u.pos, 1); pay(500, "PILOT TREATED"); B.toast("HE'LL LIVE. MEDEVAC'S TWO AND A HALF MINUTES OUT, HOLD HERE"); FX.radioSound(); });
   MI.say = () => MI.holding ? `HOLD THE CRASH SITE · MEDEVAC IN ${clock(MI.need)}${MI.away ? " · GET BACK TO HIM" : ""}` : "GET TO THE PILOT · HE'S BLEEDING";
 }
 // ---- positions taken
@@ -185,11 +185,11 @@ function rollOut() {
   FX.radioSound(); B.toast("HERE THEY COME. THREE LORRIES, FROM THE NORTH");
   for (let i = 0; i < 3; i++) { const z = 235 + i * 17, o = prop("truck", V3(roadX(z), 0, z), Math.PI), t = { o, g: o.g, pos: o.g.position.clone(), z, r: 2.5, hp: 300, alive: true, air: false, team: "red", name: "LORRY", speed: 0, men: 3 + Math.floor(R() * 2), crouch: false, snd: FX.engineLoop("humvee"), get chest() { return this.pos.clone(); } };
     t.top = () => t.pos.clone().add(V3(0, 1, 0)); t.onHit = (dmg, by) => { if (!t.alive || (by && by.team === "red")) return; hitTruck(t, dmg * 0.45); }; t.onBlast = p => { if (t.alive) hitTruck(t, 260 * Math.max(0.3, 1 - t.pos.distanceTo(p) / 9)); }; t.strike = () => hitTruck(t, 999); TARGETS.push(t); MI.trucks.push(t);
-    t.q = { p: t.pos, label: "LORRY", verb: "SET THE CHARGE", secs: 2.5, done: false, still: true, act: () => { t.q.fuse = 6; t.q.act = null; B.toast("CHARGE SET · SIX SECONDS"); t.q.boom = () => hitTruck(t, 999); } }; MI.pts.push(t.q); }
+    t.q = { p: t.pos, label: "LORRY", verb: "SET THE CHARGE", secs: 2.5, done: false, still: true, act: () => { t.q.fuse = 6; t.q.act = null; B.toast("CHARGE SET. SIX SECONDS!"); t.q.boom = () => hitTruck(t, 999); } }; MI.pts.push(t.q); }
 }
 function unload(t) { if (t.empty) return; t.empty = true; for (let i = 0; i < t.men; i++) { const s = i % 2 ? 1 : -1, u = red(V3(t.g.position.x + s * 2.4, 0, t.z + 1.5 + i * 1.2)); u.ai.alert = 40; u.ai.heard = B.player().pos.clone(); u.ai.goalT = 0; } }
 function hitTruck(t, dmg) {
-  if (!t.alive) return; t.hp -= dmg; if (t.hp < 170 && !t.stopped) { t.stopped = true; B.toast("ENGINE'S GONE · IT'S STOPPING · MEN GETTING OUT"); }
+  if (!t.alive) return; t.hp -= dmg; if (t.hp < 170 && !t.stopped) { t.stopped = true; B.toast("ENGINE'S GONE. IT'S STOPPING, AND THEY'RE GETTING OUT"); }
   if (t.hp > 0) return; t.alive = false; t.q.done = true; t.snd.stop(); gone(t.o, 2); const p = t.pos.clone(); explode(p, 8, 150, B.player(), 2); FX.column(p, 1.3, 60, 0x1a1816); MI.burn = (MI.burn || []).concat({ p, t: 0 }); pay(500, "LORRY"); if (!t.empty) t.empty = true;
   if (!MI.trucks.some(t => t.alive && !t.out)) win(MI.through ? "THE REST OF THE CONVOY IS BURNING" : "NOTHING GOT THROUGH");
 }
@@ -199,7 +199,7 @@ function recon() {
   MI.say = () => { if (MI.home) return homeText(); const q = MI.pts.find(q => !q.done && q.see > 0); return q ? `REPORTING · ${Math.round(q.see / 3 * 100)}% · KEEP YOUR SIGHTS ON IT` : `AIM AT EACH FROM WHERE YOU CAN SEE IT · ${left()} LEFT${B.S.alarm ? "" : " · UNSEEN"}`; };
 }
 // ---- the clock
-function defuse() { MI.clock = 420 + (3 - B.ORDER.diff) * 45; places(4, 26, { r: 0.7 }).forEach((p, i) => { const o = prop("bomb", p, R() * 6), q = pt(p, "CHARGE " + (i + 1), "CUT THE LEADS", 4, () => { q.done = true; gone(o, 2); pay(300, "DEFUSED"); if (!left()) win("THE TOWN IS SAFE"); else B.toast(`DEFUSED · ${left()} LEFT`); }); q.o = o; }); MI.say = () => `CHARGES LEFT: ${left()} · ${clock(MI.clock)}`; }
+function defuse() { MI.clock = 420 + (3 - B.ORDER.diff) * 45; places(4, 26, { r: 0.7 }).forEach((p, i) => { const o = prop("bomb", p, R() * 6), q = pt(p, "CHARGE " + (i + 1), "CUT THE LEADS", 4, () => { q.done = true; gone(o, 2); pay(300, "DEFUSED"); if (!left()) win("THE TOWN IS SAFE"); else B.toast(`DEFUSED. ${left()} LEFT`); }); q.o = o; }); MI.say = () => `CHARGES LEFT: ${left()} · ${clock(MI.clock)}`; }
 const clock = t => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 function recover() {
   let p = null; for (let k = 0; k < 400 && !p; k++) { const z = -5 + R() * 55, x = roadX(z) + (R() < 0.5 ? -1 : 1) * (7 + R() * 5), c = V3(x, 0, z); if (wet(c) || inCompound(x, z, 5) || COLLIDE.some(b => x > b.min.x - 2.8 && x < b.max.x + 2.8 && z > b.min.z - 2.8 && z < b.max.z + 2.8)) continue; p = c; } p = p || V3(roadX(20) + 6, 0, 20);
@@ -318,13 +318,13 @@ export function missionUpdate(dt, IN, aiming) {
       if (MI.need <= 0) win("THE MEDEVAC HAS HIM · WELL DONE"); } }
   if (MI.kind === "hold3") for (const q of MI.pts) { if (q.done) continue; const us = B.units.filter(u => u.alive && u.team === "blue" && !u.crew && near(u.pos, q.p) < q.zone).length, them = B.units.filter(u => u.alive && u.team === "red" && near(u.pos, q.p) < q.zone).length; q.busy = us > 0; q.fight = us > 0 && them > 0;
       if (us && !them) q.k = Math.min(1, q.k + dt / Math.max(7, 15 - us * 1.5)); else if (!us) q.k = Math.max(0, q.k - dt / 30);
-      if (q.k >= 1) { q.done = true; gone(q.o, 2); pay(350, q.label); if (!left()) win("ALL THREE POSITIONS ARE OURS"); else { B.toast(`${q.label} IS OURS · ${left()} TO GO`); if (left() === 1) setTimeout(() => { if (!S.over) { B.toast("COUNTER-ATTACK FROM THE NORTH"); rush(4 + B.ORDER.diff * 2, q.p, V3(roadX(150), 0, 150)); } }, 5000); } } }
+      if (q.k >= 1) { q.done = true; gone(q.o, 2); pay(350, q.label); if (!left()) win("ALL THREE POSITIONS ARE OURS"); else { B.toast(`${q.label} IS OURS. ${left()} TO GO`); if (left() === 1) setTimeout(() => { if (!S.over) { B.toast("COUNTER-ATTACK FROM THE NORTH"); rush(4 + B.ORDER.diff * 2, q.p, V3(roadX(150), 0, 150)); } }, 5000); } } }
   if (MI.kind === "convoy") convoyStep(dt);
   if (MI.kind === "recon" && !MI.home) { const c = B.camera, f = c.getWorldDirection(V3(0, 0, 0)), dr = B.drone && B.drone(); let any = null;
-    for (const q of MI.pts) { if (q.done) continue; const to = q.p.clone().sub(c.position), d = to.length(); to.normalize(); let on = dr && Math.hypot(dr.x - q.p.x, dr.z - q.p.z) < 45; if (!on && aiming && d < 170 && to.dot(f) > 0.9972) { const h = B.cast(c.position.clone(), to, d - 2.5, P, false); on = !h.point; } if (on) { any = q; q.see += dt; if (q.see >= 3) { q.done = true; pay(350, q.label + " REPORTED"); FX.radioSound(); if (!left()) { if (!S.alarm) pay(800, "NEVER SEEN"); goHome(S.alarm ? "THAT'S ALL OF IT · BACK TO THE BASE" : "THAT'S ALL OF IT, AND THEY NEVER KNEW · BACK TO THE BASE"); } else B.toast(`${q.label} REPORTED · ${left()} LEFT`); } } else q.see = Math.max(0, q.see - dt * 0.5); } void any; }
+    for (const q of MI.pts) { if (q.done) continue; const to = q.p.clone().sub(c.position), d = to.length(); to.normalize(); let on = dr && Math.hypot(dr.x - q.p.x, dr.z - q.p.z) < 45; if (!on && aiming && d < 170 && to.dot(f) > 0.9972) { const h = B.cast(c.position.clone(), to, d - 2.5, P, false); on = !h.point; } if (on) { any = q; q.see += dt; if (q.see >= 3) { q.done = true; pay(350, q.label + " REPORTED"); FX.radioSound(); if (!left()) { if (!S.alarm) pay(800, "NEVER SEEN"); goHome(S.alarm ? "THAT'S ALL OF IT · BACK TO THE BASE" : "THAT'S ALL OF IT, AND THEY NEVER KNEW · BACK TO THE BASE"); } else B.toast(`${q.label} REPORTED. ${left()} LEFT`); } } else q.see = Math.max(0, q.see - dt * 0.5); } void any; }
   if (MI.kind === "defuse") { const was = MI.clock; MI.clock -= dt; for (const m of [180, 60, 20]) if (was > m && MI.clock <= m) { B.toast(`${clock(m)} LEFT`); FX.radioSound(); }
     if (MI.clock <= 0) { for (const q of MI.pts) if (!q.done) setTimeout(() => boom(q.o, 300, 14, { team: "red", name: "CHARGE", pos: q.p, isPlayer: false, ai: {} }), R() * 1500); lose("THE CHARGES WENT OFF"); } }
-  if (MI.kind === "recover") { if (!MI.car.alive) return lose("THE HUMVEE IS DESTROYED"); if (P.aboard === MI.car && !MI.home) { MI.home = true; MI.pts[0].done = true; pay(500, "HUMVEE TAKEN"); B.toast("SHE RUNS · DRIVE HER HOME"); rush(3 + B.ORDER.diff, P.pos, V3(roadX(130), 0, 130)); } if (MI.home && atBase(MI.car.pos)) win("THE HUMVEE IS HOME", 2500); return; }
+  if (MI.kind === "recover") { if (!MI.car.alive) return lose("THE HUMVEE IS DESTROYED"); if (P.aboard === MI.car && !MI.home) { MI.home = true; MI.pts[0].done = true; pay(500, "HUMVEE TAKEN"); B.toast("SHE RUNS. DRIVE HER HOME"); rush(3 + B.ORDER.diff, P.pos, V3(roadX(130), 0, 130)); } if (MI.home && atBase(MI.car.pos)) win("THE HUMVEE IS HOME", 2500); return; }
   // home
   if (MI.home) { if (M) { if (atBase(M.aboard ? M.aboard.pos : M.pos)) win(MI.kind === "rescue" ? "HE'S HOME" : "HE'S IN THE CELLS", 2500); } else if (humans().some(h => atBase(h.pos))) win({ comms: "BACK SAFE · THEIR RADIOS ARE DEAD", documents: "THE PLANS ARE IN", recon: "REPORT RECEIVED" }[MI.kind] || "BACK SAFE", 2000); }
 }
@@ -341,7 +341,7 @@ function convoyStep(dt) {
     t.pos.copy(t.g.position); t.pos.y += 1.5; t.snd.at(t.pos, t.speed, t.speed > 0.5 ? 0.6 : 0.2, 0.5, 1.4);
     if (t.speed < 0.6 && (t.stopped || (block && MI.trucks.some(o => o !== t && (o.stopped || !o.alive) && o.z < t.z)))) { if (t.wait === undefined) t.wait = 0.8; t.wait -= dt; if (t.wait <= 0) unload(t); }
     // (as far as the town's south end: it's delivered, the men down off it)
-    if (t.z < -58 + i * 12) { t.out = true; t.q.done = true; t.snd.stop(); unload(t); MI.through++; if (MI.through > 1) lose("THE CONVOY GOT THROUGH"); else if (!MI.trucks.some(t => t.alive && !t.out)) win("THE REST OF THE CONVOY IS BURNING"); else B.toast("ONE'S THROUGH · STOP THE OTHERS"); } });
+    if (t.z < -58 + i * 12) { t.out = true; t.q.done = true; t.snd.stop(); unload(t); MI.through++; if (MI.through > 1) lose("THE CONVOY GOT THROUGH"); else if (!MI.trucks.some(t => t.alive && !t.out)) win("THE REST OF THE CONVOY IS BURNING"); else B.toast("ONE GOT THROUGH. STOP THE OTHERS"); } });
 }
 
 // ---------------------------------------------------------------------------------------------------- with F, on the screen, on the map
@@ -386,9 +386,9 @@ export function reinforce(men) {
   }
 }
 function rfHit(t, dmg) {
-  if (!t.alive) return; t.hp -= dmg; if (t.hp < 170 && !t.stopped) { t.stopped = true; if (!t.empty) B.toast("LORRY'S ENGINE IS GONE · MEN GETTING OUT"); }
+  if (!t.alive) return; t.hp -= dmg; if (t.hp < 170 && !t.stopped) { t.stopped = true; if (!t.empty) B.toast("THE LORRY'S ENGINE IS GONE. THEY'RE GETTING OUT"); }
   if (t.hp > 0) return; t.alive = false; t.snd.stop(); gone(t.o, 2); const p = t.pos.clone(); explode(p, 8, 150, B.player(), 2); FX.column(p, 1.3, 60, 0x1a1816); RF.burn.push({ p, t: 0 });
-  if (!t.empty) { t.empty = true; B.toast("LORRY DESTROYED · AND THE MEN IN THE BACK"); }
+  if (!t.empty) { t.empty = true; B.toast("LORRY DESTROYED, AND THE MEN IN THE BACK WITH IT"); }
   pay(300, "LORRY");
   if (!reinforcing() && !B.units.some(u => u.team === "red" && u.alive && !u.captive) && !missionClear()) B.cleared && B.cleared();
 }

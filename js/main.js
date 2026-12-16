@@ -381,7 +381,7 @@ function loadoutUI() {
   set("radio", gearIcon("radio", lo.gear.radio, S.kit.camo), `${lo.orders.length} / ${C.radioSlots(lo)} ORDERS`);
   set("pack", gearIcon("pack", lo.gear.pack, S.kit.camo), `${C.GEAR.pack[lo.gear.pack].name}`);
 }
-$("loBuy").onclick = () => { if (!C.buyLoadout()) { toast("NOT ENOUGH MONEY FOR ANOTHER LOADOUT"); return; } dressUp(); loadoutUI(); toast("NEW LOADOUT · A COPY OF THE LAST ONE"); };
+$("loBuy").onclick = () => { if (!C.buyLoadout()) { toast("NOT ENOUGH MONEY FOR ANOTHER LOADOUT"); return; } dressUp(); loadoutUI(); toast("NEW LOADOUT. IT'S A COPY OF THE LAST ONE"); };
 // the lines from each card to the man, kept on him as he turns
 function lines() {
   requestAnimationFrame(lines);

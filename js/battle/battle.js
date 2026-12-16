@@ -270,7 +270,7 @@ function spawn(blue, mates, reds) {
 // the attack on a town you hold: the first wave out in the fields to the north, a few working round the flanks, all
 // coming on into the streets; then the waves after it (wave2, wave3) as before
 function attackers(reds, n) {
-  toast(`HOLD ${(Q.get("name") || "THE TOWN").toUpperCase()} · THEY'RE COMING FROM THE NORTH`);
+  toast(`HOLD ${(Q.get("name") || "THE TOWN").toUpperCase()}. THEY'RE COMING FROM THE NORTH`);
   for (let i = 0; i < n; i++) {
     const flank = i % 4 === 3, side = i % 8 === 3 ? -1 : 1;
     const z = flank ? 40 + Math.random() * 60 : 150 + Math.random() * 60, x = flank ? side * (110 + Math.random() * 40) : roadX(z) + (Math.random() - 0.5) * 120;
@@ -880,7 +880,7 @@ function clearStep(dt) {
     // (the nearest one next, leaning toward the far side so they work on through rather than back)
     O.house = left.reduce((b, h) => { const c = h.distanceTo(mid) - h.z * 0.15; return c < b.c ? { h, c } : b; }, { h: null, c: 1e9 }).h;
     const n = O.cleared.length;
-    if (n) toast(`SQUAD · HOUSE CLEAR (${n}/${HOUSES.length}) · MOVING ON`);
+    if (n) toast(`HOUSE CLEAR, MOVING ON (${n} OF ${HOUSES.length})`);
     const at = O.house.clone(); at.y = height(at.x, at.z);
     for (const u of mates) { u.ai.spot = null; u.ai.fcover = null; }
     mates.forEach((u, i) => { const c = freeCover(u, at, 13);
@@ -1092,7 +1092,7 @@ function updateHealing(u, dt) {
   if (h.who && (!h.who.alive || h.who.pos.distanceTo(u.pos) > MATE_REACH + 1)) { h.who.ai.treated = false; u.healing = null; C.place(PRO.pack, { kind: h.kind }); C.save();
     toast(h.who.alive ? `${h.who.name} GOT TOO FAR AWAY, SO YOU STOPPED` : `${h.who.name} IS GONE`); $("healing").classList.remove("on"); updateHud(); return; }
   if (h.t >= h.dur && h.who) { const m = h.who; m.ai.treated = false; m.hp = Math.min(100, m.hp + (h.kind === "bandage" ? 20 : 55)); u.healing = null;
-    toast(`${m.name} · ${h.kind === "bandage" ? "PATCHED UP" : "WOUNDS DRESSED"} · ${Math.round(m.hp)}%`); updateHud(); return; }
+    toast(`${m.name}'S ${h.kind === "bandage" ? "PATCHED UP" : "WOUNDS ARE DRESSED"}, ${Math.round(m.hp)}%`); updateHud(); return; }
   if (h.t >= h.dur) { u.bleed = 0; u.hp = Math.min(100, u.hp + (h.kind === "bandage" ? 10 : 45)); u.healing = null; toast(h.kind === "bandage" ? "BLEEDING STOPPED" : "WOUND DRESSED"); updateHud(); }
 }
 // ---- over the cover: SPACE beside or in front of something low (a fence, sandbags, a concrete block, a crate, a wall

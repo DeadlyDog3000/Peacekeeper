@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.133",
+  "date": "2026-12-16",
+  "title": "Talking normally",
+  "notes": [
+   "Went through about fifty of the pop-up messages and rewrote them so they read like someone talking. \"CHARGE SET · TEN SECONDS · GET CLEAR\" is now \"CHARGE SET. TEN SECONDS, GET CLEAR!\" and so on.",
+   "Same for the vehicle and drone tips, the locked-door one and the mission updates."
+  ]
+ },
+ {
   "v": "0.3.132",
   "date": "2026-12-16",
   "title": "Recruit battles are for recruits",
