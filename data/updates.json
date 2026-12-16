@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.142",
+  "date": "2026-12-16",
+  "title": "Mission text, tidied",
+  "notes": [
+   "The objectives in the story and the special missions read properly now, like \"FIND THE PRISONER. HE'S IN ONE OF THE HOUSES\".",
+   "Your squad orders come up as \"SQUAD, HOLD HERE\" and so on.",
+   "New loading-screen tips for grenades, smoke and marking."
+  ]
+ },
+ {
   "v": "0.3.141",
   "date": "2026-12-16",
   "title": "Smoke",

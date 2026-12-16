@@ -106,7 +106,9 @@ function ld(p, step) { LD.p = Math.max(LD.p, p); $("ldFill").style.width = (LD.p
 const TIPS = ["Cover first, shooting second. Out in the open you're the first thing they see.", "Crouch behind sandbags. Your aim steadies and you're harder to hit.",
   "Your squad follows you and shoots what they see. Don't leave them behind.", "Short bursts. The first round goes where you aim. The fifth goes where it likes.", "They're in the houses. Take them one at a time.",
   "With a suppressor they can't hear you past about thirty metres. They still hear the bullets land.", "Bleeding? A bandage stops it. A field dressing stops it and patches you up, but takes longer.",
-  "The armoury back at base refills your ammo, bandages, dressings and drones.", "Scroll the mouse wheel to go first person.", "The gold mark on the compass shows where you need to go."];
+  "The armoury back at base refills your ammo, bandages, dressings, drones and grenades.", "Scroll the mouse wheel to go first person.", "The gold mark on the compass shows where you need to go.",
+  "4 throws a grenade. Count to three in your head and get your head down.", "Pinned in the open? 5 throws smoke. They can't shoot what they can't see.",
+  "If he saw you go behind that wall, he might put a grenade over it. Don't stay put.", "H marks a spot for everyone. Mark a man and the squad goes for him first."];
 $("ldTip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 
 async function start() {
@@ -862,7 +864,7 @@ function order(mode) {
       else { const a = i / mates.length * Math.PI * 2; u.ai.spot = at.clone().add(new THREE.Vector3(Math.cos(a) * 2.5, 0, Math.sin(a) * 2.5)); u.ai.spotLow = false; } }); }
   if (mode === "hold") for (const u of mates) { u.ai.spot = u.pos.clone(); u.ai.spotLow = false; }
   CO.order(mates, flank ? "move" : mode);
-  toast(flank ? "SQUAD · FLANKING" : { follow: "SQUAD · ON ME", move: "SQUAD · MOVE TO THAT POSITION", assault: "SQUAD · ASSAULT · BOUNDING FORWARD", hold: "SQUAD · HOLD HERE" }[mode]);
+  toast(flank ? "SQUAD, FLANK THEM" : { follow: "SQUAD, ON ME", move: "SQUAD, MOVE UP THERE", assault: "SQUAD, ASSAULT. BOUND FORWARD", hold: "SQUAD, HOLD HERE" }[mode]);
   FX.clickSound("empty");
 }
 
@@ -1022,7 +1024,7 @@ function pause(on, first = false, quiet = false) {
       const set = v => { all = v; k.classList.toggle("all", v); b.textContent = v ? "FEWER ‹" : "ALL CONTROLS ›"; try { localStorage.setItem("peacekeeper.allkeys", v ? "1" : "0"); } catch {} };
       set(all); b.onclick = e => { e.stopPropagation(); set(!all); }; } }
   { const l = $("pLook"); if (l) l.style.display = first ? "none" : "flex"; }
-  $("pauseSub").textContent = first ? `${SECTOR} SECTOR · ${MISSION.name} · ${MISSION.text.toUpperCase()}` : "";
+  $("pauseSub").textContent = first ? `${SECTOR} SECTOR, ${MISSION.name}: ${MISSION.text.toUpperCase()}` : "";
   if (!on) { FX.startAudio(); if (!quiet) renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); watchSpeed(renderer);
     // (an easier battle for someone new: said once he's in it, not under the loading screen where no one saw it)
     if (BEGIN) setTimeout(() => toast(`${BEGIN.name} LEVEL: THERE ARE FEWER OF THEM, AND THEY'RE WORSE SHOTS. YOU CAN TURN IT OFF IN OPTIONS`), 1500); } }

@@ -146,8 +146,8 @@ function silence() {
   out.forEach((p, i) => { const o = prop("mortar", p, 0), q = pt(p, "MORTAR " + (i + 1), "SET THE CHARGE", 3, () => charge(q, o, () => { pay(400, "MORTAR"); if (!left()) { const T = B.ORDER.threats, k = T.indexOf("mortars"); if (k >= 0) T.splice(k, 1); win("THE GUNS ARE SILENT"); } else B.toast(`MORTAR'S DONE FOR. ${left()} LEFT`); })); red(V3(p.x + 1.1, 0, p.z + 0.8)); red(V3(p.x - 1.2, 0, p.z - 0.9)); });
   MI.say = () => `MORTARS FIRING: ${left()}`;
 }
-function comms() { const [p] = places(1, 10, { z0: -20, r: 1.6 }), o = prop("mast", p, R() * 6), q = pt(p, "RADIO MAST", "SET THE CHARGE", 3, () => charge(q, o, () => { B.S.noWave = true; pay(700, "MAST DOWN"); goHome("THE MAST IS DOWN · NO ONE CAN CALL FOR HELP · BACK TO THE BASE"); })); guards(p, 3); MI.say = () => MI.home ? homeText() : "BRING DOWN THE RADIO MAST · UNTIL THEN THEY CAN CALL FOR MORE"; }
-function documents() { const P = places(4, 16, { inside: true }), real = Math.floor(R() * P.length); P.forEach((p, i) => { const o = prop("desk", p, p.face || 0), q = pt(p, "HOUSE " + (i + 1), "SEARCH THE PAPERS", 3, () => { q.done = true; gone(o, 2); if (i === real) { for (const r of MI.pts) r.done = true; pay(700, "DOCUMENTS"); goHome("THESE ARE THE PLANS · GET THEM BACK TO THE BASE"); } else B.toast(`NOTHING USEFUL HERE. ${left()} HOUSE${left() === 1 ? "" : "S"} LEFT`); }); }); MI.say = () => MI.home ? homeText() : `SEARCH THE HOUSES · ${left()} LEFT`; }
+function comms() { const [p] = places(1, 10, { z0: -20, r: 1.6 }), o = prop("mast", p, R() * 6), q = pt(p, "RADIO MAST", "SET THE CHARGE", 3, () => charge(q, o, () => { B.S.noWave = true; pay(700, "MAST DOWN"); goHome("THE MAST IS DOWN, SO NOBODY CAN CALL FOR HELP. BACK TO THE BASE"); })); guards(p, 3); MI.say = () => MI.home ? homeText() : "BRING DOWN THE RADIO MAST. UNTIL YOU DO, THEY CAN CALL FOR MORE"; }
+function documents() { const P = places(4, 16, { inside: true }), real = Math.floor(R() * P.length); P.forEach((p, i) => { const o = prop("desk", p, p.face || 0), q = pt(p, "HOUSE " + (i + 1), "SEARCH THE PAPERS", 3, () => { q.done = true; gone(o, 2); if (i === real) { for (const r of MI.pts) r.done = true; pay(700, "DOCUMENTS"); goHome("THESE ARE THE PLANS. GET THEM BACK TO THE BASE"); } else B.toast(`NOTHING USEFUL HERE. ${left()} HOUSE${left() === 1 ? "" : "S"} LEFT`); }); }); MI.say = () => MI.home ? homeText() : `SEARCH THE HOUSES · ${left()} LEFT`; }
 const homeText = () => `BACK TO THE BASE · ${Math.round(near(B.player().pos, BASE))} M`;
 
 // ---- the men: a prisoner freed, an officer taken, a pilot down
@@ -155,20 +155,20 @@ function hands(u) { u.captive = true; u.op.bare = "tied"; u.crouch = true; u.pro
 function follow(u, name) { u.captive = false; u.op.bare = "free"; u.crouch = false; u.team = "blue"; u.name = name; u.unarmed = true; u.escort = true; const n = B.units.filter(o => o.man).length; u.idx = n; u.ai = { think: 0, target: null, react: 0, burst: 0, gap: 0, goal: null, goalT: 0, alert: 0, heard: null, stuck: 0, slot: V3(0.9, 0, -1.8) }; B.newMark(u); }
 function rescue() {
   const [p] = places(1, 10, { inside: true, z0: -10 }), u = new B.Unit(B.blueT, "blue", "PRISONER", p.clone(), p.face ?? R() * 6); hands(u); MI.man = u;
-  const q = pt(p, "PRISONER", "CUT HIM LOOSE", 2.5, () => { q.done = true; follow(u, "PRISONER"); pay(500, "FREED"); goHome("HE CAN WALK · BRING HIM BACK TO THE BASE"); }); guards(p, 2, 2.2);
-  MI.say = () => MI.home ? `KEEP HIM ALIVE · ${homeText()}` : "FIND THE PRISONER · HE'S IN ONE OF THE HOUSES";
+  const q = pt(p, "PRISONER", "CUT HIM LOOSE", 2.5, () => { q.done = true; follow(u, "PRISONER"); pay(500, "FREED"); goHome("HE CAN WALK. BRING HIM BACK TO THE BASE"); }); guards(p, 2, 2.2);
+  MI.say = () => MI.home ? `KEEP HIM ALIVE · ${homeText()}` : "FIND THE PRISONER. HE'S IN ONE OF THE HOUSES";
 }
 function snatch() {
   const R0 = B.units.filter(u => u.team === "red" && !u.ai.gunner && !u.ai.compound && u.pos.z > -20), u = R0.sort((a, b) => b.pos.z - a.pos.z)[Math.floor(R0.length * 0.25)] || B.units.find(u => u.team === "red"); if (!u) return;
   u.name = "OFFICER"; u.hp = 130; u.ai.flank = false; MI.man = u; B.newMark(u, "OFFICER");
-  MI.surrender = () => { if (u.captive || !u.alive) return; u.hp = Math.max(u.hp, 45); u.bleed = 0; hands(u); B.toast("HE'S GIVING UP. GO AND GET HIM"); const q = pt(u.pos, "OFFICER", "TAKE HIM", 2, () => { q.done = true; follow(u, "OFFICER"); pay(700, "TAKEN ALIVE"); goHome("HE'S YOURS · BRING HIM BACK TO THE BASE"); }); };
-  MI.say = () => MI.home ? `KEEP HIM ALIVE · ${homeText()}` : u.captive ? "TAKE HIM" : "WOUND THE OFFICER OR CORNER HIM · NOT IN THE HEAD";
+  MI.surrender = () => { if (u.captive || !u.alive) return; u.hp = Math.max(u.hp, 45); u.bleed = 0; hands(u); B.toast("HE'S GIVING UP. GO AND GET HIM"); const q = pt(u.pos, "OFFICER", "TAKE HIM", 2, () => { q.done = true; follow(u, "OFFICER"); pay(700, "TAKEN ALIVE"); goHome("HE'S YOURS. BRING HIM BACK TO THE BASE"); }); };
+  MI.say = () => MI.home ? `KEEP HIM ALIVE · ${homeText()}` : u.captive ? "TAKE HIM" : "WOUND THE OFFICER OR CORNER HIM. NOT IN THE HEAD";
 }
 function pilot() {
   let p = null; for (let k = 0; k < 400 && !p; k++) { const s = R() < 0.5 ? -1 : 1, z = -20 + R() * 90, x = roadX(z) + s * (44 + R() * 34), c = V3(x, 0, z); if (wet(c) || inCompound(x, z, 12) || HOUSES.some(h => near(h, c) < 13) || COLLIDE.some(b => x > b.min.x - 5 && x < b.max.x + 5 && z > b.min.z - 5 && z < b.max.z + 5)) continue; p = c; } p = p || V3(50, 0, 20);
   const o = prop("wreck", p, R() * 6); MI.smoke = o; const at = V3(p.x + 2.6, 0, p.z - 3.2), u = new B.Unit(B.blueT, "blue", "PILOT", at, Math.PI); hands(u); u.op.bare = "free"; u.crouch = false; u.prone = true; u.hp = 60; MI.man = u; MI.need = 150; MI.waves = 0;
   const q = pt(at, "PILOT", "STOP THE BLEEDING", 4, () => { q.done = true; u.hp = 100; MI.holding = true; FX.healSound("wrap", u.pos, 1); pay(500, "PILOT TREATED"); B.toast("HE'LL LIVE. MEDEVAC'S TWO AND A HALF MINUTES OUT, HOLD HERE"); FX.radioSound(); });
-  MI.say = () => MI.holding ? `HOLD THE CRASH SITE · MEDEVAC IN ${clock(MI.need)}${MI.away ? " · GET BACK TO HIM" : ""}` : "GET TO THE PILOT · HE'S BLEEDING";
+  MI.say = () => MI.holding ? `HOLD THE CRASH SITE · MEDEVAC IN ${clock(MI.need)}${MI.away ? ". GET BACK TO HIM" : ""}` : "GET TO THE PILOT. HE'S BLEEDING";
 }
 // ---- positions taken
 function hold3() {
@@ -179,7 +179,7 @@ function hold3() {
 // ---- the convoy
 function convoy() {
   MI.clock = 110; MI.through = 0;
-  MI.say = () => MI.clock > 0 ? `THE CONVOY IS HERE IN ${clock(MI.clock)} · GET TO THE ROAD` : `LORRIES LEFT: ${MI.trucks.filter(t => t.alive && !t.out).length}${MI.through ? " · ONE GOT THROUGH" : ""} · SHOOT THE ENGINES`;
+  MI.say = () => MI.clock > 0 ? `THE CONVOY GETS HERE IN ${clock(MI.clock)}. GET TO THE ROAD` : `LORRIES LEFT: ${MI.trucks.filter(t => t.alive && !t.out).length}${MI.through ? ", ONE GOT THROUGH" : ""}. SHOOT THE ENGINES`;
 }
 function rollOut() {
   FX.radioSound(); B.toast("HERE THEY COME. THREE LORRIES, FROM THE NORTH");
@@ -196,7 +196,7 @@ function hitTruck(t, dmg) {
 // ---- eyes on
 function recon() {
   const K = shuffle(["dump", "mast", "mortar"]), P = places(3, 40, { z0: -30, r: 2.1 }); P.forEach((p, i) => { const o = prop(K[i], p, R() * 6); const q = { p: o.p.clone().add(V3(0, K[i] === "mast" ? 4 : 0.7, 0)), label: { dump: "SUPPLIES", mast: "RADIO", mortar: "MORTAR" }[K[i]], see: 0, done: false }; MI.pts.push(q); guards(p, 1); });
-  MI.say = () => { if (MI.home) return homeText(); const q = MI.pts.find(q => !q.done && q.see > 0); return q ? `REPORTING · ${Math.round(q.see / 3 * 100)}% · KEEP YOUR SIGHTS ON IT` : `AIM AT EACH FROM WHERE YOU CAN SEE IT · ${left()} LEFT${B.S.alarm ? "" : " · UNSEEN"}`; };
+  MI.say = () => { if (MI.home) return homeText(); const q = MI.pts.find(q => !q.done && q.see > 0); return q ? `REPORTING, ${Math.round(q.see / 3 * 100)}%. KEEP YOUR SIGHTS ON IT` : `AIM AT EACH FROM WHERE YOU CAN SEE IT · ${left()} LEFT${B.S.alarm ? "" : " · UNSEEN"}`; };
 }
 // ---- the clock
 function defuse() { MI.clock = 420 + (3 - B.ORDER.diff) * 45; places(4, 26, { r: 0.7 }).forEach((p, i) => { const o = prop("bomb", p, R() * 6), q = pt(p, "CHARGE " + (i + 1), "CUT THE LEADS", 4, () => { q.done = true; gone(o, 2); pay(300, "DEFUSED"); if (!left()) win("THE TOWN IS SAFE"); else B.toast(`DEFUSED. ${left()} LEFT`); }); q.o = o; }); MI.say = () => `CHARGES LEFT: ${left()} · ${clock(MI.clock)}`; }
@@ -204,7 +204,7 @@ const clock = t => { t = Math.max(0, Math.ceil(t)); return `${Math.floor(t / 60)
 function recover() {
   let p = null; for (let k = 0; k < 400 && !p; k++) { const z = -5 + R() * 55, x = roadX(z) + (R() < 0.5 ? -1 : 1) * (7 + R() * 5), c = V3(x, 0, z); if (wet(c) || inCompound(x, z, 5) || COLLIDE.some(b => x > b.min.x - 2.8 && x < b.max.x + 2.8 && z > b.min.z - 2.8 && z < b.max.z + 2.8)) continue; p = c; } p = p || V3(roadX(20) + 6, 0, 20);
   MI.car = placeHumvee(p.x, p.z, R() * 6); if (!MI.car) { MI.on = false; B.ORDER.kind = "secure"; return; } guards(p, 3, 4.5); const q = { p: MI.car.pos, label: "HUMVEE", done: false }; MI.pts.push(q);
-  MI.say = () => MI.home ? `DRIVE IT HOME · ${homeText()}` : "TAKE THE HUMVEE BACK · HOLD F BESIDE IT";
+  MI.say = () => MI.home ? `DRIVE IT HOME · ${homeText()}` : "TAKE THE HUMVEE BACK. HOLD F NEXT TO IT";
 }
 
 
@@ -259,7 +259,7 @@ function story() {
     say("MARCHENKO", "Thank God. They've been going house to house since dawn.");
     say("HRYN · BATTALION", `${ME}, they heard you. Men coming down from the north, and the road south is under their guns. Hold that house. We'll put smoke on the road in two minutes.`, 0.6); }, { hidden: true });
   guards(h.room ? h : h, 2, 2.4); guards(V3(h.x, 0, h.z + 14), 2, 6);
-  MI.say = () => ({ 0: "", 1: "FIND NIGHTINGALE'S DRONE · SOUTH END OF THE VILLAGE", 2: "FIND THE CREW · THE HOUSE AT THE NORTH END", 3: `HOLD THE HOUSE · SMOKE ON THE ROAD IN ${clock(MI.need)}${MI.away ? " · GET BACK TO THEM" : ""}`, 4: `BRING THEM HOME · ${homeText()}` })[MI.stage];
+  MI.say = () => ({ 0: "", 1: "FIND NIGHTINGALE'S DRONE. IT CAME DOWN AT THE SOUTH END OF THE VILLAGE", 2: "FIND THE CREW. THEY'RE IN THE HOUSE AT THE NORTH END", 3: `HOLD THE HOUSE · SMOKE ON THE ROAD IN ${clock(MI.need)}${MI.away ? ". GET BACK TO THEM" : ""}`, 4: `BRING THEM HOME · ${homeText()}` })[MI.stage];
   // the opening: the card over the field, then the radio
   MI.card = [`KHERSON OBLAST · ${V} · FIRST LIGHT`, "OPERATION NIGHTINGALE", "THE SILENT CREW"]; MI.open = 5.6;
   say("HRYN · BATTALION", "All call signs, Hryn. Nightingale has been silent for two hours.", 0);
