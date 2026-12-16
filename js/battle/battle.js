@@ -605,12 +605,15 @@ function think(u, dt) {
     A.target = best;
   }
   const T = A.target && A.target.alive ? A.target : null;
-  // (his grenade, if he has one: for a man who's just gone out of sight into cover, thrown where he was last seen)
-  if (u.team === "red" && !GUEST && !u.unarmed && !T && A.foe && A.foe.alive && A.lastSeen && S.time - A.foeT < 6) {
-    if (A.nade === undefined) A.nade = Math.random() < (BEGIN ? 0.12 : 0.4) ? 1 : 0;
+  // (his grenade, if he has one: for a man who's just gone out of sight into cover, thrown where he was last seen;
+  //  your squad carry one each too, but won't throw it anywhere near one of you)
+  const squadMan = u.team === "blue" && !u.isPlayer && !u.remote && !u.crew && !u.captive;
+  if ((u.team === "red" || squadMan) && !GUEST && !u.unarmed && !T && A.foe && A.foe.alive && A.lastSeen && S.time - A.foeT < 6
+    && !(squadMan && units.some(o => o.team === "blue" && o.alive && o.pos.distanceTo(A.lastSeen) < 10))) {
+    if (A.nade === undefined) A.nade = squadMan ? 1 : Math.random() < (BEGIN ? 0.12 : 0.4) ? 1 : 0;
     if (A.nade) { A.nadeT = (A.nadeT === undefined ? 1.5 + Math.random() * 3 : A.nadeT) - dt;
       if (A.nadeT <= 0) { A.nadeT = 6 + Math.random() * 6; const d = A.lastSeen.distanceTo(u.pos);
-        if (d > 8 && d < 26 && Math.random() < 0.55 && S.time - (S.lastNade || -99) > 7 && enemyNade(u, A.lastSeen)) { A.nade = 0; S.lastNade = S.time; } } }
+        if (d > 8 && d < 26 && Math.random() < 0.55 && S.time - (S.lastNade || -99) > 7 && enemyNade(u, A.lastSeen)) { A.nade = 0; S.lastNade = S.time; if (squadMan) toast(`${u.name}: GRENADE OUT`); } } }
   }
   // where to go
   let goal = null, run = false;

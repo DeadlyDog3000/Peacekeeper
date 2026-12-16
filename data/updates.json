@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.146",
+  "date": "2026-12-16",
+  "title": "Your squad has grenades too",
+  "notes": [
+   "Each of your squad carries one grenade. If someone ducks out of sight behind cover, they might lob it over to dig him out.",
+   "They won't throw it anywhere within ten metres of you or each other, so you don't need to worry about that.",
+   "You'll see who threw it at the top of the screen."
+  ]
+ },
+ {
   "v": "0.3.145",
   "date": "2026-12-16",
   "title": "Shooting into the smoke",
