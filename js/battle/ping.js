@@ -6,7 +6,7 @@ import * as THREE from "three";
 
 let X = null;
 const MARKS = new Map();          // whose (a callsign, or "" for your own) → { p, foe, n, t, el }
-const LIFE = 10, _v = new THREE.Vector3();
+const LIFE = 10, _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 export function initPing(ctx) { X = ctx; }
 
@@ -39,7 +39,12 @@ export function showPing(n, at, foe) {
 export function pingUpdate(dt) {
   if (!X || !MARKS.size) return; const cam = X.camera(), P = X.player(), over = X.S && X.S.over;
   for (const [k, m] of MARKS) {
-    m.t -= dt; if (m.t <= 0 || over) { m.el.remove(); MARKS.delete(k); continue; }
+    m.t -= dt; if (m.t <= 0 || over) { m.el.remove(); if (m.c) m.c.remove(); MARKS.delete(k); continue; }
+    // (and on the compass, a small diamond under the strip, while it's within the strip's reach)
+    const box = document.getElementById("compassBox");
+    if (box) { if (!m.c) { m.c = document.createElement("div"); m.c.className = "pingC"; box.appendChild(m.c); } m.c.classList.toggle("foe", !!m.foe);
+      _w.copy(m.p).sub(cam.position).applyQuaternion(_q.copy(cam.quaternion).invert()); const a = Math.atan2(_w.x, -_w.z) * 180 / Math.PI;
+      if (Math.abs(a) > 48) m.c.style.display = "none"; else { m.c.style.display = ""; m.c.style.left = `calc(50% + ${(a * 4).toFixed(1)}px)`; m.c.style.opacity = Math.min(1, m.t / 1.5).toFixed(2); } }
     _v.copy(m.p); _v.y += m.foe ? 2.2 : 0.4; const d = P ? P.pos.distanceTo(m.p) : 0; _v.project(cam);
     // (behind you: held to the bottom edge, on the side it's on, so you know to turn)
     let x = _v.x, y = _v.y; if (_v.z > 1) { x = -Math.sign(x || 1); y = -0.85; }

@@ -53,6 +53,8 @@ body.battle { background: #0c0d0e; cursor: default; }
 .pingMark i { width: 12px; height: 12px; transform: rotate(45deg); border: 2px solid #e8c454; background: rgba(232,196,84,.25); box-shadow: 0 0 0 1px rgba(0,0,0,.45); order: 2; }
 .pingMark span { order: 1; }
 .pingMark.foe { color: #ffb4a6; } .pingMark.foe i { border-color: #ff5a46; background: rgba(255,90,70,.3); }
+.pingC { position: absolute; top: 14px; width: 6px; height: 6px; margin-left: -3px; transform: rotate(45deg); background: #e8c454; box-shadow: 0 0 3px #000; pointer-events: none; }
+.pingC.foe { background: #ff5a46; }
 .pingMark.new i { animation: pingIn .45s ease-out; }
 @keyframes pingIn { from { transform: rotate(45deg) scale(2.6); opacity: 0; } to { transform: rotate(45deg) scale(1); opacity: 1; } }
 #cross { --s: 16px; --l: 9px; --w: 2px; position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
