@@ -425,7 +425,12 @@ window.__music = { renderMusic };
 //  slower machines (js/gfx.js). Read by the battle as it loads)
 { const g = $("optGfx"); try { const v = localStorage.getItem("peacekeeper.gfx"); g.value = v === "standard" || v === "performance" ? v : "cinematic"; } catch {}
   g.addEventListener("change", () => { try { localStorage.setItem("peacekeeper.gfx", g.value); } catch {} }); }
-$("optFov").addEventListener("input", e => setFov(+e.target.value));
+// (the field of view and the mouse's speed: kept, and read by the battle as it loads; the view's here on the menu too)
+{ const f = $("optFov"), m = $("optSens");
+  try { const v = +localStorage.getItem("peacekeeper.fov"); if (v >= 60 && v <= 100) { f.value = v; setFov(v); } } catch {}
+  try { const v = +localStorage.getItem("peacekeeper.sens"); if (v >= 20 && v <= 300) m.value = v; } catch {}
+  f.addEventListener("input", e => { setFov(+e.target.value); try { localStorage.setItem("peacekeeper.fov", e.target.value); } catch {} });
+  m.addEventListener("input", e => { try { localStorage.setItem("peacekeeper.sens", e.target.value); } catch {} }); }
 
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2400); }

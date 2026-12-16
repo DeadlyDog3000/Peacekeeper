@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.114",
+  "date": "2026-12-15",
+  "title": "Mouse sensitivity",
+  "notes": [
+   "There's a MOUSE SENSITIVITY slider in OPTIONS now. Can't believe it wasn't there before.",
+   "FIELD OF VIEW actually does something in battle now (it only moved the menu camera before), and both settings are remembered."
+  ]
+ },
+ {
   "v": "0.3.113",
   "date": "2026-12-15",
   "title": "Doors",

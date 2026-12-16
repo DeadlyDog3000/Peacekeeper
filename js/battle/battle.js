@@ -882,6 +882,9 @@ function clearStep(dt) {
 
 // ---------------------------------------------------------------------------------------------------- the player
 const IN = { keys: {}, fire: false, pull: false, aim: false, dx: 0, dy: 0 };
+// (the player's own settings from OPTIONS: how fast the mouse turns him, and how wide he sees, 75 being as it was)
+const SET = (() => { const r = (k, lo, hi, d) => { try { const v = +localStorage.getItem(k); return v >= lo && v <= hi ? v : d; } catch { return d; } };
+  return { sens: r("peacekeeper.sens", 20, 300, 100) / 100, fov: r("peacekeeper.fov", 60, 100, 75) / 75 }; })();
 const VIEW = { yaw: 0, pitch: 0.02, aimK: 0, shake: 0, side: 1, fp: false, fpK: 0, lean: 0 };
 // the action wheel (Tab, radial.js): the squad's orders, and first aid
 let WH = null;
@@ -1136,9 +1139,9 @@ function playerUpdate(dt) {
   // (flying the FPV: the mouse and the keys are its; he crouches where he is)
   if (pilotActive()) { pilotSteer(IN, dt); IN.dx = IN.dy = 0; IN.fire = IN.aim = false; u.crouch = true; }
   // (in a vehicle: the tank's turret follows the view; the helicopter took the mouse for her cyclic in driveUpdate)
-  if (driving()) { if (!u.aboard.air) { VIEW.yaw -= IN.dx * 0.0022 * (IN.aim ? 0.3 : 1); VIEW.pitch = Math.max(-0.5, Math.min(0.6, VIEW.pitch - IN.dy * 0.0022 * (IN.aim ? 0.3 : 1))); } IN.dx = IN.dy = 0; return; }
+  if (driving()) { if (!u.aboard.air) { VIEW.yaw -= IN.dx * 0.0022 * SET.sens * (IN.aim ? 0.3 : 1); VIEW.pitch = Math.max(-0.5, Math.min(0.6, VIEW.pitch - IN.dy * 0.0022 * SET.sens * (IN.aim ? 0.3 : 1))); } IN.dx = IN.dy = 0; return; }
   const st = u.gun;
-  const sens = 0.0022 * (IN.aim ? 0.55 / Math.max(1, st.zoom * (VIEW.fpK > 0.5 || st.scope ? 0.6 : 0.3)) : 1);
+  const sens = 0.0022 * SET.sens * (IN.aim ? 0.55 / Math.max(1, st.zoom * (VIEW.fpK > 0.5 || st.scope ? 0.6 : 0.3)) : 1);
   VIEW.yaw -= IN.dx * sens; VIEW.pitch = Math.max(-1.2, Math.min(1.1, VIEW.pitch - IN.dy * sens)); IN.dx = IN.dy = 0;
   if (u.vault) { vaultStep(u, dt); u.yaw = VIEW.yaw; u.pitch = VIEW.pitch;
     const fwv = new THREE.Vector3(Math.sin(VIEW.yaw), 0, Math.cos(VIEW.yaw)), rtv = new THREE.Vector3(-Math.cos(VIEW.yaw), 0, Math.sin(VIEW.yaw));
@@ -1260,7 +1263,7 @@ function placeCamera(dt) {
   if (VIEW.shake) camera.rotateZ((Math.random() - 0.5) * 0.004 * VIEW.shake);
   if (VIEW.lean) camera.rotateZ(-VIEW.lean * (0.05 + f * 0.13));
   op.fpClip(f > 0.5 && u.alive && !u.aboard ? camera : null);
-  const tpFov = 62 - a * 24, fpFov = 72 + (72 / st.zoom - 72) * a;
+  const tpFov = (62 - a * 24) * SET.fov, F = 72 * SET.fov, fpFov = F + (F / st.zoom - F) * a;
   camera.fov = tpFov + (fpFov - tpFov) * f; camera.near = f > 0.5 ? 0.02 : 0.08; camera.updateProjectionMatrix();
   // looking through a scope: the scope's picture (its reticle, the black round it) instead of the gun
   const scoped = f > 0.9 && a > 0.85 && st.scope && u.alive;
