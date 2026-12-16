@@ -39,16 +39,19 @@ function body(kind) {
 }
 
 // throws one (false when there's none left, or no one to throw it)
-export function throwNade(kind = "frag") {
+// the pin out as you start the throw (held, it's already out when you let go)
+export function nadePin() { FX.nadeSound("pin", null, 0.75); }
+// power: 0.15 a flick, a short lob of a few metres, to 1 a full overarm throw
+export function throwNade(kind = "frag", power = 1, pinned = false) {
   const P = B.player(), smoke = kind === "smoke"; if (!P || !P.alive || (smoke ? NADE.smoke : NADE.left) <= 0) return false;
   if (smoke) NADE.smoke--; else NADE.left--;
   const cam = B.camera, dir = cam.getWorldDirection(new THREE.Vector3());
   // (out of the hand just ahead of the eye; if a wall's that close, it starts at the wall)
   const eye = cam.position.clone(), h0 = B.cast(eye, dir, 0.7, P, false), at = eye.clone().addScaledVector(dir, h0.point ? Math.max(0.05, h0.t - 0.1) : 0.6);
-  const v = dir.clone().multiplyScalar(15.5).add(new THREE.Vector3(0, 3.4, 0));
+  const k = Math.max(0.15, Math.min(1, power)), v = dir.clone().multiplyScalar(6.5 + 9 * k).add(new THREE.Vector3(0, 2 + 1.4 * k, 0));
   const g = body(kind); g.position.copy(at); g.rotation.set(Math.random() * 6, Math.random() * 6, 0); B.scene.add(g);
   LIVE.push({ g, v, t: smoke ? FUSE_SMOKE + 1.2 : FUSE, by: P, rest: false, warned: smoke, kind });
-  FX.nadeSound("pin", null, 0.75); setTimeout(() => FX.nadeSound("throw", null, 0.5), 120);
+  if (!pinned) FX.nadeSound("pin", null, 0.75); setTimeout(() => FX.nadeSound("throw", null, 0.5), pinned ? 0 : 120);
   // (in co-op the others see it fly too: the same throw, played out on their screens; the blast reaches them as any blast does)
   const r = x => Math.round(x * 100) / 100; FX.sendFx(["n", r(at.x), r(at.y), r(at.z), r(v.x), r(v.y), r(v.z), smoke ? 1 : 0]);
   // (the enemy hears the spoon and the thump: they look your way)

@@ -31,7 +31,7 @@ import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, d
 import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
 import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera, orderSquadDrone } from "./threats.js";
-import { initNade, throwNade, nadeUpdate, enemyNade, smokeBlocks, nadeNear, NADE } from "./nade.js";
+import { initNade, throwNade, nadePin, nadeUpdate, enemyNade, smokeBlocks, nadeNear, NADE } from "./nade.js";
 import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, raiseAlarm } from "./intel.js";
 import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
@@ -984,8 +984,9 @@ function controls() {
     if (e.code === "KeyQ" && !IN.aim) VIEW.side = -1; if (e.code === "KeyE" && !IN.aim) VIEW.side = 1;
     if (e.code === "Digit1") switchTo(0); if (e.code === "Digit2") switchTo(1);
     if (e.code === "Digit3") { if (player.arms[2]) switchTo(2); else toast("NO SPECIAL WEAPON ON YOU. GRAB THE RPG-7 AT THE ARMOURY"); }
-    if (e.code === "Digit4" && !e.repeat && !driving() && player.alive && !pilotActive()) { if (throwNade()) { S.loud = true; updateHud(); } else toast("NO GRENADES LEFT. THE ARMOURY HAS MORE, OR YOU GET TWO WHEN YOU REDEPLOY"); }
-    if (e.code === "Digit5" && !e.repeat && !driving() && player.alive && !pilotActive()) { if (throwNade("smoke")) updateHud(); else toast("NO SMOKE LEFT. THE ARMOURY HAS MORE"); }
+    if ((e.code === "Digit4" || e.code === "Digit5") && !e.repeat && !driving() && player.alive && !pilotActive() && !NH.code) { const smoke = e.code === "Digit5";
+      if ((smoke ? NADE.smoke : NADE.left) > 0) nadeHoldStart(e.code);
+      else toast(smoke ? "NO SMOKE LEFT. THE ARMOURY HAS MORE" : "NO GRENADES LEFT. THE ARMOURY HAS MORE, OR YOU GET TWO WHEN YOU REDEPLOY"); }
     if (e.code === "KeyB") { const a = player.arm, m = a.st.modes; if (m.length > 1) { a.mode = m[(m.indexOf(a.mode) + 1) % m.length]; FX.clickSound("empty"); updateHud(); } }
     if (e.code === "KeyF" && !e.repeat && !nearCache() && !MI.missionHere()) { if (doorFirst()) DO.use(player); else startHold(); }
     if (e.code === "KeyG" && !e.repeat && !driving() && player.alive) DO.kick(player);
@@ -1110,7 +1111,23 @@ function startHold() {
   }, 30);
 }
 function stopHold() { if (!fHold) return; clearInterval(fHold); fHold = null; if (!player.healing) $("healing").classList.remove("on"); }
-addEventListener("keyup", e => { if (e.code === "KeyF") stopHold(); });
+addEventListener("keyup", e => { if (e.code === "KeyF") stopHold(); if (NH.code && e.code === NH.code) nadeHoldEnd(); });
+// (a grenade is thrown when you let go of 4 or 5: a tap lobs it a few metres, held a moment it goes as far as you can throw)
+const NH = { code: null, t: 0, bar: null };
+const nadePower = () => Math.min(1, 0.15 + (performance.now() - NH.t) / 800);
+function nadeHoldStart(code) {
+  NH.code = code; NH.t = performance.now(); nadePin();
+  if (!NH.bar) { NH.bar = document.createElement("div"); NH.bar.style.cssText = "position:fixed;left:50%;top:calc(50% + 30px);width:60px;height:3px;margin-left:-30px;background:rgba(0,0,0,.45);pointer-events:none;z-index:20;display:none";
+    NH.bar.innerHTML = '<i style="display:block;height:100%;width:0;background:#e8dcc0"></i>'; document.body.appendChild(NH.bar); }
+  NH.bar.style.display = "block";
+  const tick = () => { if (!NH.code) return; NH.bar.firstChild.style.width = (nadePower() * 100).toFixed(0) + "%"; requestAnimationFrame(tick); }; tick();
+}
+function nadeHoldEnd(cancel) {
+  if (!NH.code) return; const code = NH.code, k = nadePower(); NH.code = null; if (NH.bar) NH.bar.style.display = "none";
+  if (cancel || !player.alive || driving()) return;
+  if (code === "Digit4") { if (throwNade("frag", k, true)) { S.loud = true; updateHud(); } } else if (throwNade("smoke", k, true)) updateHud();
+}
+addEventListener("blur", () => nadeHoldEnd(true));
 addEventListener("blur", stopHold);
 function updateHealing(u, dt) {
   const h = u.healing; if (!h) { u.op.hl = null; return; }

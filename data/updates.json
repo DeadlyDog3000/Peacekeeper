@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.151",
+  "date": "2026-12-16",
+  "title": "Short lob, long throw",
+  "notes": [
+   "Grenades and smoke now go when you let go of 4 or 5, not when you press it.",
+   "Tap it and you lob it a few metres, round a corner or through a door. Hold it and it goes as far as you can throw. There's a little bar under the crosshair."
+  ]
+ },
+ {
   "v": "0.3.150",
   "date": "2026-12-16",
   "title": "Walls stop shrapnel",
