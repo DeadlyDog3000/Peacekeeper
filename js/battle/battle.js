@@ -688,6 +688,9 @@ function think(u, dt) {
       // (badly hit and getting out, he may put smoke down between him and whoever's shooting at him)
       if (A.goal && hurtBad && T && u.team === "red" && !GUEST && !u.unarmed) { if (A.smokeCan === undefined) A.smokeCan = Math.random() < (BEGIN ? 0.15 : 0.35) ? 1 : 0;
         const dT = T.pos.distanceTo(u.pos); if (A.smokeCan && dT > 10 && dT < 70 && enemyNade(u, u.pos.clone().lerp(T.pos, Math.min(0.5, 7 / dT)), "smoke")) A.smokeCan = 0; }
+      // (pushing on over a long open stretch toward you, the same man may put his smoke down across it first)
+      else if (A.goal && A.push && T && u.team === "red" && !GUEST && !u.unarmed && A.goal.distanceTo(u.pos) > 15) { if (A.smokeCan === undefined) A.smokeCan = Math.random() < (BEGIN ? 0.15 : 0.35) ? 1 : 0;
+        const dT = T.pos.distanceTo(u.pos); if (A.smokeCan && Math.random() < 0.5 && dT > 18 && dT < 70 && enemyNade(u, u.pos.clone().lerp(T.pos, Math.min(0.45, 12 / dT)), "smoke")) A.smokeCan = 0; }
       // (the second wave comes straight on toward the fight)
       if (!A.goal && S.wave2 && u.pos.z > 60) A.goal = (A.heard || player.pos).clone().lerp(u.pos, 0.6);
       // (men landed to attack — off a helicopter — push on at the squad by bounds when there's no cover near to go to,

@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.162",
+  "date": "2026-12-16",
+  "title": "Smoke before the rush",
+  "notes": [
+   "The ones carrying smoke will sometimes put it down before they rush you across open ground, not only when they're pulling back hurt.",
+   "If a screen goes up between you and them, expect them to come through it."
+  ]
+ },
+ {
   "v": "0.3.161",
   "date": "2026-12-16",
   "title": "Smoke drifts, properly",
