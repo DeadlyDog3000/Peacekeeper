@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.153",
+  "date": "2026-12-16",
+  "title": "Throwing arm, in co-op too",
+  "notes": [
+   "In co-op you now see your friends throw as well, not just the grenade appearing out of nowhere. Same for the host's squad and the enemy on a guest's screen."
+  ]
+ },
+ {
   "v": "0.3.152",
   "date": "2026-12-16",
   "title": "Throwing arm",

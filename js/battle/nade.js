@@ -82,6 +82,9 @@ export function ghostNade(at, v, smoke) {
   if (!B || LIVE.length > 12) return;
   const kind = smoke ? "smoke" : "frag", g = body(kind); g.position.copy(at); B.scene.add(g);
   LIVE.push({ g, v, t: smoke ? S_END + FUSE_SMOKE : FUSE, by: null, rest: false, warned: smoke, ghost: true, kind });
+  // (whoever threw it, as this machine draws him: the man standing where it came from swings his arm)
+  let who = null, bd = 6.25; for (const u of B.units) { if (!u.alive || u.isPlayer || !u.op) continue; const d = (u.pos.x - at.x) ** 2 + (u.pos.z - at.z) ** 2; if (d < bd) { bd = d; who = u; } }
+  if (who && who.op.throwArm) who.op.throwArm();
 }
 
 // a live grenade lying within r of p that a man there would have seen land (not smoke, not one in the air)
