@@ -755,7 +755,7 @@ function think(u, dt) {
     if (!A.sees) { A.target = null; A.think = Math.min(A.think, 0.1); }
     else if (A.react <= 0 && onTarget && A.gap <= 0 && A.up !== false && !(Q.has("noai") && u.team === "red") && (u.team === "red" || S.loud) && !onRadio(u)) {
       if (A.burst <= 0) A.burst = A.sniper ? 1 : 3 + Math.floor(Math.random() * 4);
-      if (u.cool <= 0 && fire(u, c, A.sniper ? 0.0025 + (T.speed > 1 ? 0.006 : 0) : ((u.team === "red" ? 0.02 + c.distanceTo(u.pos) * 0.00028 : 0.01 + c.distanceTo(u.pos) * 0.00012) + (T.speed > 1 ? 0.014 : 0) + (A.suppress > 0 ? 0.025 : 0) + (A.blind > S.time ? 0.05 : 0) + (T.crouch ? 0.006 : 0)) * (u.ms ? u.ms.spread : 1) * (u.team === "red" && BEGIN ? BEGIN.aim : 1))) {
+      if (u.cool <= 0 && fire(u, c, A.sniper ? 0.0025 + (T.speed > 1 ? 0.006 : 0) : ((u.team === "red" ? 0.02 + c.distanceTo(u.pos) * 0.00028 : 0.01 + c.distanceTo(u.pos) * 0.00012) + (T.speed > 1 ? 0.014 : 0) + (A.suppress > 0 ? 0.025 : 0) + (A.blind > S.time ? 0.05 : 0) + (A.shaken > S.time ? 0.045 : 0) + (T.crouch ? 0.006 : 0)) * (u.ms ? u.ms.spread : 1) * (u.team === "red" && BEGIN ? BEGIN.aim : 1))) {
         if (--A.burst <= 0) A.gap = A.sniper ? 3.5 + Math.random() * 3 : 0.45 + Math.random() * 1.0 + (u.team === "red" ? 0.3 : 0); }
     }
   } else if (u.team === "blue" && !u.unarmed && S.sq.fireT > 0) {

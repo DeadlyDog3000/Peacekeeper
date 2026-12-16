@@ -106,6 +106,9 @@ export function explode(p, r, dmg, by, size = 1, frag = false) {
     const o = p.clone().add(new THREE.Vector3(0, 0.4, 0)), dir = c.clone().sub(o), L = dir.length(); dir.normalize();
     const h = B.cast(o, dir, L, null, false), shield = h.point && h.t < L - 0.4 ? (frag ? 0.12 : 0.25) : 1;
     u.lastHit = { dir: dir.clone().setY(0).normalize(), at: c.clone(), k: 2.2 + 2 * (1 - d / r) * size, t: performance.now() }; B.hurt(u, dmg * Math.pow(1 - d / r, frag ? 0.5 : 1.2) * shield, by); }
+  // (the ones it didn't get are shaken: heads down a while, and their first shots go wide)
+  for (const u of B.units) { if (!u.alive || u.isPlayer || !u.ai) continue; const d = u.chest.distanceTo(p), R2 = r * 1.6; if (d > R2) continue;
+    const k = 1 - d / R2; u.ai.suppress = Math.max(u.ai.suppress || 0, 2 + 4 * k); u.ai.shaken = Math.max(u.ai.shaken || 0, B.S.time + 1 + 2.5 * k); }
   for (const tg of TARGETS) if (tg.alive && tg.pos.distanceTo(p) < r * 0.6 && tg.onBlast) tg.onBlast(p);
 }
 const shooter = (name, pos) => ({ team: "red", name, pos, isPlayer: false, ai: {}, man: null });

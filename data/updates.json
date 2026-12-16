@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.165",
+  "date": "2026-12-16",
+  "title": "A near miss still counts",
+  "notes": [
+   "A grenade that lands close but doesn't get them still rattles them. They keep their heads down a few seconds longer and their first shots back go wide.",
+   "So a grenade over the wall right before you move is worth it even if it doesn't hit anyone."
+  ]
+ },
+ {
   "v": "0.3.164",
   "date": "2026-12-16",
   "title": "Shaken",
