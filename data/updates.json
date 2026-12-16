@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.129",
+  "date": "2026-12-16",
+  "title": "Your squad listens",
+  "notes": [
+   "Mark an enemy with H and your squad goes for that one first, if they can see him. It lasts about twelve seconds.",
+   "Works with marks from your co-op friends too."
+  ]
+ },
+ {
   "v": "0.3.128",
   "date": "2026-12-16",
   "title": "Marking spots",

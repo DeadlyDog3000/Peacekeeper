@@ -169,7 +169,7 @@ async function start() {
   initPing({ camera: () => camera, player: () => player, cast, units, FX, toast, S });
   if (COOP) initCoop({ VIEW, role: COOP.role, code: COOP.code, units, player: () => player, camera: () => camera, Unit, guestT, lookT, redT: n => red[n % red.length], hurt, end, leave, toast, FX, S, animate, mission: () => MI.net(`${MISSION.name} · ${VILLAGE}`), takeMission: MI.take, useMission: MI.use,
     sector: Q.get("sector") || "kharkiv", sectorId: Q.get("sector") || "kharkiv", name: Q.get("name") || "Kharkiv", gunKey: () => player.arm.key,
-    layout: TH.layout, seed: TH.seed, chat: chatLine, ping: showPing, point: Q.get("point") || "", defend: DEFENDING,
+    layout: TH.layout, seed: TH.seed, chat: chatLine, ping: (n, p, k) => { showPing(n, p, k); if (k) markFoeNear(p); }, point: Q.get("point") || "", defend: DEFENDING,
     goto: (sector, name, lay, seed, point, kind) => { const q = new URLSearchParams(location.search); q.set("sector", sector); q.set("name", name); if (lay) { q.set("lay", lay); q.set("seed", seed); } if (point) q.set("point", point); else if (point === "") q.delete("point"); if (kind) q.set("kind", kind); else if (kind === "") q.delete("kind"); location.replace("battle.html?" + q.toString().replace(/=(&|$)/g, "$1")); },
     credit: head => { S.kills++; player.kills = (player.kills || 0) + 1; if (head) S.heads++; earn(C.PAY.kill + (head ? C.PAY.head : 0), head ? "HEADSHOT" : "KILL"); } });
   await rackGuns();
@@ -389,7 +389,11 @@ function animate(u, f, s, run, lowered = false) {
 const _ray = new THREE.Ray(), _hit = new THREE.Vector3(), _box = new THREE.Box3();
 // what a line from `o` along `d` meets first within `max` metres: a wall, the ground, or a man (skip: who fired)
 // a mark where you're looking (ping.js), and to everyone else in the battle
-function markSpot() { const m = placePing(); if (m && COOP) sendPing(m.p, m.k); }
+// (a hostile marked, yours or a guest's: for twelve seconds the squad takes him first, whoever of them can see him)
+const CALLED = { u: null, until: 0 };
+function markSpot() { const m = placePing(); if (!m) return; if (m.u) { CALLED.u = m.u; CALLED.until = S.time + 12; } if (COOP) sendPing(m.p, m.k); }
+function markFoeNear(p) { let b = null, bd = 4; for (const r of units) if (r.alive && r.team === "red") { const d = Math.hypot(r.pos.x - p[0], r.pos.z - p[2]); if (d < bd) { bd = d; b = r; } }
+  if (b) { CALLED.u = b; CALLED.until = S.time + 12; } }
 function cast(o, d, max, skip, withUnits = true) {
   let best = { t: max, kind: null, point: null, normal: new THREE.Vector3(0, 1, 0), unit: null, head: false };
   _ray.set(o, d);
@@ -583,6 +587,7 @@ function think(u, dt) {
       if (d > 70 && o.crouch && o.speed < 0.5 && Math.random() < 0.6) continue;
       if (o.prone && d > 30 && Math.random() < (o.speed < 0.3 ? 0.85 : 0.6)) continue;   // (flat in the grass: hard to pick out)
       if (visible(u, o)) { best = o; bd = d; } }
+    { const c = CALLED.u; if (u.team === "blue" && c && c !== best && c.alive && S.time < CALLED.until) { const d = c.pos.distanceTo(u.pos); if (d < range && visible(u, c)) { best = c; bd = d; } } }
     if (best && best !== A.target) { A.react = best === A.foe && S.time - A.foeT < 8 ? 0.1 + Math.random() * 0.15 : ((u.team === "red" ? 0.6 : 0.35) + Math.random() * 0.6 + bd / 200) * (u.ms ? u.ms.react : 1) * (u.team === "red" && BEGIN ? BEGIN.react : 1) + (A.sniper ? 2.5 : 0); A.burst = 0; }
     if (best) { A.lastSeen = best.pos.clone(); A.alert = Math.max(A.alert, 15); A.foe = best; A.foeT = S.time;
       // (the compound doesn't know you're here yet: the man who sees you goes for his radio, intel.js)

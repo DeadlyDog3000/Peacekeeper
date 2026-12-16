@@ -23,7 +23,7 @@ export function placePing() {
   const p = foe ? foe.pos.clone() : h.point ? h.point.clone() : null;
   if (!p) { X.toast("NOTHING THERE TO MARK"); return null; }
   showPing("", [p.x, p.y, p.z], !!foe);
-  return { p, k: !!foe };
+  return { p, k: !!foe, u: foe };
 }
 
 // a mark, yours or somebody else's
