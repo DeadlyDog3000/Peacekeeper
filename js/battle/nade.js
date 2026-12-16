@@ -73,6 +73,8 @@ export function enemyNade(u, spot, kind = "frag") {
   // (not from under a roof, nor into a wall in front of him: indoors he keeps it)
   if (B.cast(from, new THREE.Vector3(0, 1, 0), 3.5, u, false).point || B.cast(from, v.clone().normalize(), 5, u, false).point) return false;
   const g = body(kind); g.position.copy(from); B.scene.add(g); if (u.op && u.op.throwArm) u.op.throwArm();
+  // (he shouts it as it goes, in his own language: your own squad's voices are off)
+  if (!smoke && u.team === "red" && CO.say) CO.say(u, "grenade", 0.85);
   LIVE.push({ g, v, t: smoke ? FUSE_SMOKE + 1.2 : FUSE, by: u, rest: false, warned: smoke, kind }); FX.nadeSound("throw", from, 0.7);
   const q = x => Math.round(x * 100) / 100; FX.sendFx(["n", q(from.x), q(from.y), q(from.z), q(v.x), q(v.y), q(v.z), smoke ? 1 : 0]);
   return true;
