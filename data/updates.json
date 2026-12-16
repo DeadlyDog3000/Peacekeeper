@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.113",
+  "date": "2026-12-15",
+  "title": "Doors",
+  "notes": [
+   "Wooden doors are made of real boards now, with gaps between them, iron strap hinges and a handle, plus a brace on the inside. They used to be a single flat slab.",
+   "The sheds' doors match their weathered walls instead of being a blank tan panel."
+  ]
+ },
+ {
   "v": "0.3.112",
   "date": "2026-12-15",
   "title": "Real HESCO walls",

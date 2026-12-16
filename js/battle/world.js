@@ -681,7 +681,7 @@ function shed(parent, x, z, ry, w = 5, d = 4, h = 2.4) {
   ry = Math.round(ry / (Math.PI / 2)) * (Math.PI / 2);
   const L = lmAt(parent, x, z, ry, w / 2, d / 2), { g, solid } = L, plank = pbr("weathered_planks");
   add(g, boxGeo(w, 1.0, d), plank, 0, -0.5, 0);
-  const F = lmRoom(L, plank, -w / 2, w / 2, -d / 2, d / 2, h, [{ f: "+x", a: 0, w: 1.0, y0: 0, y1: 2.0, door: lmMat("shedDoor", { color: 0x6a5a48, roughness: 0.9 }) }, { f: "-z", a: 1.0, w: 0.8, y0: 1.1, y1: 1.7 }], { T: 0.1, floor: plank, step: plank, land: 0.6 });
+  const F = lmRoom(L, plank, -w / 2, w / 2, -d / 2, d / 2, h, [{ f: "+x", a: 0, w: 1.0, y0: 0, y1: 2.0, door: true }, { f: "-z", a: 1.0, w: 0.8, y0: 1.1, y1: 1.7 }], { T: 0.1, floor: plank, step: plank, land: 0.6 });
   for (const s of [-1, 1]) { const gb = add(g, gableGeo(d + 0.1, 0.5), plank, s * w / 2, h, 0); gb.rotation.y = s * Math.PI / 2; }
   const r = add(g, boxGeo(w + 0.6, 0.05, d + 0.8, 2), pbr("rusty_corrugated_iron", { side: THREE.DoubleSide }), 0, h + 0.25, 0); r.rotation.x = 0.12;
   lmFur(L, pbr("weathered_planks", { color: 0x7a6248 }), 1.8, 0.85, 0.6, -0.8, -d / 2 + 0.45);

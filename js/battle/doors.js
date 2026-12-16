@@ -37,11 +37,22 @@ export function addPane(world, w, h, mat, broken) {
   PANES.push(p); return p;
 }
 // the leaves: a plank door, a picket gate, a sheet-metal gate — each its own geometry, hinged at x = 0, standing on y = 0
-function leafGeo(style, w, h) {
-  if (style === "door") { const g = [new THREE.BoxGeometry(w - 0.02, h, 0.05).translate(w / 2, h / 2, 0)];
-    // (its ledges across the inside, and the handle both sides)
+function leafGeo(style, w, h, metal = false) {
+  if (style === "door" && metal) { const g = [new THREE.BoxGeometry(w - 0.02, h, 0.05).translate(w / 2, h / 2, 0)];
     for (const y of [0.35, h - 0.35]) g.push(new THREE.BoxGeometry(w - 0.16, 0.12, 0.03).translate(w / 2, y, -0.04));
     g.push(new THREE.BoxGeometry(0.03, 0.03, 0.16).translate(w - 0.12, 1.0, 0)); return uv1(mergeGeometries(g.map(x => x.toNonIndexed()))); }
+  if (style === "door") {
+    // (boards side by side, a groove between each and none quite level with the next; a thin back behind the grooves;
+    //  its ledges across the inside and a brace between them. The picture laid over the whole leaf, as on the one board
+    //  it was, so the planks' grain carries across)
+    const n = Math.max(4, Math.round((w - 0.02) / 0.14)), pw = (w - 0.02) / n, g = [];
+    for (let i = 0; i < n; i++) g.push(new THREE.BoxGeometry(pw - 0.009, h - (i % 3 === 1 ? 0.006 : 0), 0.034).translate(0.01 + pw * (i + 0.5), h / 2, 0.004 + ((i * 7) % 3 - 1) * 0.0015));
+    g.push(new THREE.BoxGeometry(w - 0.03, h - 0.02, 0.012).translate(w / 2, h / 2, -0.008));
+    for (const y of [0.35, h - 0.35]) g.push(new THREE.BoxGeometry(w - 0.16, 0.12, 0.03).translate(w / 2, y, -0.03));
+    const L = Math.hypot(w - 0.3, h - 0.82), br = new THREE.BoxGeometry(0.1, L, 0.026); br.rotateZ(-Math.atan2(w - 0.3, h - 0.82)); br.translate(w / 2, h / 2, -0.03); g.push(br);
+    const m = mergeGeometries(g.map(x => x.toNonIndexed())), p = m.attributes.position, uv = m.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w, p.getY(i) / h);
+    return uv1(m); }
   if (style === "picket") { const g = [], n = Math.round(w / 0.16);
     for (let i = 0; i < n; i++) g.push(new THREE.BoxGeometry(0.075, h - (i % 2) * 0.05, 0.022).translate(0.08 + i * (w - 0.16) / (n - 1), (h - (i % 2) * 0.05) / 2, 0));
     for (const y of [0.22, h - 0.22]) g.push(new THREE.BoxGeometry(w, 0.07, 0.03).translate(w / 2, y, -0.026));
@@ -52,6 +63,16 @@ function leafGeo(style, w, h) {
   for (const [x, y, ww, hh] of [[w / 2, h - 0.03, w, 0.06], [w / 2, 0.03, w, 0.06], [0.03, h / 2, 0.06, h], [w - 0.03, h / 2, 0.06, h]]) g.push(new THREE.BoxGeometry(ww, hh, 0.045).translate(x, y, 0));
   return uv1(mergeGeometries(g.map(x => x.toNonIndexed())));
 }
+// a plank door's ironwork: two strap hinges out from the hinge side, a pull and its plate, the latch's thumb-plate inside
+function ironGeo(w, h) { const g = [];
+  for (const y of [0.35, h - 0.35]) { g.push(new THREE.BoxGeometry(w * 0.55, 0.045, 0.006).translate(w * 0.275 + 0.02, y, 0.024));
+    for (const x of [0.08, w * 0.3, w * 0.52]) g.push(new THREE.BoxGeometry(0.014, 0.014, 0.008).translate(x, y, 0.028)); }
+  g.push(new THREE.BoxGeometry(0.05, 0.17, 0.006).translate(w - 0.1, 1.0, 0.024));
+  for (const dy of [-0.06, 0.06]) g.push(new THREE.BoxGeometry(0.016, 0.016, 0.04).translate(w - 0.1, 1.0 + dy, 0.042));
+  g.push(new THREE.BoxGeometry(0.016, 0.14, 0.014).translate(w - 0.1, 1.0, 0.062));
+  g.push(new THREE.BoxGeometry(0.04, 0.12, 0.006).translate(w - 0.1, 1.0, -0.027));
+  return mergeGeometries(g.map(x => x.toNonIndexed())); }
+const IRON = new THREE.MeshStandardMaterial({ color: 0x2b2824, metalness: 0.55, roughness: 0.6 });
 // (the second set of texture coordinates the town's materials read their shading from)
 function uv1(g) { g.setAttribute("uv1", g.attributes.uv.clone()); return g; }
 const sets = [];   // { mesh, list }
@@ -61,9 +82,12 @@ export function finish(live) {
   // the doors and the gates: one instanced mesh for each kind of leaf in each paint
   const by = new Map();
   for (const d of DOORS) { const k = d.style + "|" + d.mat.uuid + "|" + d.w.toFixed(2) + "|" + d.h.toFixed(2); if (!by.has(k)) by.set(k, []); by.get(k).push(d); }
-  for (const list of by.values()) { const d0 = list[0], mesh = new THREE.InstancedMesh(leafGeo(d0.style, d0.w, d0.h), d0.mat, list.length);
+  for (const list of by.values()) { const d0 = list[0], metal = d0.mat.metalness > 0.3, mesh = new THREE.InstancedMesh(leafGeo(d0.style, d0.w, d0.h, metal), d0.mat, list.length);
     mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = "doors";
-    list.forEach((d, k) => { d.mesh = mesh; d.k = k; place(d); }); live.add(mesh); sets.push(mesh); }
+    // (a plank door's ironwork its own mesh, moved with the leaf)
+    const iron = d0.style === "door" && !metal ? new THREE.InstancedMesh(ironGeo(d0.w, d0.h), IRON, list.length) : null;
+    if (iron) { iron.castShadow = false; iron.receiveShadow = true; iron.frustumCulled = false; iron.name = "doors"; live.add(iron); }
+    list.forEach((d, k) => { d.mesh = mesh; d.iron = iron; d.k = k; place(d); }); live.add(mesh); sets.push(mesh); }
   // the glass, every pane one instance; a broken one shrunk to nothing
   if (PANES.length) { paneMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), PANES[0].mat, PANES.length); paneMesh.frustumCulled = false; paneMesh.name = "glass";
     for (const p of PANES) paneAt(p); live.add(paneMesh); }
@@ -76,6 +100,7 @@ export function finish(live) {
 }
 function place(d) {
   _q.setFromAxisAngle(UP, d.ry + d.ang); _m.compose(_v.set(d.x, d.y, d.z), _q, _s.set(1, 1, 1)); d.mesh.setMatrixAt(d.k, _m); d.mesh.instanceMatrix.needsUpdate = true;
+  if (d.iron) { d.iron.setMatrixAt(d.k, _m); d.iron.instanceMatrix.needsUpdate = true; }
 }
 function paneAt(p) { if (p.broken) _m.makeScale(0, 0, 0); else _m.copy(p.m).multiply(new THREE.Matrix4().makeScale(p.w, p.h, 0.02)); paneMesh.setMatrixAt(p.i, _m); paneMesh.instanceMatrix.needsUpdate = true; }
 
