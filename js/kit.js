@@ -278,7 +278,8 @@ export function faceUnder(model, bone, at, rot, s) {
   if (!bone) return null; bone.updateWorldMatrix(true, false);
   const m = new THREE.Matrix4().compose(bone.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(...at)), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(s, s, s)).invert();
   const pts = [], v = new THREE.Vector3();
-  model.traverse(o => { if (!o.isSkinnedMesh || !/_head_skin$/.test(o.name)) return; const a = o.geometry.attributes.position;
+  // (a balaclava under the helmet counted as his face, so the strap goes over the knit, not under it)
+  model.traverse(o => { if (!o.isSkinnedMesh || !/_head_skin$|^wrap_cloth$/.test(o.name)) return; const a = o.geometry.attributes.position;
     for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld).applyMatrix4(m); v.y -= 0.05;
       if (v.y < 0.0 && v.y > -0.26 && v.z > 0.01 && Math.abs(v.x) < 0.12) pts.push(v.clone()); } });
   return pts.length > 50 ? pts : null;
