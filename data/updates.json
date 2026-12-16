@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.111",
+  "date": "2026-12-15",
+  "title": "Callsign in Options",
+  "notes": [
+   "You can change your callsign in OPTIONS now. It used to be hidden in the co-op box on the war map, and the first-time prompt sent you to a CO-OP tab that doesn't exist. Sorry about that.",
+   "The name at the top right changes straight away too, instead of next time you open the game."
+  ]
+ },
+ {
   "v": "0.3.110",
   "date": "2026-12-15",
   "title": "No more streaky camo",

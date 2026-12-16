@@ -121,6 +121,7 @@ button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer
 .row span { font-size: 11px; color: var(--dim); }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.04); }
 .setting input[type=range] { width: 46%; accent-color: var(--accent); }
+.setting input[type=text] { width: 46%; background: #111215; color: var(--text); border: 1px solid var(--edge-hi); font: inherit; padding: 4px 8px; text-transform: uppercase; letter-spacing: .06em; }
 .setting select { background: #111215; color: var(--text); border: 1px solid var(--edge-hi); font: inherit; padding: 4px 8px; }
 .hint { color: var(--dim); font-size: 12px; }
 

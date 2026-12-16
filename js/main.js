@@ -251,6 +251,12 @@ function joinRoom(code, extra = {}, msg = "WAITING FOR THE HOST TO DEPLOY…") {
   if (!v) { v = "SOLDIER " + (100 + Math.floor(Math.random() * 900)); try { localStorage.setItem("peacekeeper.callsign", v); } catch {} }
   const named = () => { try { localStorage.setItem("peacekeeper.callsign.set", "1"); } catch {} };
   if (cs) { cs.value = v; cs.onchange = () => { const n = clean(cs.value) || v; cs.value = n; try { localStorage.setItem("peacekeeper.callsign", n); } catch {} named(); }; }
+  // (and in OPTIONS, where anyone looks for it first: the two kept the same, a change in either the war map's co-op box's)
+  const oc = $("optCall");
+  if (oc && cs) { oc.value = v; oc.onchange = () => { cs.value = oc.value; cs.dispatchEvent(new Event("change")); oc.value = cs.value; };
+    cs.addEventListener("change", () => { oc.value = cs.value; }); }
+  // (the name up in the corner changed with it, not left as it was until the game's next opened)
+  if (cs) cs.addEventListener("change", () => { const pc = document.querySelector("#profile .callsign"); if (pc) pc.textContent = cs.value; });
   // (the first time the game is opened — or by anyone still on the "SOLDIER 123" made up for them — it asks for a
   //  callsign, once the loading screen has gone: the name over your man in co-op, in the lobby and to your friends)
   let asked = false; try { asked = !!localStorage.getItem("peacekeeper.callsign.set") || !/^SOLDIER \d{3}$/.test(v); } catch {}
@@ -262,7 +268,7 @@ function joinRoom(code, extra = {}, msg = "WAITING FOR THE HOST TO DEPLOY…") {
       #csAsk input:focus { border-color: rgba(255,255,255,.6); } #csAsk button { margin-top: 14px; width: 100%; padding: 11px; font: inherit; font-size: 15px; font-weight: 600; letter-spacing: .2em; color: #0b0c0d; background: #e9e6df; border: 0; cursor: pointer; }
       #csAsk button:disabled { opacity: .35; cursor: default; }`;
     const box = document.createElement("div"); box.id = "csAsk";
-    box.innerHTML = `<form autocomplete="off"><h2>YOUR CALLSIGN</h2><p>The name over your man in co-op, in the lobby's chat and to your friends. Up to 14 letters and numbers; you can change it later under CO-OP.</p>
+    box.innerHTML = `<form autocomplete="off"><h2>YOUR CALLSIGN</h2><p>The name over your man in co-op, in the lobby's chat and to your friends. Up to 14 letters and numbers; you can change it later in OPTIONS.</p>
       <input maxlength="14" placeholder="CALLSIGN" spellcheck="false" aria-label="Your callsign"><button type="submit" disabled>THAT'S ME</button></form>`;
     document.body.append(st, box); const f = box.querySelector("form"), inp = box.querySelector("input"), ok = box.querySelector("button");
     inp.oninput = () => { ok.disabled = !clean(inp.value); }; setTimeout(() => inp.focus(), 50);
