@@ -127,8 +127,18 @@ function helipad() {
   // (the windsock on its pole at the pad's corner)
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 5, 8), new THREE.MeshStandardMaterial({ color: 0x8a8a84, metalness: 0.6, roughness: 0.4 }));
   pole.position.set(x - 9.5, height(x - 9.5, z + 9.5) + 2.5, z + 9.5); pole.castShadow = true; B.scene.add(pole); solid(x - 9.5, z + 9.5, 0.08, 5);
-  const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.12, 1.8, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0xd8692e, roughness: 0.85, side: THREE.DoubleSide }));
-  sock.rotation.z = Math.PI / 2 - 0.25; sock.position.set(x - 8.6, pole.position.y + 2.3, z + 9.5); B.scene.add(sock);
+  // (its sock in five bands, orange and white, on a hoop, sagging towards its tail; a sleeve where it turns on the pole)
+  const sc = document.createElement("canvas"); sc.width = 8; sc.height = 80; const sx = sc.getContext("2d");
+  for (let i = 0; i < 5; i++) { sx.fillStyle = i % 2 ? "#e8e4da" : "#d8622a"; sx.fillRect(0, i * 16, 8, 16); }
+  const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace;
+  const sg = new THREE.CylinderGeometry(0.3, 0.13, 1.9, 16, 10, true), sp = sg.attributes.position;
+  for (let i = 0; i < sp.count; i++) { const s = (0.95 - sp.getY(i)) / 1.9; sp.setX(i, sp.getX(i) - s * s * 0.35); sp.setZ(i, sp.getZ(i) + Math.sin(s * 5) * 0.03 * s); }
+  sg.computeVertexNormals();
+  const sock = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ map: st, roughness: 0.85, side: THREE.DoubleSide }));
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.012, 5, 18), pole.material); hoop.rotation.x = Math.PI / 2; hoop.position.y = 0.95; sock.add(hoop);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.65, 5), pole.material); arm.rotation.z = Math.PI / 2; arm.position.set(0.32, 0.95, 0); sock.add(arm);
+  sock.rotation.z = Math.PI / 2 - 0.25; sock.position.set(x - 8.45, pole.position.y + 2.28, z + 9.5); sock.castShadow = true; B.scene.add(sock);
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.3, 10), pole.material); sleeve.position.set(x - 9.5, pole.position.y + 2.35, z + 9.5); B.scene.add(sleeve);
 }
 // the Little Bird's pad: a smaller slab beside the big one, on whichever side is clear of walls and trees
 const solid = (x, z, r, h) => { const y = height(x, z); COLLIDE.push({ min: new THREE.Vector3(x - r, y - 0.1, z - r), max: new THREE.Vector3(x + r, y + h, z + r), kind: "wood" }); };
