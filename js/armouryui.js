@@ -128,7 +128,7 @@ export function openArmoury(root, opt = {}) {
   // ---- the squad
   function squad() {
     return `<div class="squadlist">${P.squad.map((m, i) => `<div class="man">
-        <div class="who"><b>${m.name}</b><span>${C.gradeKnown(m) ? (C.GRADES[m.grade] || C.GRADES.steady).name : "UNKNOWN · NOT YET UNDER FIRE"} · ${m.battles} BATTLE${m.battles === 1 ? "" : "S"} · ${m.kills} KILL${m.kills === 1 ? "" : "S"}</span></div>
+        <div class="who"><b>${m.name}</b><span>${C.gradeKnown(m) ? (C.GRADES[m.grade] || C.GRADES.steady).name : "NOT BEEN UNDER FIRE YET"} · ${m.battles} BATTLE${m.battles === 1 ? "" : "S"} · ${m.kills} KILL${m.kills === 1 ? "" : "S"}</span></div>
         <div class="up"><span>TRAINING</span><i>${[0, 1, 2].map(l => `<u class="${l < m.aim ? "on" : ""}"></u>`).join("")}</i>${m.aim < 3 ? `<button data-up="${i}" data-w="aim">${money(C.PRICE.aim[m.aim])}</button>` : "<em>MAX</em>"}</div>
         <div class="up"><span>ARMOUR</span><i>${[0, 1, 2].map(l => `<u class="${l < m.armour ? "on" : ""}"></u>`).join("")}</i>${m.armour < 3 ? `<button data-up="${i}" data-w="armour">${money(C.PRICE.armour[m.armour])}</button>` : "<em>MAX</em>"}</div>
         <div class="up gunsel"><button class="mg-pick" data-pick="${i}">${opt.guns ? `<img src="${gunPic(opt.guns, m.gun, m.att, 200, 70)}" alt="">` : ""}<b>${C.WEAPONS[m.gun].name}</b><em>CHANGE · BUY</em></button>
@@ -139,7 +139,7 @@ export function openArmoury(root, opt = {}) {
           <em class="hint">HE FLIES THEM HIMSELF · K SENDS ONE WHERE YOU LOOK</em></div>
       </div>`).join("")}
       ${P.squad.length < C.squadCap(P) ? `<button class="recruit" data-recruit>RECRUIT A SOLDIER<em>${money(C.PRICE.recruit)} · ${P.squad.length} / ${C.squadCap(P)}</em></button>`
-        : P.squad.length < C.SQUAD_MAX ? `<p class="note">SQUAD ${P.squad.length} / ${C.squadCap(P)} · WIN A BATTLE TO LEAD ANOTHER MAN</p>` : ""}
+        : P.squad.length < C.SQUAD_MAX ? `<p class="note">SQUAD ${P.squad.length} / ${C.squadCap(P)}. WIN A BATTLE AND YOU CAN LEAD ANOTHER MAN</p>` : ""}
       <p class="note">${opt.inBattle ? "Changes to the squad take effect from the next battle." : "A man killed in action is lost. Recruit another to fill his place."}</p></div>`;
   }
   function wireSquad() {

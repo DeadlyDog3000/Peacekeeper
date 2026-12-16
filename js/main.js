@@ -219,7 +219,7 @@ function drawOrders() {
   const can = chosen && W.action(S, chosen.id) && W.action(S, chosen.id) !== "holding" && W.action(S, chosen.id) !== "defend", TK = can && C.KINDS[C.townMission(chosen.id)];
   if (!can) townJob = false;
   // (the story: its operation pinned above everything, on the eastern front, played alone at once)
-  const SD = (C.load().story || {}).nightingale, storyH = FRONT_ID === "east" ? `<button class="sco" data-story="1" style="border-color:rgba(214,178,102,.55);background:linear-gradient(90deg,rgba(214,178,102,.16),rgba(214,178,102,.03))"><b style="color:#e2c27a">STORY · OPERATION NIGHTINGALE</b><span>KHERSON · SOLO · ${SD ? (SD === 2 ? "COMPLETED" : "COMPLETED · ONE LOST") + " · PLAY AGAIN" : "NEW · BEGIN"} ▸</span><em>$6,000</em><p>A drone crew has gone silent behind the line. Find their wreck, find them, and bring them home.</p></button>` : "";
+  const SD = (C.load().story || {}).nightingale, storyH = FRONT_ID === "east" ? `<button class="sco" data-story="1" style="border-color:rgba(214,178,102,.55);background:linear-gradient(90deg,rgba(214,178,102,.16),rgba(214,178,102,.03))"><b style="color:#e2c27a">STORY · OPERATION NIGHTINGALE</b><span>KHERSON · SOLO · ${SD ? (SD === 2 ? "DONE. PLAY IT AGAIN" : "DONE, BUT YOU LOST ONE. PLAY IT AGAIN") : "NEW. START HERE"} ▸</span><em>$6,000</em><p>A drone crew has gone silent behind the line. Find their wreck, find them, and bring them home.</p></button>` : "";
   el.innerHTML = storyH + (can ? `<button class="sco town ${townJob ? "on" : ""}" data-t="1"><b>${TK.name}</b><span>${chosen.name} ONLY · TODAY</span><em>$${TK.pay.toLocaleString("en-US")}</em><p>${TK.text}</p></button>` : "") + os.map(o => `<button class="sco ${order === o ? "on" : ""}" data-o="${o.id}"><b>${C.KINDS[o.kind].name}</b><span>${o.sector || "ANY SECTOR"} · ${"▮".repeat(o.diff)}${"▯".repeat(3 - o.diff)}</span><em>$${o.pay.toLocaleString("en-US")}</em><p>${C.KINDS[o.kind].text}</p><i class="intel ${(o.intel || "").toLowerCase()}">INTEL ${o.intel || "—"}</i></button>`).join("");
   const sb = el.querySelector("[data-story]"); if (sb) sb.onclick = () => { const q = new URLSearchParams({ sector: "kherson", name: "Kherson", war: "solo", kind: "secure", mission: "story", lay: "village", seed: "7", clock: "0.99" }); carry(q); go(q); };
   const tb = el.querySelector("[data-t]"); if (tb) tb.onclick = () => { townJob = !townJob; if (townJob) order = null; drawOrders(); pick(chosen, true); };
@@ -311,9 +311,9 @@ function quick(S = war(), now = clock()) {
   el.disabled = !best; el.classList.toggle("def", !!best && W.action(S, best.id) === "defend");
   if (!best) { $("qgHead").textContent = "NEXT BATTLE"; $("qgName").textContent = "NOTHING TO FIGHT FOR"; $("qgSub").textContent = ""; return; }
   const a = W.action(S, best.id), op = S.ops[best.id], sec = sectorOf(best.sector).name;
-  $("qgHead").textContent = NEW ? (n => `YOUR FIRST BATTLES: ${n} EASY ONE${n === 1 ? "" : "S"} LEFT`)(3 - (C.load().battles || 0)) : a === "defend" ? "THEY'RE IN THE TOWN. DEFEND IT" : a === "join" ? "OUR ATTACK · UNDER WAY" : "NEXT BATTLE";
-  $("qgName").textContent = (a === "attack" ? "ATTACK " : a === "defend" ? "DEFEND " : "JOIN · ") + best.name;
-  $("qgSub").textContent = [sec !== best.name ? sec + " SECTOR" : "", NEW ? "SOLO, AND EASIER" : mode === "global" ? (op ? `${op.players || 0}/${op.slots || 4} IN` : "CO-OP") : "SOLO", op ? ((t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`)(Math.max(0, Math.round((op.end - now) / 1000)))) + " LEFT" : ""].filter(Boolean).join(" · ");
+  $("qgHead").textContent = NEW ? (n => `YOUR FIRST BATTLES: ${n} EASY ONE${n === 1 ? "" : "S"} LEFT`)(3 - (C.load().battles || 0)) : a === "defend" ? "THEY'RE IN THE TOWN. DEFEND IT" : a === "join" ? "OUR ATTACK'S ALREADY GOING IN" : "NEXT BATTLE";
+  $("qgName").textContent = (a === "attack" ? "ATTACK " : a === "defend" ? "DEFEND " : "JOIN IT AT ") + best.name;
+  $("qgSub").textContent = [sec !== best.name ? sec + " SECTOR" : "", NEW ? "JUST YOU AND YOUR SQUAD, AND EASIER" : mode === "global" ? (op ? `${op.players || 0}/${op.slots || 4} IN` : "CO-OP") : "SOLO", op ? ((t => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`)(Math.max(0, Math.round((op.end - now) / 1000)))) + " LEFT" : ""].filter(Boolean).join(". ");
 }
 $("quickGo").addEventListener("click", () => { if (!quickP) return;
   // (a newcomer's battle is the solo war's, but the menu stays on the war he chose: not saved as his choice)
@@ -485,7 +485,7 @@ async function openUpdates() {
   function drawFriends() {
     const L = LB.L; $("frCode").textContent = L.me ? L.me.slice(0, 3) + "-" + L.me.slice(3) : "—";
     $("frBadge").textContent = L.asks.length ? L.asks.length : "";
-    const asksH = L.asks.map(a => `<div class="frm ask"><i></i><div><b>${esc(a.name)}</b><span>WANTS TO BE FRIENDS · ${a.code}</span></div><button class="go" data-acc="${a.code}">ACCEPT</button><button class="go x" data-dec="${a.code}">NO</button></div>`).join("");
+    const asksH = L.asks.map(a => `<div class="frm ask"><i></i><div><b>${esc(a.name)}</b><span>WANTS TO BE FRIENDS (${a.code})</span></div><button class="go" data-acc="${a.code}">ACCEPT</button><button class="go x" data-dec="${a.code}">NO</button></div>`).join("");
     const fs = L.friends.slice().sort((a, b) => (b.online - a.online) || ((b.where === "battle") - (a.where === "battle")) || a.name.localeCompare(b.name));
     const listH = fs.length ? fs.map(f => `<div class="frm ${f.online ? f.where === "battle" ? "bat" : "on" : ""}"><i></i><div><b>${esc(f.name)}</b><span>${where(f)}</span></div>
         ${f.online && f.where === "battle" && f.room && f.free ? `<button class="go" data-join="${f.room}" data-n="${esc(f.name)}">JOIN</button>` : ""}<button class="go" data-give="${f.code}" data-n="${esc(f.name)}" title="Send ${esc(f.name)} money">$</button><button class="go x" data-rm="${f.code}" title="Remove friend">×</button></div>`).join("")
@@ -517,7 +517,7 @@ async function openUpdates() {
   function giveTo(b) {
     const row = b.closest(".frm"), old = $("frGive"); if (old) { shut(old); if (old.dataset.code === b.dataset.give) return; }
     const have = C.load().money, box = document.createElement("form"); box.id = "frGive"; box.className = "frGive"; box.dataset.code = b.dataset.give; box.autocomplete = "off";
-    box.innerHTML = `<span>SEND ${esc(b.dataset.n)} MONEY · YOU HAVE ${usd(have)}</span><div><input inputmode="numeric" placeholder="AMOUNT" maxlength="9"><button class="go" type="submit">SEND</button><button class="go x" type="button">CANCEL</button></div>`;
+    box.innerHTML = `<span>SEND ${esc(b.dataset.n)} MONEY. YOU'VE GOT ${usd(have)}</span><div><input inputmode="numeric" placeholder="AMOUNT" maxlength="9"><button class="go" type="submit">SEND</button><button class="go x" type="button">CANCEL</button></div>`;
     row.after(box); const inp = box.querySelector("input"); inp.focus();
     inp.addEventListener("keydown", e => e.stopPropagation());
     inp.addEventListener("input", () => { const v = inp.value.replace(/[^0-9]/g, ""); inp.value = v ? (+v).toLocaleString("en-US") : ""; });

@@ -103,7 +103,7 @@ export function openGarage(root, opt) {
       <div class="gs-lines">${c.map(i => `<div class="gs-line"><span>${i.name}</span><em>${fmt(i.price)}</em></div>`).join("")}
       ${c.length ? `<div class="gs-line total"><span>TOTAL</span><em class="${money < total ? "short" : ""}">${fmt(total)}</em></div>` : ""}
       <div class="gs-line"><span>FUNDS</span><em>${fmt(money)}</em></div>
-      ${C.shortBy(C.VEHICLE_LEVEL[sel.k]) && !owned() ? `<div class="gs-line"><span>LEVEL ${C.VEHICLE_LEVEL[sel.k]} · DEARER UNTIL THEN</span><em>+${Math.round((C.markUp(C.VEHICLE_LEVEL[sel.k]) - 1) * 100)}%</em></div>` : ""}</div>
+      ${C.shortBy(C.VEHICLE_LEVEL[sel.k]) && !owned() ? `<div class="gs-line"><span>LEVEL ${C.VEHICLE_LEVEL[sel.k]}. IT COSTS MORE UNTIL THEN</span><em>+${Math.round((C.markUp(C.VEHICLE_LEVEL[sel.k]) - 1) * 100)}%</em></div>` : ""}</div>
       <div class="gs-buy">${btns}</div>`;
     const go = $(".gg-go"), undo = $(".gg-undo"), fix = $(".gg-fix");
     if (go) go.onclick = () => { if (!owned() && !C.buyVehicle(sel.k)) return;
