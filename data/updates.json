@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.137",
+  "date": "2026-12-16",
+  "title": "Seeing your friend's grenade",
+  "notes": [
+   "In co-op you now see your friends' grenades in the air and rolling, not just the bang at the end.",
+   "The version-mismatch warning in co-op is a proper sentence now."
+  ]
+ },
+ {
   "v": "0.3.136",
   "date": "2026-12-16",
   "title": "Grenades",

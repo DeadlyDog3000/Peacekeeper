@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { height } from "./world.js";
 import { explode } from "./threats.js";
 import * as CO from "./callouts.js";
+import * as FX from "./fx.js";
 
 export const NADE = { left: 2 };
 const FUSE = 3.5, LIVE = [];
@@ -32,11 +33,18 @@ export function throwNade() {
   const v = dir.clone().multiplyScalar(15.5).add(new THREE.Vector3(0, 3.4, 0));
   const g = body(); g.position.copy(at); g.rotation.set(Math.random() * 6, Math.random() * 6, 0); B.scene.add(g);
   LIVE.push({ g, v, t: FUSE, by: P, rest: false, warned: false });
+  // (in co-op the others see it fly too: the same throw, played out on their screens; the blast reaches them as any blast does)
+  const r = x => Math.round(x * 100) / 100; FX.sendFx(["n", r(at.x), r(at.y), r(at.z), r(v.x), r(v.y), r(v.z)]);
   // (the enemy hears the spoon and the thump: they look your way)
   for (const o of B.units) if (o.team !== P.team && o.alive && !o.isPlayer && o.pos.distanceTo(P.pos) < 35 && o.ai) { o.ai.alert = Math.max(o.ai.alert || 0, 6); }
   return true;
 }
 
+// someone else's, in co-op: only to be seen, it does nothing when its time's up (their game makes the blast)
+export function ghostNade(at, v) {
+  if (!B || LIVE.length > 12) return;
+  const g = body(); g.position.copy(at); B.scene.add(g); LIVE.push({ g, v, t: FUSE, by: null, rest: false, warned: true, ghost: true });
+}
 export function nadeUpdate(dt) {
   for (let i = LIVE.length - 1; i >= 0; i--) {
     const n = LIVE[i], p = n.g.position; n.t -= dt;
@@ -64,6 +72,7 @@ export function nadeUpdate(dt) {
     }
     // (once it's down and settling, whoever's near it sees it)
     if (!n.warned && n.t < FUSE - 1.3) { n.warned = true; CO.blast(p.clone()); }
+    if (n.t <= 0 && n.ghost) { B.scene.remove(n.g); LIVE.splice(i, 1); continue; }
     if (n.t <= 0) { B.scene.remove(n.g); LIVE.splice(i, 1); explode(p.clone().add(new THREE.Vector3(0, 0.12, 0)), 11, 190, n.by, 0.7, true); }
   }
 }

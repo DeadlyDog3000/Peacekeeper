@@ -11,6 +11,7 @@ import * as V from "./voice.js";
 import { myDrone, droneProxy, squadDroneList, threatList, threatProxy } from "./threats.js";
 import { myVehicles, proxyVehicle, rideSeat, ownVehicle, rideHook, vehicleName } from "./drive.js";
 import { height } from "./world.js";
+import { ghostNade } from "./nade.js";
 import { myLook, pack as packLook, lookKey, unpack as unpackLook } from "../look.js";
 
 let X = null, R = null, role = null, sendT = 0, nid = 0;
@@ -368,13 +369,14 @@ function playFx(e) {
     for (const u of X.units) { if (!u.alive || u === me) continue; const d = u.pos.distanceTo(at); if (d < bd) { bd = d; best = u; } }
     if (best && best.op && best.op.bootKick) best.op.bootKick(); if (typeof e[4] === "string" && /^[a-z_0-9]+$/.test(e[4])) F.doorSound(e[4], V3(5), 1); }
   else if (e[0] === "c") { const a = V3(1), b = V3(4), dir = b.clone().sub(a).normalize(); F.flash(a, dir, 4, 1.4); F.boomSound(a, 1.5); F.tracer(a, b); }
+  else if (e[0] === "n") { const v = V3(4); if (v.length() < 40) ghostNade(V3(1), v); }
 }
 // ---- the versions: both games should be the same one, or they'll differ in what they build and send
 function versions(who, theirs) {
   const say = m => { X.toast(m); if (X.chat) X.chat("GAME", m); };
   setTimeout(() => { if (!MYVER) return;
-    if (!theirs) say(`${who} IS ON AN OLDER VERSION OF THE GAME · RESTART IT TO UPDATE (YOU'RE ON ${MYVER})`);
-    else if (theirs !== MYVER) say(`${who} IS ON ${theirs}, YOU'RE ON ${MYVER} · RESTART THE OLDER ONE TO UPDATE`); }, 1500);
+    if (!theirs) say(`${who} IS ON AN OLDER VERSION OF THE GAME. THEY NEED TO RESTART IT TO UPDATE (YOU'RE ON ${MYVER})`);
+    else if (theirs !== MYVER) say(`${who} IS ON ${theirs} AND YOU'RE ON ${MYVER}. WHOEVER'S OLDER SHOULD RESTART THE GAME TO UPDATE`); }, 1500);
 }
 // ---- the host's tank, helicopters and drones, as he sees them: drawn here, eased, gone two seconds after the last word
 const THR = new Map();
