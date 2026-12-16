@@ -4,6 +4,9 @@
 // the splinters thrown wide, so low cover helps less than you'd hope. The enemy near where it lands shouts about it.
 // Two in the pack each time you go out; redeploying or a visit to the armoury makes it two again.
 //
+// 5 throws smoke: a canister that pops a second and a half after it lands and pours out white smoke for half a minute,
+// a screen six metres round that no one sees through, either way (battle.js visible() asks smokeBlocks). One in the pack.
+//
 // And theirs: some of them carry one, and a man who's lost sight of you a moment after seeing you lobs it where you were.
 // You hear about it when it lands near you.
 import * as THREE from "three";
@@ -12,35 +15,44 @@ import { explode } from "./threats.js";
 import * as CO from "./callouts.js";
 import * as FX from "./fx.js";
 
-export const NADE = { left: 2 };
-const FUSE = 3.5, LIVE = [];
-let B = null, M = null;
+export const NADE = { left: 2, smoke: 1 };
+const FUSE = 3.5, FUSE_SMOKE = 1.6, LIVE = [], SMOKES = [];
+const S_GROW = 3, S_HOLD = 24, S_END = 30, S_R = 6;
+let B = null, M = null, CLOCK = 0;
 
-export function initNade(ctx) { B = ctx; NADE.left = 2; }
+export function initNade(ctx) { B = ctx; NADE.left = 2; NADE.smoke = 1; }
 
-function body() {
-  if (!M) M = { shell: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.62, metalness: 0.15 }), metal: new THREE.MeshStandardMaterial({ color: 0x8c8a80, roughness: 0.4, metalness: 0.8 }) };
+function body(kind) {
+  if (!M) M = { shell: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.62, metalness: 0.15 }), metal: new THREE.MeshStandardMaterial({ color: 0x8c8a80, roughness: 0.4, metalness: 0.8 }),
+    can: new THREE.MeshStandardMaterial({ color: 0x3f4a33, roughness: 0.55, metalness: 0.3 }), band: new THREE.MeshStandardMaterial({ color: 0xd8d4c8, roughness: 0.6 }) };
   const g = new THREE.Group();
+  if (kind === "smoke") {
+    // (an M18-style can: a plain olive cylinder, a white band round its top for the colour of its smoke, the fuse on top)
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.115, 12), M.can); c.castShadow = true; g.add(c);
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.0315, 0.0315, 0.018, 12), M.band); b.position.y = 0.04; g.add(b);
+    const fz = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.024, 8), M.metal); fz.position.y = 0.069; g.add(fz);
+    return g;
+  }
   const s = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 10), M.shell); s.scale.y = 1.1; s.castShadow = true; g.add(s);
   const fz = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.024, 8), M.metal); fz.position.y = 0.041; g.add(fz);
   return g;
 }
 
 // throws one (false when there's none left, or no one to throw it)
-export function throwNade() {
-  const P = B.player(); if (!P || !P.alive || NADE.left <= 0) return false;
-  NADE.left--;
+export function throwNade(kind = "frag") {
+  const P = B.player(), smoke = kind === "smoke"; if (!P || !P.alive || (smoke ? NADE.smoke : NADE.left) <= 0) return false;
+  if (smoke) NADE.smoke--; else NADE.left--;
   const cam = B.camera, dir = cam.getWorldDirection(new THREE.Vector3());
   // (out of the hand just ahead of the eye; if a wall's that close, it starts at the wall)
   const eye = cam.position.clone(), h0 = B.cast(eye, dir, 0.7, P, false), at = eye.clone().addScaledVector(dir, h0.point ? Math.max(0.05, h0.t - 0.1) : 0.6);
   const v = dir.clone().multiplyScalar(15.5).add(new THREE.Vector3(0, 3.4, 0));
-  const g = body(); g.position.copy(at); g.rotation.set(Math.random() * 6, Math.random() * 6, 0); B.scene.add(g);
-  LIVE.push({ g, v, t: FUSE, by: P, rest: false, warned: false });
+  const g = body(kind); g.position.copy(at); g.rotation.set(Math.random() * 6, Math.random() * 6, 0); B.scene.add(g);
+  LIVE.push({ g, v, t: smoke ? FUSE_SMOKE + 1.2 : FUSE, by: P, rest: false, warned: smoke, kind });
   FX.nadeSound("pin", null, 0.75); setTimeout(() => FX.nadeSound("throw", null, 0.5), 120);
   // (in co-op the others see it fly too: the same throw, played out on their screens; the blast reaches them as any blast does)
-  const r = x => Math.round(x * 100) / 100; FX.sendFx(["n", r(at.x), r(at.y), r(at.z), r(v.x), r(v.y), r(v.z)]);
+  const r = x => Math.round(x * 100) / 100; FX.sendFx(["n", r(at.x), r(at.y), r(at.z), r(v.x), r(v.y), r(v.z), smoke ? 1 : 0]);
   // (the enemy hears the spoon and the thump: they look your way)
-  for (const o of B.units) if (o.team !== P.team && o.alive && !o.isPlayer && o.pos.distanceTo(P.pos) < 35 && o.ai) { o.ai.alert = Math.max(o.ai.alert || 0, 6); }
+  if (!smoke) for (const o of B.units) if (o.team !== P.team && o.alive && !o.isPlayer && o.pos.distanceTo(P.pos) < 35 && o.ai) { o.ai.alert = Math.max(o.ai.alert || 0, 6); }
   return true;
 }
 
@@ -56,16 +68,48 @@ export function enemyNade(u, spot) {
   // (not from under a roof, nor into a wall in front of him: indoors he keeps it)
   if (B.cast(from, new THREE.Vector3(0, 1, 0), 3.5, u, false).point || B.cast(from, v.clone().normalize(), 5, u, false).point) return false;
   const g = body(); g.position.copy(from); B.scene.add(g);
-  LIVE.push({ g, v, t: FUSE, by: u, rest: false, warned: false }); FX.nadeSound("throw", from, 0.7);
-  const q = x => Math.round(x * 100) / 100; FX.sendFx(["n", q(from.x), q(from.y), q(from.z), q(v.x), q(v.y), q(v.z)]);
+  LIVE.push({ g, v, t: FUSE, by: u, rest: false, warned: false, kind: "frag" }); FX.nadeSound("throw", from, 0.7);
+  const q = x => Math.round(x * 100) / 100; FX.sendFx(["n", q(from.x), q(from.y), q(from.z), q(v.x), q(v.y), q(v.z), 0]);
   return true;
 }
-// someone else's, in co-op: only to be seen, it does nothing when its time's up (their game makes the blast)
-export function ghostNade(at, v) {
+// someone else's, in co-op: only to be seen, it does nothing when its time's up (their game makes the blast, or the smoke)
+export function ghostNade(at, v, smoke) {
   if (!B || LIVE.length > 12) return;
-  const g = body(); g.position.copy(at); B.scene.add(g); LIVE.push({ g, v, t: FUSE, by: null, rest: false, warned: false, ghost: true });
+  const kind = smoke ? "smoke" : "frag", g = body(kind); g.position.copy(at); B.scene.add(g);
+  LIVE.push({ g, v, t: smoke ? S_END + FUSE_SMOKE : FUSE, by: null, rest: false, warned: smoke, ghost: true, kind });
 }
+
+// ---- smoke
+// (how far round it reaches, s seconds after it popped: up over three seconds, held, thinning out at the end)
+const reach = s => { const t = CLOCK - s.t0; return t < 0 ? 0 : t < S_GROW ? S_R * t / S_GROW : t < S_HOLD ? S_R : t < S_END ? S_R * (S_END - t) / (S_END - S_HOLD) : 0; };
+// (a screen where it popped; mine tells the others, theirs comes here the same way — popSmoke(p, false))
+export function popSmoke(p, mine = true) {
+  if (!B) return;
+  SMOKES.push({ p: p.clone().add(new THREE.Vector3(0, 1.4, 0)), base: p.clone(), t0: CLOCK, emit: 0 });
+  FX.nadeSound("hiss", p, 1);
+  if (mine) { const r = x => Math.round(x * 10) / 10; FX.sendFx(["s", r(p.x), r(p.y), r(p.z)]); }
+}
+// (does the smoke stand between a and b? A line against each screen's ball)
+const _ab = new THREE.Vector3(), _q = new THREE.Vector3();
+export function smokeBlocks(a, b) {
+  for (const s of SMOKES) { const r = reach(s); if (r < 0.8) continue;
+    _ab.subVectors(b, a); const L2 = _ab.lengthSq(); let k = L2 ? _q.subVectors(s.p, a).dot(_ab) / L2 : 0; k = Math.max(0, Math.min(1, k));
+    _q.copy(a).addScaledVector(_ab, k); if (_q.distanceToSquared(s.p) < r * r * 0.8) return true; }
+  return false;
+}
+function smokeUpdate(dt) {
+  for (let i = SMOKES.length - 1; i >= 0; i--) { const s = SMOKES[i], t = CLOCK - s.t0;
+    if (t > S_END) { SMOKES.splice(i, 1); continue; }
+    // (puffs off the can, low and white, spreading as they rise; thick while it's burning, fewer as it runs out)
+    s.emit -= dt; if (s.emit > 0 || t > S_HOLD + 2) continue;
+    s.emit = t < S_GROW ? 0.05 : 0.08;
+    const r = Math.max(0.5, Math.min(reach(s), S_R) * 0.6), a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r, at = s.base.clone().add(new THREE.Vector3(Math.cos(a) * d, 0.4 + Math.random() * 1.8, Math.sin(a) * d));
+    FX.screenPuff(at, 1.0 + Math.random() * 0.4, 8 + Math.random() * 3);
+  }
+}
+
 export function nadeUpdate(dt) {
+  CLOCK += dt; smokeUpdate(dt);
   for (let i = LIVE.length - 1; i >= 0; i--) {
     const n = LIVE[i], p = n.g.position; n.t -= dt;
     if (!n.rest) {
@@ -90,6 +134,12 @@ export function nadeUpdate(dt) {
       }
       // (it tumbles in the air and rolls on the ground)
       const s2 = Math.hypot(n.v.x, n.v.z); n.g.rotation.x += s2 * dt * 9; n.g.rotation.z += n.v.y * dt * 3;
+    }
+    // (a smoke can: it pops once it's lying still, or when its fuse is out; then it lies there till the smoke's gone)
+    if (n.kind === "smoke") {
+      if (!n.popped && !n.ghost && (n.t <= 1.2 || (n.rest && n.t <= FUSE_SMOKE))) { n.popped = true; n.t = S_END; popSmoke(p.clone()); }
+      if (n.t <= 0) { B.scene.remove(n.g); LIVE.splice(i, 1); }
+      continue;
     }
     // (once it's down and settling, whoever's near it sees it)
     if (!n.warned && n.t < FUSE - 1.3) { n.warned = true; if (n.by && n.by.isPlayer) CO.blast(p.clone());

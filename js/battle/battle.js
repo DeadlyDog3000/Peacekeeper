@@ -31,7 +31,7 @@ import { WEAPONS, ATT, PRIMARIES, SECONDARIES, statsFor, defaultAtt, buildGun, d
 import * as FX from "./fx.js";
 import { click as clickUI } from "../clicks.js";
 import { initThreats, threatUpdate, TARGETS, callStrike, callRecon, dronePos, launchRocket, pilotActive, pilotSteer, pilotCamera, orderSquadDrone } from "./threats.js";
-import { initNade, throwNade, nadeUpdate, enemyNade, NADE } from "./nade.js";
+import { initNade, throwNade, nadeUpdate, enemyNade, smokeBlocks, NADE } from "./nade.js";
 import { initIntel, intelUpdate, spot, radioStart, onRadio, toggleMap, mapOpen, raiseAlarm } from "./intel.js";
 import { offVehicles, initDrive, driveUpdate, driveCamera, driveKey, drivePrompt, driving, driveDrop, driveSwap, airDrop } from "./drive.js";
 import { stepFlags } from "./flagcloth.js";
@@ -554,7 +554,7 @@ function redeploy() {
   const s0 = BASE.spawn; player = new Unit(S.blueT, "blue", "YOU", s0.clone(), 0); player.isPlayer = true; issue();
   VIEW.pitch = 0.02; VIEW.shake = 0;
   // (the pack made up again as it went in, paid for as at the battle's end)
-  const rs = C.restock(PACK0); updateMoney(); NADE.left = 2;
+  const rs = C.restock(PACK0); updateMoney(); NADE.left = 2; NADE.smoke = 1;
   toast(`REDEPLOYED AT THE BASE${rs.cost ? ` · PACK RESTOCKED $${rs.cost.toLocaleString("en-US")}` : ""} · THE BATTLE GOES ON`);
   if (COOP) coopRespawn();
   updateHud();
@@ -570,6 +570,7 @@ function updateMoney() { const e = $("money"); if (!e.firstChild) e.innerHTML = 
 const BELT = -150;
 const visible = (u, o) => { const e = u.eye, c = o.chest;
   if ((e.z - BELT) * (c.z - BELT) < 0) { const t = (BELT - e.z) / (c.z - e.z), x = e.x + (c.x - e.x) * t; if (Math.abs(x - roadX(BELT)) > 4) return false; }
+  if (smokeBlocks(e, c)) return false;
   const d = c.clone().sub(e), dist = d.length(); d.normalize(); const h = cast(e, d, dist, u, false); return !h.point; };
 function think(u, dt) {
   const A = u.ai, enemies = u.unarmed ? [] : units.filter(o => o.alive && o.team !== u.team && !o.captive && (!o.aboard || o.isPlayer));
@@ -962,7 +963,8 @@ function controls() {
     if (e.code === "KeyQ" && !IN.aim) VIEW.side = -1; if (e.code === "KeyE" && !IN.aim) VIEW.side = 1;
     if (e.code === "Digit1") switchTo(0); if (e.code === "Digit2") switchTo(1);
     if (e.code === "Digit3") { if (player.arms[2]) switchTo(2); else toast("NO SPECIAL WEAPON ON YOU. GRAB THE RPG-7 AT THE ARMOURY"); }
-    if (e.code === "Digit4" && !e.repeat && !driving() && player.alive && !pilotActive()) { if (throwNade()) { S.loud = true; updateHud(); } else toast("NO GRENADES LEFT. YOU GET TWO MORE WHEN YOU REDEPLOY"); }
+    if (e.code === "Digit4" && !e.repeat && !driving() && player.alive && !pilotActive()) { if (throwNade()) { S.loud = true; updateHud(); } else toast("NO GRENADES LEFT. THE ARMOURY HAS MORE, OR YOU GET TWO WHEN YOU REDEPLOY"); }
+    if (e.code === "Digit5" && !e.repeat && !driving() && player.alive && !pilotActive()) { if (throwNade("smoke")) updateHud(); else toast("NO SMOKE LEFT. THE ARMOURY HAS MORE"); }
     if (e.code === "KeyB") { const a = player.arm, m = a.st.modes; if (m.length > 1) { a.mode = m[(m.indexOf(a.mode) + 1) % m.length]; FX.clickSound("empty"); updateHud(); } }
     if (e.code === "KeyF" && !e.repeat && !nearCache() && !MI.missionHere()) { if (doorFirst()) DO.use(player); else startHold(); }
     if (e.code === "KeyG" && !e.repeat && !driving() && player.alive) DO.kick(player);
@@ -1409,8 +1411,8 @@ async function openArmoury(fromDeploy = false) {
 }
 function closeArmoury() {
   S.armoury = false; $("armoury").classList.remove("on"); C.save(); PACK0 = JSON.parse(JSON.stringify(PRO.pack));
-  // (back at the armoury: two grenades in the pack again, whatever you threw)
-  if (NADE.left < 2) { NADE.left = 2; updateHud(); }
+  // (back at the armoury: two grenades and a smoke in the pack again, whatever you threw)
+  if (NADE.left < 2 || NADE.smoke < 1) { NADE.left = 2; NADE.smoke = 1; updateHud(); }
   if (!S.over) { renderer.domElement.requestPointerLock(); if (!S.started) { S.started = true; S.t0 = performance.now(); watchSpeed(renderer); } }
 }
 // the loadout changed at the armoury: the guns issued again, the one in his hands rebuilt
@@ -1531,11 +1533,11 @@ function updateHud() {
   $("reloading").classList.toggle("on", player.reload > 0);
   $("hpFill").style.width = Math.max(0, player.hp) + "%"; $("hp").classList.toggle("low", player.hp < 35);
   $("hurt").style.opacity = Math.max(0, (60 - player.hp) / 60) * 0.85;
-  $("med").innerHTML = `<span><b>TAB</b> BANDAGE ×${MED.bandage}</span><span>DRESSING ×${MED.dressing}</span><span><b>4</b> GRENADE ×${NADE.left}</span>`;
+  $("med").innerHTML = `<span><b>TAB</b> BANDAGE ×${MED.bandage}</span><span>DRESSING ×${MED.dressing}</span><span><b>4</b> GRENADE ×${NADE.left}</span><span><b>5</b> SMOKE ×${NADE.smoke}</span>`;
   $("bleeding").classList.toggle("on", player.bleed > 0 && player.alive);
   $("healing").classList.toggle("on", !!player.healing || !!fHold || !!(S.cache && S.cache.hold) || MI.missionHolding()); if (player.healing) $("healLabel").textContent = (player.healing.kind === "bandage" ? "APPLYING BANDAGE" : "APPLYING FIELD DRESSING") + (player.healing.who ? " · " + player.healing.who.name : "");
   { const mh = MI.missionHere(), dp = mh ? `<b>HOLD F</b> ${mh.verb}` : nearArmoury() && !driving() ? null : drivePrompt() || (!nearCache() && !driving() && player.alive ? DO.prompt(player) : null);
-    $("prompt").classList.toggle("on", (nearArmoury() || nearCache() || !!dp) && !S.armoury && !S.paused); $("prompt").innerHTML = nearCache() ? "<b>HOLD F</b> SET THE CHARGE" : dp || "HOLD <b>F</b> FOR THE ARMOURY: AMMO, FIRST AID AND GRENADES"; }
+    $("prompt").classList.toggle("on", (nearArmoury() || nearCache() || !!dp) && !S.armoury && !S.paused); $("prompt").innerHTML = nearCache() ? "<b>HOLD F</b> SET THE CHARGE" : dp || "HOLD <b>F</b> FOR THE ARMOURY: AMMO, FIRST AID, GRENADES AND SMOKE"; }
   if (player.spare + player.mag < player.gun.magSize && !S.lowWarned) { S.lowWarned = true; toast("RUNNING LOW ON AMMO. THERE'S MORE AT THE ARMOURY"); }
   if (player.spare + player.mag >= player.gun.magSize) S.lowWarned = false;
   // the squad

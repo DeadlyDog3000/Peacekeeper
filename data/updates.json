@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.141",
+  "date": "2026-12-16",
+  "title": "Smoke",
+  "notes": [
+   "Press 5 to throw a smoke grenade. It pops after a second or so and puts up a thick white wall about six metres across that lasts around half a minute.",
+   "Nobody can see through it, them or you, so it's for crossing open ground or getting a wounded man out. It doesn't stop bullets.",
+   "One in your pack. The armoury and redeploying give you another. In co-op your friends see it too, and so does the AI."
+  ]
+ },
+ {
   "v": "0.3.140",
   "date": "2026-12-16",
   "title": "Grenades at the armoury",

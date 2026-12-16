@@ -299,7 +299,7 @@ export function playBuf(buf, at, vol = 1, maxD = 60) {
 }
 // the doors, the gates, the locks and the glass (doors.js)
 // a grenade's: the pin and the spoon, the arm going over, and it landing on earth or on something hard
-const NADE_SET = ["pin_0", "pin_1", "throw_0", "bounce_dirt_0", "bounce_dirt_1", "bounce_hard_0", "bounce_hard_1"], NADE_PICK = { pin: ["pin_0", "pin_1"], throw: ["throw_0"], dirt: ["bounce_dirt_0", "bounce_dirt_1"], hard: ["bounce_hard_0", "bounce_hard_1"] };
+const NADE_SET = ["pin_0", "pin_1", "throw_0", "bounce_dirt_0", "bounce_dirt_1", "bounce_hard_0", "bounce_hard_1", "smoke_hiss"], NADE_PICK = { pin: ["pin_0", "pin_1"], throw: ["throw_0"], dirt: ["bounce_dirt_0", "bounce_dirt_1"], hard: ["bounce_hard_0", "bounce_hard_1"], hiss: ["smoke_hiss"] };
 export function nadeSound(kind, at, vol = 1) { const L = NADE_PICK[kind]; if (L) driveSound("nd_" + L[Math.floor(Math.random() * L.length)], at, vol); }
 const DOOR_SET = ["glass_0", "glass_1", "glass_2", "wdoor_open", "wdoor_close", "gate_open", "gate_close", "kick_0", "kick_1", "kick_break", "pick_0", "pick_set", "pick_slip", "pick_open", "locked"];
 export function doorSound(name, at, vol = 1) { driveSound("dr_" + name, at, vol); }
@@ -532,6 +532,12 @@ export function exhaust(at, hard = 0.5, up = false, dir = null) {
   const v = new THREE.Vector3((Math.random() - 0.5) * 0.5, (up ? 1.4 : 0.5) + Math.random() * 0.5, (Math.random() - 0.5) * 0.5);
   if (dir) v.addScaledVector(dir, 1.1 + hard * 1.6);
   live.push({ o: s, t: 0, life: 1.2 + hard * 1.3, kind: "column", v, a: 0.18 + hard * 0.3, grow: 0.9 + hard * 1.6, base: dir ? 0.12 : 0.2, drag: dir ? 1.4 : 0 });
+}
+// a smoke grenade's: low, slow and thick, drifting and spreading at a man's height rather than climbing away
+export function screenPuff(at, size = 1, life = 9) {
+  const m = new THREE.SpriteMaterial({ map: smokeTex, color: 0xdedcd6, transparent: true, opacity: 0, depthWrite: false });
+  const s = new THREE.Sprite(m); s.position.copy(at); s.material.rotation = Math.random() * 6; scene.add(s);
+  live.push({ o: s, t: 0, life, kind: "column", v: new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.12 + Math.random() * 0.28, (Math.random() - 0.5) * 0.9), a: 0.92, grow: (3.2 + Math.random() * 2) * size, base: 1.2 * size, drag: 0.3 });
 }
 export function column(at, size = 1, life = 8, col = 0x3a3733) {
   const m = new THREE.SpriteMaterial({ map: smokeTex, color: col, transparent: true, opacity: 0, depthWrite: false });

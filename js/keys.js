@@ -7,7 +7,7 @@ export const ACTIONS = [
   ["KeyW", "MOVE FORWARD"], ["KeyS", "MOVE BACK"], ["KeyA", "MOVE LEFT"], ["KeyD", "MOVE RIGHT"], ["ShiftLeft", "RUN"],
   ["KeyC", "CROUCH · HOLD TO LIE DOWN"], ["KeyX", "CRAWL"], ["Space", "VAULT · STAND UP"], ["KeyR", "RELOAD"],
   ["KeyF", "USE · OPEN · GET IN"], ["KeyG", "KICK A DOOR · CHANGE SEAT"], ["KeyQ", "LEAN LEFT"], ["KeyE", "LEAN RIGHT"],
-  ["KeyV", "OTHER SHOULDER"], ["Digit1", "RIFLE"], ["Digit2", "PISTOL"], ["Digit3", "SPECIAL WEAPON"], ["Digit4", "THROW A GRENADE"], ["KeyB", "FIRE MODE"],
+  ["KeyV", "OTHER SHOULDER"], ["Digit1", "RIFLE"], ["Digit2", "PISTOL"], ["Digit3", "SPECIAL WEAPON"], ["Digit4", "THROW A GRENADE"], ["Digit5", "THROW SMOKE"], ["KeyB", "FIRE MODE"],
   ["KeyZ", "OTHER SIGHT"], ["KeyL", "WEAPON LIGHT"], ["Tab", "ORDERS · FIRST AID"], ["KeyM", "MAP"], ["KeyU", "FLY AN FPV"],
   ["KeyN", "RECON DRONE"], ["KeyK", "SQUAD'S DRONE AT WHAT YOU AIM AT"], ["KeyH", "MARK A SPOT"], ["KeyJ", "JUMP · FAST-ROPE FROM THE HELICOPTER"],
   ["KeyT", "TALK (CO-OP)"], ["BracketLeft", "RADIO ON / OFF (CO-OP)"],
