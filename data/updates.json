@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.169",
+  "date": "2026-12-16",
+  "title": "They run from yours too",
+  "notes": [
+   "In co-op, the enemy only ever ran from the host's grenades. Now they scramble from anyone's."
+  ]
+ },
+ {
   "v": "0.3.168",
   "date": "2026-12-16",
   "title": "Three more tips",

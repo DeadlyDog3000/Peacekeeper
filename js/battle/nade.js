@@ -94,7 +94,8 @@ export function ghostNade(at, v, smoke) {
 // a live grenade lying within r of p that a man there would have seen land (not smoke, not one in the air)
 export function nadeNear(p, r) {
   let best = null, bd = r * r;
-  for (const n of LIVE) { if (n.kind !== "frag" || n.ghost || n.t > FUSE - 1.4) continue; const d = n.g.position.distanceToSquared(p); if (d < bd) { bd = d; best = n.g.position; } }
+  // (a ghost is another player's grenade on this machine: it lands where his does, so it's run from all the same)
+  for (const n of LIVE) { if (n.kind !== "frag" || n.t > FUSE - 1.4) continue; const d = n.g.position.distanceToSquared(p); if (d < bd) { bd = d; best = n.g.position; } }
   return best;
 }
 
