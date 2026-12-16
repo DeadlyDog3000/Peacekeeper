@@ -704,7 +704,7 @@ function think(u, dt) {
     if (!gz) A.nadeSeen = 0; else { A.nadeSeen = (A.nadeSeen || 0) + dt;
       if (A.nadeSeen > (A.nadeReact || (A.nadeReact = 0.25 + Math.random() * 0.5))) { const away = u.pos.clone().sub(gz).setY(0);
         if (away.lengthSq() < 0.01) away.set(Math.random() - 0.5, 0, Math.random() - 0.5);
-        goal = u.pos.clone().addScaledVector(away.normalize(), 10); goal.y = height(goal.x, goal.z); run = true; u.crouch = false; u.prone = false; A.up = true; } } }
+        goal = u.pos.clone().addScaledVector(away.normalize(), 10); goal.y = height(goal.x, goal.z); run = true; u.crouch = false; u.prone = false; A.up = true; A.fleeing = S.time + 0.4; } } }
   // moving
   let f = 0, s = 0;
   // (by the door or the gate if it's that way, and round whatever stands between: nav.js)
@@ -724,16 +724,17 @@ function think(u, dt) {
     const moved = move(u, to.x * sp * dt, to.z * sp * dt);
     if (moved < sp * dt * 0.2 && A.stuck <= 0) { A.stuck = 0.8; A.stuckDir = Math.random() < 0.5 ? 1.3 : -1.3; A.repath = true; A.navT = 0; }
     u.speed += (moved / dt - u.speed) * Math.min(1, dt * 8);
-    // (he faces where he's going unless there's someone to shoot)
-    if (!T) turnTo(u, Math.atan2(to.x, to.z), dt * 5);
+    // (he faces where he's going unless there's someone to shoot; running from a grenade he turns his back on it all)
+    if (!T || A.fleeing > S.time) turnTo(u, Math.atan2(to.x, to.z), dt * (A.fleeing > S.time ? 9 : 5));
     const fw = new THREE.Vector3(Math.sin(u.yaw), 0, Math.cos(u.yaw)), rt = new THREE.Vector3(-Math.cos(u.yaw), 0, Math.sin(u.yaw));
     f = to.dot(fw) * u.speed; s = to.dot(rt) * u.speed;
   } else { A.sp = (A.sp || 0) * Math.max(0, 1 - dt * 6); u.speed *= Math.max(0, 1 - dt * 8); if (u.speed < 0.05) u.speed = 0; move(u, 0, 0); if (!T && A.heard && A.alert > 0) turnTo(u, Math.atan2(A.heard.x - u.pos.x, A.heard.z - u.pos.z), dt * 2); }
   // (the rifle up and the run down to a walk while he's had someone to shoot just now, not only this very frame)
   A.aimT = T ? 0.6 : (A.aimT || 0) - dt;
-  animate(u, f, s, run && !(A.aimT > 0), T || (u.team === "blue" && S.sq.fireT > 0) ? 0 : A.alert > 0 ? 0.35 : 0.6);
+  animate(u, f, s, run && (!(A.aimT > 0) || A.fleeing > S.time), T || (u.team === "blue" && S.sq.fireT > 0) ? 0 : A.alert > 0 ? 0.35 : 0.6);
   // shooting
-  if (T) {
+  if (A.fleeing > S.time) { u.pitch *= 0.9; }
+  else if (T) {
     const c = T.chest, to = c.clone().sub(u.eye); const want = Math.atan2(to.x, to.z);
     turnTo(u, want, dt * 6); u.pitch = Math.atan2(to.y, Math.hypot(to.x, to.z));
     A.react -= dt; A.gap -= dt;

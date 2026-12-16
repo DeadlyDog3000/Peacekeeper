@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.144",
+  "date": "2026-12-16",
+  "title": "Turning tail",
+  "notes": [
+   "When someone runs from a grenade now they actually turn round and sprint, instead of shuffling backwards still aiming at you.",
+   "They stop shooting while they do it, too. Good moment to catch them in the open."
+  ]
+ },
+ {
   "v": "0.3.143",
   "date": "2026-12-16",
   "title": "Run from it",
