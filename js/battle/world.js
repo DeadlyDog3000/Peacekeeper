@@ -2216,12 +2216,42 @@ async function camp(stat, place, cloth) {
   // (stretchers and a crate outside the aid station)
   for (const dz of [-1.2, 1.2]) { const g = grp(C.x0 + 12.2, B.z - 28 + dz, Math.PI / 2); add(g, new THREE.BoxGeometry(0.6, 0.05, 2.0), M.olive, 0, 0.32, 0); for (const sx of [-0.27, 0.27]) for (const sz of [-0.85, 0.85]) add(g, new THREE.BoxGeometry(0.04, 0.32, 0.04), M.steel, sx, 0.16, sz); }
   // the generators, the fuel bladder and its berm, the water tank
-  const gen = (x, z, ry) => { const g = grp(x, z, ry); add(g, new THREE.BoxGeometry(2.2, 1.3, 1.1), M.olive, 0, 0.75, 0); add(g, new THREE.BoxGeometry(2.3, 0.1, 1.2), M.black, 0, 0.05, 0);
-    add(g, new THREE.CylinderGeometry(0.06, 0.06, 0.6, 8), M.black, 0.8, 1.7, 0.2); add(g, new THREE.BoxGeometry(0.5, 0.3, 0.02), M.black, -0.5, 0.9, 0.56); solid(x, z, 1.1, 0.55, 1.4, ry); };
+  // (a tactical generator: its skid, the enclosure and its lid, louvres along the engine end, the panel door, the
+  // exhaust stack with its rain cap, the lifting eye, and the cable away over the ground)
+  const gen = (x, z, ry) => { const g = grp(x, z, ry);
+    add(g, new THREE.BoxGeometry(2.3, 0.12, 1.2), M.black, 0, 0.06, 0); for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(2.4, 0.1, 0.08), M.steel, 0, 0.05, s * 0.56);
+    add(g, new THREE.BoxGeometry(2.2, 1.18, 1.1), M.olive, 0, 0.71, 0); add(g, new THREE.BoxGeometry(2.26, 0.06, 1.16), M.olive, 0, 1.33, 0);
+    for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const sl = add(g, new THREE.BoxGeometry(0.62, 0.035, 0.03), M.black, 0.55, 0.45 + i * 0.09, s * 0.56); sl.rotation.x = s * 0.5; }
+    add(g, new THREE.BoxGeometry(0.62, 0.66, 0.012), M.black, 0.55, 0.72, 0.553); add(g, new THREE.BoxGeometry(0.62, 0.66, 0.012), M.black, 0.55, 0.72, -0.553);
+    add(g, new THREE.BoxGeometry(0.7, 0.7, 0.02), M.olive, -0.55, 0.78, 0.56); add(g, new THREE.BoxGeometry(0.36, 0.22, 0.012), M.black, -0.55, 0.9, 0.572);
+    for (const dx of [-0.8, -0.3]) add(g, new THREE.BoxGeometry(0.05, 0.12, 0.03), M.steel, -0.55 + (dx + 0.55) * 0.9, 0.78, 0.575);
+    add(g, new THREE.CylinderGeometry(0.055, 0.055, 0.55, 10), M.black, 0.85, 1.6, 0.25); add(g, new THREE.CylinderGeometry(0.11, 0.11, 0.015, 10), M.steel, 0.85, 1.9, 0.25).rotation.z = 0.35;
+    add(g, new THREE.TorusGeometry(0.08, 0.015, 4, 10), M.steel, 0, 1.43, 0);
+    { const cab = new THREE.CatmullRomCurve3([new THREE.Vector3(-1.1, 0.5, 0.3), new THREE.Vector3(-1.35, 0.08, 0.5), new THREE.Vector3(-2.3, 0.03, 0.9), new THREE.Vector3(-3.6, 0.03, 0.7), new THREE.Vector3(-5, 0.03, 1.4)]);
+      add(g, new THREE.TubeGeometry(cab, 24, 0.025, 5, false), M.black, 0, 0, 0); }
+    solid(x, z, 1.1, 0.55, 1.4, ry); };
   gen(C.x0 + 17, C.z0 + 4, 0); gen(B.x - 10.5, B.z - 15, 0);
-  { const x = C.x0 + 25, z = C.z0 + 5, g = grp(x, z); const bl = add(g, new THREE.SphereGeometry(1, 24, 12), M.black, 0, 0.35, 0); bl.scale.set(4.2, 0.42, 2.4);
+  { const x = C.x0 + 25, z = C.z0 + 5, g = grp(x, z); { // (a fuel bladder: a pillow of rubberised fabric, flat-sided and full, its seam round the middle; a fill valve
+      // on top and the hose off one end to its pump)
+      const bg = new THREE.SphereGeometry(1, 64, 24), bp = bg.attributes.position, sg = v => Math.sign(v) * Math.pow(Math.abs(v), 0.28);
+      for (let i = 0; i < bp.count; i++) { const px = bp.getX(i), py = bp.getY(i), pz = bp.getZ(i); const top = py > 0, flat = Math.pow(1 - Math.min(1, Math.abs(py)), 0.5);
+        bp.setXYZ(i, sg(px) * 4.0 * (0.94 + 0.06 * flat), top ? Math.pow(py, 0.6) * 0.72 * (1 - 0.08 * Math.cos(px * 6) * Math.cos(pz * 5)) : py * 0.04, sg(pz) * 2.25 * (0.94 + 0.06 * flat)); }
+      bg.computeVertexNormals(); const rub = new THREE.MeshStandardMaterial({ color: 0x262823, roughness: 0.62, metalness: 0.05, envMapIntensity: 0.8 });
+      add(g, bg, rub, 0, 0.05, 0); add(g, new THREE.BoxGeometry(8.1, 0.03, 4.6), rub, 0, 0.07, 0);
+      add(g, new THREE.CylinderGeometry(0.16, 0.2, 0.08, 14), M.steel, -1.2, 0.8, 0.3); add(g, new THREE.CylinderGeometry(0.07, 0.07, 0.16, 10), M.steel, -1.2, 0.9, 0.3);
+      add(g, new THREE.CylinderGeometry(0.1, 0.1, 0.25, 12), M.steel, 4.05, 0.25, 0.6).rotation.z = Math.PI / 2;
+      const hose = new THREE.CatmullRomCurve3([new THREE.Vector3(4.15, 0.25, 0.6), new THREE.Vector3(4.6, 0.08, 0.9), new THREE.Vector3(4.8, 0.08, 2.0), new THREE.Vector3(4.7, 0.9, 2.95), new THREE.Vector3(4.5, 0.1, 4.0), new THREE.Vector3(5.6, 0.07, 4.6)]);
+      add(g, new THREE.TubeGeometry(hose, 40, 0.05, 6, false), rub, 0, 0, 0); }
     sandbags(stat, x, z + 3.4, 0, 9.4, 2); sandbags(stat, x, z - 3.4, 0, 9.4, 2); sandbags(stat, x + 5, z, Math.PI / 2, 6.2, 2); sandbags(stat, x - 5, z, Math.PI / 2, 6.2, 2); solid(x, z, 4.4, 2.6, 0.8); }
-  { const x = C.x0 + 33, z = C.z0 + 4.5, g = grp(x, z); add(g, new THREE.CylinderGeometry(1.4, 1.4, 2.2, 24), M.green, 0, 1.6, 0); for (let a = 0; a < 4; a++) add(g, new THREE.BoxGeometry(0.12, 0.5, 0.12), M.steel, Math.cos(a * 1.57) * 1.1, 0.25, Math.sin(a * 1.57) * 1.1); solid(x, z, 1.4, 1.4, 2.7); }
+  { const x = C.x0 + 33, z = C.z0 + 4.5, g = grp(x, z); // (a moulded water tank, ribbed round, its shoulder rounding to the lid, a tap at the foot, on a steel stand)
+    { const pts = [[0, 0], [1.25, 0], [1.38, 0.08]]; for (let i = 0; i <= 40; i++) { const t = i / 40, yy = 0.12 + t * 1.75; pts.push([1.4 + 0.035 * Math.pow(Math.sin(t * Math.PI * 6), 2), yy]); }
+      for (let i = 1; i <= 10; i++) { const a = i / 10 * Math.PI / 2; pts.push([0.42 + 0.98 * Math.cos(a), 1.87 + 0.42 * Math.sin(a)]); }
+      pts.push([0.36, 2.29], [0.36, 2.37], [0.4, 2.37], [0.4, 2.42], [0, 2.44]);
+      const poly = new THREE.MeshStandardMaterial({ color: 0x2f3f2a, roughness: 0.55, metalness: 0.02, envMapIntensity: 0.9 });
+      add(g, new THREE.LatheGeometry(pts.map(([r, yy]) => new THREE.Vector2(r, yy)), 40), poly, 0, 0.5, 0);
+      add(g, new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8), M.steel, 1.47, 0.68, 0).rotation.z = Math.PI / 2; add(g, new THREE.BoxGeometry(0.05, 0.1, 0.03), M.red, 1.56, 0.75, 0); }
+    for (let a = 0; a < 4; a++) add(g, new THREE.BoxGeometry(0.1, 0.5, 0.1), M.steel, Math.cos(a * 1.57 + 0.785) * 1.1, 0.25, Math.sin(a * 1.57 + 0.785) * 1.1);
+    add(g, new THREE.BoxGeometry(2.3, 0.08, 0.1), M.steel, 0, 0.47, 0.75); add(g, new THREE.BoxGeometry(2.3, 0.08, 0.1), M.steel, 0, 0.47, -0.75); for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(0.1, 0.08, 1.6), M.steel, s * 0.78, 0.47, 0); solid(x, z, 1.4, 1.4, 2.7); }
 
   // the south yard: two ISO containers against the south wall, the porta-johns, a camouflage net over the Humvee bays
   const container = (x, z, ry, red) => { const g = grp(x, z, ry); add(g, new THREE.BoxGeometry(6.06, 2.59, 2.44), red ? M.boxR : M.box, 0, 1.3, 0);
