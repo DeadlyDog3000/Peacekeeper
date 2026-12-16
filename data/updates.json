@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.160",
+  "date": "2026-12-16",
+  "title": "Smoke drifts",
+  "notes": [
+   "Smoke screens drift slowly downwind now, the same way the flags are blowing. Over half a minute one moves about a dozen metres.",
+   "So throw it a bit upwind of where you need it."
+  ]
+ },
+ {
   "v": "0.3.159",
   "date": "2026-12-16",
   "title": "The can pours it out",
