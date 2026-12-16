@@ -7,7 +7,7 @@
 // And theirs: some of them carry one, and a man who's lost sight of you a moment after seeing you lobs it where you were.
 // You hear about it when it lands near you.
 import * as THREE from "three";
-import { height } from "./world.js";
+import { height, groundAt } from "./world.js";
 import { explode } from "./threats.js";
 import * as CO from "./callouts.js";
 import * as FX from "./fx.js";
@@ -36,6 +36,7 @@ export function throwNade() {
   const v = dir.clone().multiplyScalar(15.5).add(new THREE.Vector3(0, 3.4, 0));
   const g = body(); g.position.copy(at); g.rotation.set(Math.random() * 6, Math.random() * 6, 0); B.scene.add(g);
   LIVE.push({ g, v, t: FUSE, by: P, rest: false, warned: false });
+  FX.nadeSound("pin", null, 0.75); setTimeout(() => FX.nadeSound("throw", null, 0.5), 120);
   // (in co-op the others see it fly too: the same throw, played out on their screens; the blast reaches them as any blast does)
   const r = x => Math.round(x * 100) / 100; FX.sendFx(["n", r(at.x), r(at.y), r(at.z), r(v.x), r(v.y), r(v.z)]);
   // (the enemy hears the spoon and the thump: they look your way)
@@ -55,7 +56,7 @@ export function enemyNade(u, spot) {
   // (not from under a roof, nor into a wall in front of him: indoors he keeps it)
   if (B.cast(from, new THREE.Vector3(0, 1, 0), 3.5, u, false).point || B.cast(from, v.clone().normalize(), 5, u, false).point) return false;
   const g = body(); g.position.copy(from); B.scene.add(g);
-  LIVE.push({ g, v, t: FUSE, by: u, rest: false, warned: false });
+  LIVE.push({ g, v, t: FUSE, by: u, rest: false, warned: false }); FX.nadeSound("throw", from, 0.7);
   const q = x => Math.round(x * 100) / 100; FX.sendFx(["n", q(from.x), q(from.y), q(from.z), q(v.x), q(v.y), q(v.z)]);
   return true;
 }
@@ -76,6 +77,7 @@ export function nadeUpdate(dt) {
           // (off a wall or a roof: the part of its speed into the surface turned back, and most of everything lost)
           p.copy(h.point).addScaledVector(h.normal, 0.036);
           const into = n.v.dot(h.normal); if (into < 0) n.v.addScaledVector(h.normal, -1.3 * into);
+          if (-into > 1.5) FX.nadeSound(h.kind === "dirt" ? "dirt" : "hard", p, Math.min(1, -into / 9));
           n.v.multiplyScalar(0.42);
         } else p.addScaledVector(n.v, dt);
       }
@@ -83,7 +85,7 @@ export function nadeUpdate(dt) {
       const gy = height(p.x, p.z, p.y + 0.25) + 0.035;
       if (p.y <= gy) {
         p.y = gy;
-        if (n.v.y < -1.2) { n.v.y = -n.v.y * 0.26; n.v.x *= 0.6; n.v.z *= 0.6; }
+        if (n.v.y < -1.2) { const g0 = groundAt(p.x, p.z); FX.nadeSound(g0 === "stone" || g0 === "wood" ? "hard" : "dirt", p, Math.min(1, -n.v.y / 9)); n.v.y = -n.v.y * 0.26; n.v.x *= 0.6; n.v.z *= 0.6; }
         else { n.v.y = 0; const k = Math.max(0, 1 - 3.2 * dt); n.v.x *= k; n.v.z *= k; if (Math.hypot(n.v.x, n.v.z) < 0.12) n.rest = true; }
       }
       // (it tumbles in the air and rolls on the ground)

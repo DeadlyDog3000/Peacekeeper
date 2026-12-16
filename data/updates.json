@@ -1,5 +1,15 @@
 [
  {
+  "v": "0.3.139",
+  "date": "2026-12-16",
+  "title": "Grenades you can hear",
+  "notes": [
+   "Grenades have sound now. You hear the pin and the spoon when you pull one, your arm going over, and every bounce.",
+   "It thuds on dirt and clacks on concrete or a road, so you can hear one land near you even if you didn't see it.",
+   "Theirs make the same noises. Listen for them."
+  ]
+ },
+ {
   "v": "0.3.138",
   "date": "2026-12-16",
   "title": "They throw them too",

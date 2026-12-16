@@ -244,6 +244,7 @@ export async function loadSounds() {
   for (const k of ["rifle", "pistol"]) jobs.push(fetch(`sounds/guns/reload_${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { RELOAD[k] = b; }).catch(e => console.warn("sound reload", k, e)));
   for (const k of HEAL_SET) jobs.push(fetch(`sounds/heal/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["heal_" + k] = b; }).catch(e => console.warn("sound heal", k, e)));
   for (const k of RADIO_SET) jobs.push(fetch(`sounds/radio/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["rd_" + k] = b; }).catch(e => console.warn("sound radio", k, e)));
+  for (const k of NADE_SET) jobs.push(fetch(`sounds/nade/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["nd_" + k] = b; }).catch(e => console.warn("sound grenade", k, e)));
   for (const k of DOOR_SET) jobs.push(fetch(`sounds/doors/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE["dr_" + k] = b; }).catch(e => console.warn("sound door", k, e)));
   for (const k of DRIVE_SET) jobs.push(fetch(`sounds/drive/${k}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => { DRIVE[k] = b; }).catch(e => console.warn("sound drive", k, e)));
   for (const [k, n] of Object.entries(STEPS)) for (let i = 0; i < n; i++) jobs.push(fetch(`sounds/steps/${k}_${i}.ogg`).then(r => r.arrayBuffer()).then(a => ctx.decodeAudioData(a)).then(b => (STEP[k] ||= []).push(b)).catch(e => console.warn("sound step", k, i, e)));
@@ -297,6 +298,9 @@ export function playBuf(buf, at, vol = 1, maxD = 60) {
   src.start(); return src;
 }
 // the doors, the gates, the locks and the glass (doors.js)
+// a grenade's: the pin and the spoon, the arm going over, and it landing on earth or on something hard
+const NADE_SET = ["pin_0", "pin_1", "throw_0", "bounce_dirt_0", "bounce_dirt_1", "bounce_hard_0", "bounce_hard_1"], NADE_PICK = { pin: ["pin_0", "pin_1"], throw: ["throw_0"], dirt: ["bounce_dirt_0", "bounce_dirt_1"], hard: ["bounce_hard_0", "bounce_hard_1"] };
+export function nadeSound(kind, at, vol = 1) { const L = NADE_PICK[kind]; if (L) driveSound("nd_" + L[Math.floor(Math.random() * L.length)], at, vol); }
 const DOOR_SET = ["glass_0", "glass_1", "glass_2", "wdoor_open", "wdoor_close", "gate_open", "gate_close", "kick_0", "kick_1", "kick_break", "pick_0", "pick_set", "pick_slip", "pick_open", "locked"];
 export function doorSound(name, at, vol = 1) { driveSound("dr_" + name, at, vol); }
 export function driveSound(name, at, vol = 1) {

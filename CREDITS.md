@@ -20,6 +20,8 @@ Peacekeeper is made by DeadlyDog Productions. Everything not listed here is its 
   generation.
 - **Callouts** (sounds/voice: the squad's in English, the enemy's in Russian and in Arabic) — spoken for the game with
   ElevenLabs text to speech (eleven_v3, the premade voices Harry, Adam, Callum, Brian, Chris, Charlie, Eric, Roger and Will).
+- **Grenades** (sounds/nade: the pin pulled and the spoon flying off, the arm going over, a grenade landing on earth and
+  on concrete) — made for the game with ElevenLabs sound generation.
 - **Doors and glass** (sounds/doors: wooden doors and garden gates opening and shutting, a door kicked and kicked in,
   a lock tried, picked and turning, windows breaking) — made for the game with ElevenLabs sound generation.
 - **Country outlines** — Natural Earth, public domain.
