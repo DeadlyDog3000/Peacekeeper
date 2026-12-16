@@ -15,6 +15,7 @@ import { explode } from "./threats.js";
 import * as CO from "./callouts.js";
 import * as FX from "./fx.js";
 import { WIND } from "./flagcloth.js";
+const DRIFT = WIND.clone().multiplyScalar(0.12);
 
 export const NADE = { left: 2, smoke: 1 };
 const FUSE = 3.5, FUSE_SMOKE = 1.6, LIVE = [], SMOKES = [];
@@ -119,7 +120,7 @@ function smokeUpdate(dt) {
   for (let i = SMOKES.length - 1; i >= 0; i--) { const s = SMOKES[i], t = CLOCK - s.t0;
     if (t > S_END) { SMOKES.splice(i, 1); continue; }
     // (the screen carried off slowly downwind, the way the flags are blowing: a dozen metres over its half minute)
-    if (t > 1) { s.p.addScaledVector(WIND, 0.12 * dt); s.base.addScaledVector(WIND, 0.12 * dt); }
+    if (t > 1) { s.p.addScaledVector(DRIFT, dt); s.base.addScaledVector(DRIFT, dt); }
     // (the can itself, pouring it out of the top in a hissing jet till it burns out)
     s.jet -= dt; if (s.jet <= 0 && t < S_HOLD) { s.jet = 0.06;
       FX.blastPuff(s.base.clone().add(new THREE.Vector3(0, 0.15, 0)), new THREE.Vector3((Math.random() - 0.5) * 0.8 + WIND.x * 0.3, 2 + Math.random() * 1.2, (Math.random() - 0.5) * 0.8 + WIND.z * 0.3), 0.32 + Math.random() * 0.12, 2.2 + Math.random(), 0xe4e2dc); }
@@ -127,7 +128,7 @@ function smokeUpdate(dt) {
     s.emit -= dt; if (s.emit > 0 || t > S_HOLD + 2) continue;
     s.emit = t < S_GROW ? 0.05 : 0.08;
     const r = Math.max(0.5, Math.min(reach(s), S_R) * 0.6), a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r, at = s.base.clone().add(new THREE.Vector3(Math.cos(a) * d, 0.4 + Math.random() * 1.8, Math.sin(a) * d));
-    FX.screenPuff(at, 1.0 + Math.random() * 0.4, 8 + Math.random() * 3);
+    FX.screenPuff(at, 1.0 + Math.random() * 0.4, 8 + Math.random() * 3, DRIFT);
   }
 }
 

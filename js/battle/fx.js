@@ -205,7 +205,7 @@ export function updateFx(dt) {
     else if (f.kind === "puff") { f.o.position.addScaledVector(f.v, dt); f.v.multiplyScalar(1 - dt * 2.5); f.v.y -= dt * 0.4; f.o.scale.setScalar(0.15 + f.grow * Math.sqrt(k)); f.o.material.opacity = 0.75 * (1 - k); }
     else if (f.kind === "spark") { f.o.position.addScaledVector(f.v, dt); f.v.y -= 9.8 * dt; }
     else if (f.kind === "clod") { f.o.position.addScaledVector(f.v, dt); f.v.y -= 9.8 * dt * 0.6; f.v.multiplyScalar(1 - dt * 0.8); f.o.scale.setScalar(0.5 + f.grow * Math.sqrt(k)); f.o.material.opacity = 0.9 * (1 - k * k); }
-    else if (f.kind === "column") { f.o.position.addScaledVector(f.v, dt); f.v.multiplyScalar(Math.max(0, 1 - dt * (f.drag || 0.15))); f.o.scale.setScalar((f.base ?? 1) + f.grow * Math.sqrt(k)); f.o.material.opacity = f.a * Math.min(1, k * 10) * (1 - k); }
+    else if (f.kind === "column") { f.o.position.addScaledVector(f.v, dt); if (f.drift) f.o.position.addScaledVector(f.drift, dt); f.v.multiplyScalar(Math.max(0, 1 - dt * (f.drag || 0.15))); f.o.scale.setScalar((f.base ?? 1) + f.grow * Math.sqrt(k)); f.o.material.opacity = f.a * Math.min(1, k * 10) * (1 - k); }
   }
 }
 
@@ -546,10 +546,10 @@ export function blastPuff(at, vel, size = 1, life = 4, col = 0x6e6352) {
   const s = new THREE.Sprite(m); s.position.copy(at); s.material.rotation = Math.random() * 6; scene.add(s);
   live.push({ o: s, t: 0, life, kind: "column", v: vel, a: 0.62, grow: (2.2 + Math.random() * 1.4) * size, base: 0.6 * size, drag: 2.2 });
 }
-export function screenPuff(at, size = 1, life = 9) {
+export function screenPuff(at, size = 1, life = 9, drift = null) {
   const m = new THREE.SpriteMaterial({ map: smokeTex, color: 0xdedcd6, transparent: true, opacity: 0, depthWrite: false });
   const s = new THREE.Sprite(m); s.position.copy(at); s.material.rotation = Math.random() * 6; scene.add(s);
-  live.push({ o: s, t: 0, life, kind: "column", v: new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.12 + Math.random() * 0.28, (Math.random() - 0.5) * 0.9), a: 0.92, grow: (3.2 + Math.random() * 2) * size, base: 1.2 * size, drag: 0.3 });
+  live.push({ o: s, t: 0, life, kind: "column", v: new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.12 + Math.random() * 0.28, (Math.random() - 0.5) * 0.9), a: 0.92, grow: (3.2 + Math.random() * 2) * size, base: 1.2 * size, drag: 0.3, drift });
 }
 export function column(at, size = 1, life = 8, col = 0x3a3733) {
   const m = new THREE.SpriteMaterial({ map: smokeTex, color: col, transparent: true, opacity: 0, depthWrite: false });

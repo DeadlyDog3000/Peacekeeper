@@ -1,5 +1,13 @@
 [
  {
+  "v": "0.3.161",
+  "date": "2026-12-16",
+  "title": "Smoke drifts, properly",
+  "notes": [
+   "The smoke you see now drifts along with the screen too, so what looks covered is what's actually covered."
+  ]
+ },
+ {
   "v": "0.3.160",
   "date": "2026-12-16",
   "title": "Smoke drifts",
