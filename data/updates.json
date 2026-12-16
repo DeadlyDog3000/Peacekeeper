@@ -1,5 +1,14 @@
 [
  {
+  "v": "0.3.163",
+  "date": "2026-12-16",
+  "title": "Ringing ears",
+  "notes": [
+   "A grenade or a shell going off close to you now leaves your ears ringing: everything goes dull for a few seconds, then comes back.",
+   "The closer it was, the longer it lasts."
+  ]
+ },
+ {
   "v": "0.3.162",
   "date": "2026-12-16",
   "title": "Smoke before the rush",

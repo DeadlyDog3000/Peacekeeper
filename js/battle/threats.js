@@ -89,6 +89,7 @@ export function threatUpdate(dt) {
 export function explode(p, r, dmg, by, size = 1, frag = false) {
   CO.blast(p);
   FX.blast(p, size, p.y - height(p.x, p.z) < 1.5); FX.boomSound(p, size); DO.blast(p, r);
+  { const me = B.player && B.player(), R = 10 * size; if (me && me.alive && FX.deafen) { const d = me.chest.distanceTo(p); if (d < R) FX.deafen(1 - d / R); } }
   FX.sendFx(["b", Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z * 10) / 10, size, p.y - height(p.x, p.z) < 1.5 ? 1 : 0]);
   const cam = B.camera.position; B.VIEW.shake = Math.max(B.VIEW.shake, 2.2 * size * Math.max(0, 1 - cam.distanceTo(p) / (60 * size)));
   for (const u of B.units) { if (!u.alive) continue; const c = u.chest, d = c.distanceTo(p); if (d > r) continue;

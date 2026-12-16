@@ -213,7 +213,7 @@ export function updateFx(dt) {
 // The reports are recordings (sounds/guns: each gun's close take and mid-distance take, single shots cut from The Free
 // Firearm Sound Library); the rest — wind, the snap of a round going past, clicks — is made here from noise.
 // ?mute keeps it all silent (as on the menu).
-let ctx = null, master = null, noise = null, verb = null, verbIn = null;
+let ctx = null, master = null, noise = null, verb = null, verbIn = null, deafLP = null, LIM = null;
 const SHOTS = { ar: { near: 2, mid: 1 }, ak: { near: 4, mid: 1 }, g3: { near: 2, mid: 2 }, svd: { near: 4, mid: 3 }, pistol: { near: 2, mid: 2 },
   // (the Free Firearm Sound Library's Mosin-Nagant, Mossberg 500 and Benelli Nova, Carl Gustav M/45 (9 mm); the RPG's
   //  launch cut from "U.S. Paratroopers Fire Polish RPGs", US Army, public domain, Wikimedia Commons)
@@ -232,7 +232,9 @@ function makeCtx() {
   // (?tap, for tests: everything built and played as usual, but into an analyser and a silent output — nothing heard)
   if (Q.has("tap")) { const an = ctx.createAnalyser(); an.fftSize = 8192; const z = ctx.createGain(); z.gain.value = 0; lim.connect(an); an.connect(z); z.connect(ctx.destination); window.__tap = { an, ctx }; }
   else lim.connect(ctx.destination);
-  master = ctx.createGain(); master.gain.value = 0.85; master.connect(lim);
+  master = ctx.createGain(); master.gain.value = 0.85;
+  // (between them, the ears: wide open, till a blast close by stuffs them for a few seconds, deafen())
+  deafLP = ctx.createBiquadFilter(); deafLP.type = "lowpass"; deafLP.frequency.value = 20000; deafLP.Q.value = 0.5; master.connect(deafLP); deafLP.connect(lim); LIM = lim;
   const n = ctx.sampleRate * 2; noise = ctx.createBuffer(1, n, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
   // (the fields' echo: a long, dark tail that distant shots are mostly made of)
   verb = ctx.createConvolver(); const L = ctx.sampleRate * 2.4, ir = ctx.createBuffer(2, L, ctx.sampleRate);
@@ -431,6 +433,17 @@ export function stepSound(at, run, ground = "grass", k = 1) {
 // (made from noise and oscillators, as real ones are shaped: a blast's crack and its long low roll, a mortar round's
 //  falling whistle, a drone's motor whine, a helicopter's blade-slap, a tank's engine and its tracks)
 const pan3 = at => { const rel = at.clone().sub(cam.position).applyQuaternion(cam.quaternion.clone().invert()); return Math.max(-0.85, Math.min(0.85, rel.x / Math.max(1, Math.hypot(rel.x, rel.z)))); };
+// a blast close to you: everything goes dull and far away, with a thin ringing over it, and comes back over a few seconds.
+// k from 0 (just in range) to 1 (right beside it)
+export function deafen(k) {
+  if (!ctx || !deafLP || ctx.state !== "running" || k <= 0) return;
+  const t = ctx.currentTime, f = deafLP.frequency, low = 20000 * Math.pow(0.012 + 0.2 * (1 - k), 1), hold = 0.4 + 1.6 * k;
+  f.cancelScheduledValues(t); f.setValueAtTime(Math.min(f.value, 20000), t); f.exponentialRampToValueAtTime(Math.max(250, low), t + 0.03);
+  f.setValueAtTime(Math.max(250, low), t + hold); f.exponentialRampToValueAtTime(20000, t + hold + 2.2 + 1.5 * k);
+  const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "sine"; o.frequency.value = 3600 + Math.random() * 700;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.025 * k, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0005, t + hold + 2.4 + 1.5 * k);
+  o.connect(g); g.connect(LIM); o.start(t); o.stop(t + hold + 2.6 + 1.5 * k);
+}
 export function boomSound(at, size = 1) {
   if (!ctx || ctx.state !== "running") return;
   const d = cam.position.distanceTo(at), t = ctx.currentTime + Math.min(1.5, d / 343), v = Math.min(1, 26 * size / (d + 12));
